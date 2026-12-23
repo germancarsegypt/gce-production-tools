@@ -1,0 +1,33 @@
+name: retry-failed
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: أعد تشغيل الـruns اللي فشلت
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          cutoff=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=0
+          for wf in $(gh api "repos/$REPO/actions/workflows" --jq '.workflows[].id'); do
+            ids=$(gh api "repos/$REPO/actions/workflows/$wf/runs?status=failure&per_page=20" \
+                  --jq ".workflow_runs[] | select(.created_at > \"$cutoff\") | select(.run_attempt < 2) | .id" 2>/dev/null || true)
+            for id in $ids; do
+              echo "أعيد: run $id (workflow $wf)"
+              gh api -X POST "repos/$REPO/actions/runs/$id/rerun" >/dev/null 2>&1 && n=$((n+1)) || echo "  فشل الإعادة"
+              [ "$n" -ge 5 ] && break 2
+            done
+          done
+          echo "اتعاد تشغيل $n runs"

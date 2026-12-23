@@ -1,0 +1,69 @@
+name: qc-on-video
+on:
+  push:
+    paths:
+      - '**.mp4'
+      - '**.mov'
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'مسار الفيديو'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  qc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: سطّب ffmpeg وبايثون
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q numpy opencv-python-headless pillow
+      - name: افحص الفيديو
+        run: |
+          FILES="${{ github.event.inputs.file }}"
+          if [ -z "$FILES" ]; then
+            FILES=$(git diff --name-only HEAD~1 HEAD -- '*.mp4' '*.mov' 2>/dev/null | tr '\n' ' ')
+          fi
+          if [ -z "$FILES" ]; then
+            echo "مفيش فيديو جديد — بختبر الأداة نفسها على كليب اختبار"
+            python3 tools/video_qc.py --self-test
+            exit 0
+          fi
+          echo "بفحص: $FILES"
+          for f in $FILES; do
+            [ -f "$f" ] || continue
+            python3 tools/video_qc.py --file "$f" --workers 1 --warn --out "qc_$(basename "$f").json" || true
+          done
+          cat qc_*.json 2>/dev/null | head -c 20000 > qc-report.json || true
+      - name: التقرير في صفحة الـjob
+        if: always()
+        run: |
+          {
+            echo '### نتيجة الفحص'
+            echo '```'
+            python3 - <<'PY'
+          import glob, json
+          rows=[]
+          for p in glob.glob('qc_*.json'):
+              try: rows += json.load(open(p, encoding='utf-8'))
+              except Exception: pass
+          for r in rows:
+              print(f"{r.get('file','?')[:40]:42s} {','.join(r.get('flags',[])) or 'ok'}")
+          print(f'\n{len(rows)} ملف')
+          PY
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qc-report
+          path: qc_*.json
+          retention-days: 7

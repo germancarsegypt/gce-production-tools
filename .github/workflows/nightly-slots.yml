@@ -1,0 +1,54 @@
+name: nightly-slots
+on:
+  schedule:
+    - cron: '0 21 * * *'   # ١١ مساءً بتوقيت القاهرة (UTC+2)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - name: افحص سلوتس بكرة
+        id: check
+        run: |
+          python3 - <<'PY'
+          import json, datetime, os
+          p = 'schedule/slots.json'
+          try:
+              d = json.load(open(p, encoding='utf-8'))
+          except Exception as e:
+              print(f'::warning::مفيش {p} أو مش مقروء: {e}')
+              open(os.environ['GITHUB_OUTPUT'],'a').write('empty=\n')
+              raise SystemExit(0)
+          tomorrow = (datetime.datetime.utcnow() + datetime.timedelta(hours=2) + datetime.timedelta(days=1)).strftime('%Y-%m-%d')
+          slots = d.get('slots', [])
+          filled = set((d.get('days') or {}).get(tomorrow, []))
+          empty = [s for s in slots if s not in filled]
+          print(f'بكرة {tomorrow}: {len(filled)}/{len(slots)} مليان')
+          if empty:
+              print('فاضي: ' + ', '.join(empty))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('empty=' + ','.join(empty) + '\n')
+              f.write('date=' + tomorrow + '\n')
+          PY
+      - name: نبه لو فيه سلوت فاضي
+        if: steps.check.outputs.empty != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EMPTY: ${{ steps.check.outputs.empty }}
+          DAY: ${{ steps.check.outputs.date }}
+        run: |
+          title="سلوتس فاضية: $DAY"
+          body="الأوقات الفاضية لبكرة ($DAY): $EMPTY"
+          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
