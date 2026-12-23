@@ -28,7 +28,13 @@ jobs:
               raise SystemExit(0)
           tomorrow = (datetime.datetime.utcnow() + datetime.timedelta(hours=2) + datetime.timedelta(days=1)).strftime('%Y-%m-%d')
           slots = d.get('slots', [])
-          filled = set((d.get('days') or {}).get(tomorrow, []))
+          days = d.get('days') or {}
+          if not slots or not days:
+              # مفيش جدول حقيقي متغذّي بعد — نسكت بدل ما نفتح issue كاذب
+              print('مفيش جدول متغذّي في slots.json — مفيش تنبيه')
+              open(os.environ['GITHUB_OUTPUT'],'a').write('empty=\n')
+              raise SystemExit(0)
+          filled = set(days.get(tomorrow, []))
           empty = [s for s in slots if s not in filled]
           print(f'بكرة {tomorrow}: {len(filled)}/{len(slots)} مليان')
           if empty:
