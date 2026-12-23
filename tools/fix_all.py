@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio_fix as AF
+import audio_qc as AQ
 import repair_batch as RB
 import video_qc as QC
 
@@ -26,6 +27,10 @@ RB.JUDDER_FLAG = False
 
 AUTO = {'vfr', 'low_fps', 'loudness'}
 MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error'}
+
+# من audio_qc: اللي بيتصلّح لوحده (مستوى الصوت) واللي بيوقف النشر (عيب محتاج بني آدم)
+AUDIO_AUTO = {'quiet', 'loud'}
+AUDIO_BLOCK = {'hum50', 'hum60', 'clipped', 'out_of_phase'}
 
 
 def one(args, dry=False):
@@ -41,7 +46,17 @@ def one(args, dry=False):
     rec['fps_before'] = q0.get('fps')
     rec['lufs_before'] = q0.get('lufs')
 
-    if not rec['flags_before']:
+    aq0 = AQ.analyse(path)
+    rec['audio_before'] = aq0.get('flags', [])
+    rec['lufs_qc'] = aq0.get('lufs')
+    rec['true_peak'] = aq0.get('true_peak_dbtp')
+
+    audio_block = AUDIO_BLOCK & set(rec['audio_before'])
+    rec['publishable'] = not audio_block
+    if audio_block:
+        rec['audio_block'] = sorted(audio_block)
+
+    if not rec['flags_before'] and not (AUDIO_AUTO | AUDIO_BLOCK) & set(rec['audio_before']):
         rec['verdict'] = 'clean'
         rec['seconds'] = round(time.time() - t0, 1)
         return rec
@@ -49,10 +64,10 @@ def one(args, dry=False):
     todo = AUTO & set(rec['flags_before'])
     manual = MANUAL & set(rec['flags_before'])
     rec['manual'] = sorted(manual)
-    if not todo:
+    if not todo and not (AUDIO_AUTO & set(rec['audio_before'])):
         # مشهد 16:9 مش "عطل" - ده خام مش جاهز للنشر على قناة رأسية. الفرق مهم عشان
         # محدش يعدي على 100 ملف ويحسبهم بايظين.
-        if 'geometry' in manual:
+        if 'geometry' in manual or audio_block:
             rec['verdict'] = 'not_publishable'
         else:
             rec['verdict'] = 'manual_only'
@@ -84,7 +99,8 @@ def one(args, dry=False):
 
     # pass 2 - الصوت لو لسه بره المدى (أو لو الفيديو مش محتاج لمسة أصلاً)
     q1 = QC.check(cur)
-    if 'loudness' in q1.get('flags', []):
+    aq1 = AQ.analyse(cur)
+    if 'loudness' in q1.get('flags', []) or (AUDIO_AUTO & set(aq1.get('flags', []))):
         r = AF.fix_one((cur, tmp, lufs, tp, bitrate))
         rec['passes'].append({'tool': 'audio_fix', 'action': r.get('action'),
                               'seconds': r.get('seconds'), 'error': r.get('error')})
@@ -110,8 +126,19 @@ def one(args, dry=False):
     rec['fps_after'] = q2.get('fps')
     rec['lufs_after'] = q2.get('lufs')
 
+    aq2 = AQ.analyse(final)
+    rec['audio_after'] = aq2.get('flags', [])
+    rec['lufs_after_qc'] = aq2.get('lufs')
+    block_after = AUDIO_BLOCK & set(rec['audio_after'])
+    rec['publishable'] = not block_after
+    if block_after:
+        rec['audio_block'] = sorted(block_after)
+
     left = AUTO & set(rec['flags_after'])
-    if not left and not rec['flags_after']:
+    if block_after:
+        rec['verdict'] = 'not_publishable'
+        rec['left'] = sorted(left | set(rec['audio_after']))
+    elif not left and not rec['flags_after']:
         rec['verdict'] = 'fixed'
     elif not left:
         rec['verdict'] = 'fixed_but_manual_left'
@@ -191,10 +218,11 @@ def main():
             r = one((f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate),
                     dry=a.dry_run)
         recs.append(r)
-        print('%2d/%d  %-9s %-46s %s -> %s  %ss' % (
-            i, len(files), r['verdict'], r['file'][:46],
-            ','.join(r['flags_before']) or '-', ','.join(r['flags_after']) or '-',
-            r.get('seconds')), flush=True)
+        ab = ','.join(r.get('audio_before') or [])
+        print('%2d/%d  %-9s %-40s vid:%s audio:%s -> %s  %ss' % (
+            i, len(files), r['verdict'], r['file'][:40],
+            ','.join(r['flags_before']) or '-', ab or '-',
+            ','.join(r['flags_after']) or '-', r.get('seconds')), flush=True)
 
     total = round(time.time() - t0, 1)
     tmp = os.path.join(a.out, '_pass')
