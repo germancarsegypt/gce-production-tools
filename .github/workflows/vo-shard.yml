@@ -1,0 +1,140 @@
+name: vo-shard
+
+# فويس أوفر موزّع على jobs متوازية: كل job من IP مختلف، فالـthrottle بتاع Edge TTS بيتفك.
+# الصوت مقفول على ar-EG-ShakirNeural +22% — مش input، عشان محدش يغيّره بالغلط.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ep:
+        description: "رقم الحلقة (97 أو ep97 — الاتنين شغالين). بيحدد اسم الملفات ep97_l01.wav"
+        required: true
+        default: "test41"
+      lines:
+        description: "مسار ملف الأسطر في الريبو (سطر واحد لكل ملف صوت)"
+        required: true
+        default: "packs/test41/lines_vo.txt"
+      shards:
+        description: "عدد الشرايط (jobs متوازية)"
+        required: true
+        default: "4"
+
+permissions:
+  contents: read
+
+env:
+  VOICE: ar-EG-ShakirNeural
+  RATE: "+22%"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      shards_count: ${{ steps.plan.outputs.shards_count }}
+      epnum: ${{ steps.plan.outputs.epnum }}
+      lines_count: ${{ steps.plan.outputs.lines_count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: |
+          N="${{ inputs.shards }}"
+          case "$N" in ''|*[!0-9]*) N=4 ;; esac
+          [ "$N" -lt 1 ] && N=1
+          [ "$N" -gt 20 ] && N=20
+          EP="$(printf '%s' '${{ inputs.ep }}' | tr -cd '0-9')"
+          [ -z "$EP" ] && EP=0
+          LINES_FILE="${{ inputs.lines }}"
+          if [ ! -f "$LINES_FILE" ]; then echo "مفيش ملف أسطر: $LINES_FILE" >&2; exit 1; fi
+          COUNT=$(grep -cve '^[[:space:]]*$' "$LINES_FILE")
+          echo "shards=$(python3 -c "import json;print(json.dumps(list(range($N))))")" >> "$GITHUB_OUTPUT"
+          echo "shards_count=$N" >> "$GITHUB_OUTPUT"
+          echo "epnum=$EP" >> "$GITHUB_OUTPUT"
+          echo "lines_count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "الحلقة ep$EP · $COUNT سطر · $N شرايط" >> "$GITHUB_STEP_SUMMARY"
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        i: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ffmpeg + edge-tts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q edge-tts
+          edge-tts --version 2>&1 | head -1 || true
+
+      - name: توليد الشريحة ${{ matrix.i }}
+        run: |
+          python3 tools/vo_shard.py \
+            --lines "${{ inputs.lines }}" \
+            --out "out/ep${{ needs.plan.outputs.epnum }}" \
+            --shard ${{ matrix.i }} \
+            --shards ${{ needs.plan.outputs.shards_count }} \
+            --ep "${{ needs.plan.outputs.epnum }}" \
+            --voice "$VOICE" --rate "$RATE"
+
+      - name: ملخص الشريحة
+        if: always()
+        run: |
+          N=$(ls -1 "out/ep${{ needs.plan.outputs.epnum }}" 2>/dev/null | wc -l)
+          echo "الشريحة ${{ matrix.i }}: **$N** ملف" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vo-ep${{ needs.plan.outputs.epnum }}-shard${{ matrix.i }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
+
+  collect:
+    needs: [plan, shard]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vo-ep${{ needs.plan.outputs.epnum }}-shard*
+          path: all
+          merge-multiple: true
+
+      - name: التحقق من التغطية
+        run: |
+          DIR="all/ep${{ needs.plan.outputs.epnum }}"
+          HAVE=$(ls -1 "$DIR"/*.wav 2>/dev/null | wc -l)
+          WANT=${{ needs.plan.outputs.lines_count }}
+          TOTAL=$(python3 - <<'PY'
+          import glob, subprocess, os
+          t = 0.0
+          for f in glob.glob(os.path.join(os.environ.get('DIR','all'), '**', '*.wav'), recursive=True):
+              r = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f],
+                                 capture_output=True, text=True)
+              try:
+                  t += float(r.stdout.strip())
+              except ValueError:
+                  pass
+          print(round(t,1))
+          PY
+          )
+          {
+            echo "### نتيجة الحلقة ep${{ needs.plan.outputs.epnum }}"
+            echo ""
+            echo "| المطلوب | اللي اتولد | إجمالي المدة |"
+            echo "|---|---|---|"
+            echo "| $WANT سطر | **$HAVE** ملف | ${TOTAL}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$HAVE" -lt "$WANT" ]; then
+            echo "ناقص $((WANT-HAVE)) ملف" >&2
+            exit 1
+          fi
