@@ -115,16 +115,15 @@ jobs:
           HAVE=$(ls -1 "$DIR"/*.wav 2>/dev/null | wc -l)
           WANT=${{ needs.plan.outputs.lines_count }}
           TOTAL=$(python3 - <<'PY'
-          import glob, subprocess, os
+          import glob, wave
           t = 0.0
-          for f in glob.glob(os.path.join(os.environ.get('DIR','all'), '**', '*.wav'), recursive=True):
-              r = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f],
-                                 capture_output=True, text=True)
+          for f in glob.glob('all/**/*.wav', recursive=True):
               try:
-                  t += float(r.stdout.strip())
-              except ValueError:
+                  with wave.open(f) as w:
+                      t += w.getnframes() / w.getframerate()
+              except Exception:
                   pass
-          print(round(t,1))
+          print(round(t, 1))
           PY
           )
           {
