@@ -1,0 +1,16 @@
+# Blacklist entries that do appear in the real corpus, and why they stay.
+# Format: wrong<TAB>reason
+# The test refuses any blacklist entry found in corpus_words.txt unless it is explained here.
+# Every reason has to be checkable, not a shrug.
+
+الحواد	The only hit is a message quoting the defective caption itself back for review ("الصوت بيزيد مع السرعة وبيتغيّر مع الحواد"). It is the defect, not an example of the word being used. الحواد is not an Arabic word; the plural of حادثة is حوادث.
+طرمبه	صاحب القناة بيقولها فعلاً، والقرار (٢٣ ديسمبر) إن المكتوب على الشاشة «طلمبة» — نفس الشكل اللي بيتنطق. سبب الحجب إن التنافر بين المكتوب والمسموع أسوأ من أي حاجة. الصف في lexicon/wrong_forms.csv سطر ٢.
+الكهربي	صاحب القناة بيقول «كهربي»، والصح المكتوب «كهربائي» (lexicon/wrong_forms.csv سطر ٦). دي تصحيحة إملائية مش منع لكلمة.
+كهربي	نفس القرار — «كهربائي» هو الشكل المكتوب (lexicon/wrong_forms.csv سطر ٦).
+الرادياتير	صاحب القناة بيقولها، والصح «الردياتير» (lexicon/wrong_forms.csv سطر ٧، اتأكد في 157n). حرف الدال مش التاء.
+الجوان	صاحب القناة بيقول «الجوان» بجيم مضمومة، والصح «جَوَان» بجيم مفتحة (lexicon/wrong_forms.csv سطر ٨) — الفرق في حركة أول حرف مش في الاسم.
+الشمبر	صاحب القناة بيقولها، والصح «الشنبر» (lexicon/wrong_forms.csv سطر ٩). نون مش ميم.
+الكومبريسور	صاحب القناة بيقولها، والصح «الكمبروسر» (lexicon/wrong_forms.csv سطر ١٠).
+دركسون	صاحب القناة بيقولها، والصح «دريكسيون» (lexicon/wrong_forms.csv سطر ١٢) — اتأكد من الصوت: Deepgram طلّع «Dirixion».
+سيور	الجمع الغلط؛ المفرد المعتمد «سير» (lexicon/wrong_forms.csv سطر ١٧). القناة بتتكلم عن سير واحد.
+المحرك	القناة بتقول «الموتور» مش «المحرك» (قاعدة القناة، lexicon/wrong_forms.csv سطر ١٨). الكتّاب ملتزمين بيها، فالحجب هنا شبكة أمان مش تصحيح شائع.

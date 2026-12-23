@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""إصلاح بالجملة بمسار واحد: قياس -> إصلاح اللي يتصلح -> إعادة قياس -> إيصال.
+
+    python3 tools/fix_all.py --in /downloads --out /workspace/fixed --force-fps 30
+
+القاعدة: الملف الأصلي مش بيتلمس. كل مخرج بيروح لـ--out، وكل ملف بيتقاس تاني بعد الإصلاح
+عشان الإيصال يقول اتحل ولا لسه محتاج حد.
+
+الأعلام اللي بتتحل لوحدها: vfr · low_fps · loudness
+الأعلام اللي محتاجة بني آدم: geometry · freeze · black_start · silent · no_video
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import audio_fix as AF
+import repair_batch as RB
+import video_qc as QC
+
+RB.JUDDER_FLAG = False
+
+AUTO = {'vfr', 'low_fps', 'loudness'}
+MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error'}
+
+
+def one(args, dry=False):
+    path, outdir, force_fps, crf, lufs, tp, bitrate = args
+    name = os.path.basename(path)
+    base = os.path.splitext(name)[0]
+    t0 = time.time()
+    rec = {'file': name, 'src': path, 'flags_before': [], 'flags_after': [],
+           'passes': [], 'verdict': None, 'out': None}
+
+    q0 = QC.check(path)
+    rec['flags_before'] = q0.get('flags', [])
+    rec['fps_before'] = q0.get('fps')
+    rec['lufs_before'] = q0.get('lufs')
+
+    if not rec['flags_before']:
+        rec['verdict'] = 'clean'
+        rec['seconds'] = round(time.time() - t0, 1)
+        return rec
+
+    todo = AUTO & set(rec['flags_before'])
+    manual = MANUAL & set(rec['flags_before'])
+    rec['manual'] = sorted(manual)
+    if not todo:
+        # مشهد 16:9 مش "عطل" - ده خام مش جاهز للنشر على قناة رأسية. الفرق مهم عشان
+        # محدش يعدي على 100 ملف ويحسبهم بايظين.
+        if 'geometry' in manual:
+            rec['verdict'] = 'not_publishable'
+        else:
+            rec['verdict'] = 'manual_only'
+        rec['seconds'] = round(time.time() - t0, 1)
+        return rec
+
+    # وضع المعاينة: الحكم من التحليل بس من غير أي تعديل أو كتابة
+    if dry:
+        rec['verdict'] = 'would_fix'
+        rec['seconds'] = round(time.time() - t0, 1)
+        return rec
+
+    tmp = os.path.join(outdir, '_pass')
+    os.makedirs(tmp, exist_ok=True)
+    cur = path
+
+    # pass 1 - الفيديو الأول لو محتاج، لأنه هو اللي بيعيد ترميز الصورة (والصوت معاه)
+    if {'vfr', 'low_fps'} & todo:
+        r = RB.fix_one((cur, tmp, crf, lufs, force_fps))
+        rec['passes'].append({'tool': 'repair_batch', 'action': r.get('action'),
+                              'seconds': r.get('encode_seconds'), 'error': r.get('error')})
+        if r.get('out') and os.path.exists(r['out']):
+            cur = r['out']
+        else:
+            rec['verdict'] = 'error'
+            rec['error'] = r.get('error') or 'repair_batch produced no file'
+            rec['seconds'] = round(time.time() - t0, 1)
+            return rec
+
+    # pass 2 - الصوت لو لسه بره المدى (أو لو الفيديو مش محتاج لمسة أصلاً)
+    q1 = QC.check(cur)
+    if 'loudness' in q1.get('flags', []):
+        r = AF.fix_one((cur, tmp, lufs, tp, bitrate))
+        rec['passes'].append({'tool': 'audio_fix', 'action': r.get('action'),
+                              'seconds': r.get('seconds'), 'error': r.get('error')})
+        cand = r.get('out')
+        if not cand or not os.path.exists(cand):
+            cand = None
+            for f in os.listdir(tmp):
+                if f.startswith(base) and f.endswith('.mp4'):
+                    cand = os.path.join(tmp, f)
+                    break
+        if cand and os.path.exists(cand):
+            cur = cand
+
+    final = os.path.join(outdir, base + '_fixed.mp4')
+    if os.path.abspath(cur) != os.path.abspath(final):
+        if os.path.exists(final):
+            os.remove(final)
+        shutil.move(cur, final)
+    rec['out'] = final
+
+    q2 = QC.check(final)
+    rec['flags_after'] = q2.get('flags', [])
+    rec['fps_after'] = q2.get('fps')
+    rec['lufs_after'] = q2.get('lufs')
+
+    left = AUTO & set(rec['flags_after'])
+    if not left and not rec['flags_after']:
+        rec['verdict'] = 'fixed'
+    elif not left:
+        rec['verdict'] = 'fixed_but_manual_left'
+    else:
+        rec['verdict'] = 'still_bad'
+        rec['left'] = sorted(left)
+    rec['seconds'] = round(time.time() - t0, 1)
+    return rec
+
+
+def collect(inp):
+    if os.path.isfile(inp):
+        return [inp]
+    out = []
+    for root, _, names in os.walk(inp):
+        for n in names:
+            if os.path.splitext(n)[1].lower() in {'.mp4', '.mov', '.mkv', '.m4v'}:
+                out.append(os.path.join(root, n))
+    return sorted(out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--in', dest='inp', required=True)
+    ap.add_argument('--out', dest='out', required=True)
+    ap.add_argument('--force-fps', dest='force_fps', type=int, default=30)
+    ap.add_argument('--crf', type=int, default=18)
+    ap.add_argument('--lufs', type=float, default=-14.0)
+    ap.add_argument('--tp', type=float, default=-1.5)
+    ap.add_argument('--bitrate', type=int, default=192)
+    ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--skip', type=int, default=0)
+    ap.add_argument('--report', default=None)
+    ap.add_argument('--dry-run', dest='dry_run', action='store_true')
+    ap.add_argument('--resume', action='store_true')
+    a = ap.parse_args()
+
+    files = collect(a.inp)
+    if a.skip:
+        files = files[a.skip:]
+    if a.limit:
+        files = files[:a.limit]
+    if not files:
+        print('مفيش فيديو في', a.inp)
+        return 0 if a.dry_run else 2
+
+    # استكمال: اقرأ التقرير القديم واعتبر الملفات اللي خلصت
+    done_src = set()
+    done_name = set()
+    rp = a.report or os.path.join(a.out, 'fix_all_report.json')
+    if a.resume and os.path.exists(rp):
+        try:
+            with open(rp, encoding='utf-8') as fh:
+                old = json.load(fh)
+            for oldr in old.get('results', []):
+                # fixed_but_manual_left معناه إن الجزء الأوتوماتيك خلص — إعادة تشغيله
+                # بتعيد ترميز الفيديو على الفاضي. فبتتحسب خلصت هي كمان.
+                if oldr.get('verdict') in ('fixed', 'clean', 'fixed_but_manual_left'):
+                    if oldr.get('src'):
+                        done_src.add(os.path.abspath(oldr['src']))
+                    if oldr.get('file'):
+                        done_name.add(oldr['file'])
+        except (OSError, ValueError):
+            pass
+
+    if not a.dry_run:
+        os.makedirs(a.out, exist_ok=True)
+    t0 = time.time()
+    recs = []
+    for i, f in enumerate(files, 1):
+        # الملف اللي خلص في الرحلة السابقة بيتعدى بالكامل
+        if a.resume and (os.path.abspath(f) in done_src or os.path.basename(f) in done_name):
+            r = {'file': os.path.basename(f), 'src': f, 'flags_before': [],
+                 'flags_after': [], 'passes': [], 'verdict': 'skipped_resume',
+                 'out': None, 'seconds': 0.0}
+        else:
+            r = one((f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate),
+                    dry=a.dry_run)
+        recs.append(r)
+        print('%2d/%d  %-9s %-46s %s -> %s  %ss' % (
+            i, len(files), r['verdict'], r['file'][:46],
+            ','.join(r['flags_before']) or '-', ','.join(r['flags_after']) or '-',
+            r.get('seconds')), flush=True)
+
+    total = round(time.time() - t0, 1)
+    tmp = os.path.join(a.out, '_pass')
+    # المعاينة مش بتلمس مجلد _pass المؤقت
+    if not a.dry_run and os.path.isdir(tmp):
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    counts = {}
+    for r in recs:
+        counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+    report = {'in': a.inp, 'out': a.out, 'files': len(recs), 'seconds': total,
+              'counts': counts, 'results': recs}
+    # المعاينة بتطبع الخطة بس ومش بتكتب أي تقرير
+    if not a.dry_run:
+        with open(rp, 'w', encoding='utf-8') as fh:
+            json.dump(report, fh, ensure_ascii=False, indent=1)
+
+    print('\n%d ملف في %ss  |  %s' % (len(recs), total,
+          '  '.join('%s=%d' % kv for kv in sorted(counts.items()))))
+    if a.dry_run:
+        return 0
+    print('الإيصال:', rp)
+    bad = counts.get('still_bad', 0) + counts.get('error', 0)
+    return 3 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

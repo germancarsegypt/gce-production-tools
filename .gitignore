@@ -1,0 +1,25 @@
+# مخرجات وشغل مؤقت
+__pycache__/
+*.pyc
+out/
+
+# وسائط وموديلات — مينفعش تتكومّت
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.onnx
+*.traineddata
+*.zip
+
+# أسرار ومفاتيح — مينفعش تتكومّت أبداً
+.env
+.env.*
+*.key
+*.pem
+*.token
+id_rsa*
+credentials*
+secrets*
+*secret*
+.githooks/private-patterns.txt

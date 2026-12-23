@@ -1,0 +1,141 @@
+{
+ "name": "GCE — كوبي الرفع (عنوان + وصف + هاشتاجات)",
+ "nodes": [
+  {
+   "parameters": {
+    "path": "gce-upload-copy",
+    "options": {},
+    "responseMode": "responseNode"
+   },
+   "id": "c0000000-0000-4000-8000-000000000001",
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    -700,
+    0
+   ],
+   "webhookId": "gce-upload-copy"
+  },
+  {
+   "parameters": {
+    "jsCode": "const b = $input.first().json.body || $input.first().json;\nconst rules = (b.rules || []).join(' | ');\nconst topic = b.topic || '';\nconst lines = (b.lines || []).join(' ');\nconst nTags = b.hashtags_count || 8;\nconst prompt = 'انت مسؤول كوبي قناة عربية عن صيانة مرسيدس. عندك حلقة عن: ' + topic +\n  '. نص الحلقة بالحرف: ' + lines +\n  '. قواعد القناة: ' + rules +\n  '. اكتب JSON فيه: title (عنوان قصير جذاب بالعربي، أقل من ٩٠ حرف)، description (وصف بالعربي من ٢ لـ٣ سطور، ممنوع أي رقم أو كلام عن الفلوس أو ادعاء مش موجود في النص)، hashtags (مصفوفة من ' + nTags + ' هاشتاج عربي كله من غير أي حرف لاتيني). ممنوع أي حرف لاتيني في أي حقل. رجّع JSON بس.';\nreturn [{ json: { topic: topic, prompt: prompt, rules: rules } }];"
+   },
+   "id": "c0000000-0000-4000-8000-000000000002",
+   "name": "BuildPrompt",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -480,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-goog-api-key",
+       "value": "REPLACE_WITH_GEMINI_KEY"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text: $json.prompt}]}], generationConfig:{responseMimeType:'application/json'}}) }}",
+    "options": {}
+   },
+   "id": "c0000000-0000-4000-8000-000000000003",
+   "name": "GeminiCall",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    -260,
+    0
+   ],
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 2000
+  },
+  {
+   "parameters": {
+    "jsCode": "const r = $input.first().json;\nconst c = (r.candidates && r.candidates[0]) || {};\nconst parts = (c.content && c.content.parts) || [];\nconst raw = parts.map(function (p) { return p.text || ''; }).join('').trim();\nconst body = ($('Webhook').first().json.body) || {};\nconst srcLines = (body.lines || []).join(' ');\nlet obj = {};\nlet parseError = '';\ntry {\n  const cleaned = raw.replace(/^[^{]*/, '').replace(/[^}]*$/, '');\n  obj = JSON.parse(cleaned);\n} catch (e) { parseError = String(e.message || e); }\nconst title = (obj.title || '').trim();\nconst description = (obj.description || '').trim();\nconst tags = Array.isArray(obj.hashtags) ? obj.hashtags : [];\nconst all = title + ' ' + description + ' ' + tags.join(' ');\nconst latin = /[A-Za-z\\u0400-\\u04FF]/.test(all);\nconst digits = /[0-9\\u0660-\\u0669\\u06F0-\\u06F9]/.test(all);\nconst price = /(جنيه|جنية|سعر|تكلفة|دولار|ريال|تكلف)/.test(all);\nconst banned = (body.banned || []).filter(function (w) { return w && all.indexOf(w) > -1; });\nconst newNumbers = (description.match(/[0-9\\u0660-\\u0669]+/g) || []).filter(function (n) { return srcLines.indexOf(n) === -1; });\nconst reasons = [];\nif (parseError) reasons.push('parse');\nif (!title) reasons.push('title-missing');\nif (title.length > 100) reasons.push('title-long');\nif (!description) reasons.push('desc-missing');\nif (latin) reasons.push('latin');\nif (digits) reasons.push('digits');\nif (price) reasons.push('price');\nif (banned.length) reasons.push('banned:' + banned.join(','));\nif (newNumbers.length) reasons.push('new-numbers:' + newNumbers.join(','));\nif (tags.length < 5) reasons.push('tags=' + tags.length);\nif (tags.some(function (t) { return (t || '').indexOf('#') !== 0; })) reasons.push('tag-no-hash');\nreturn [{ json: { ok: reasons.length === 0, reasons: reasons, title: title, description: description, hashtags: tags, tag_count: tags.length, finish: c.finishReason || '' } }];"
+   },
+   "id": "c0000000-0000-4000-8000-000000000004",
+   "name": "ParseCheck",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -40,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {}
+   },
+   "id": "c0000000-0000-4000-8000-000000000005",
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    200,
+    0
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "BuildPrompt",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "BuildPrompt": {
+   "main": [
+    [
+     {
+      "node": "GeminiCall",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GeminiCall": {
+   "main": [
+    [
+     {
+      "node": "ParseCheck",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ParseCheck": {
+   "main": [
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

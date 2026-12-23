@@ -1,0 +1,165 @@
+{
+ "name": "GCE — سكريبت من الويب هوك (v2 مع فلتر)",
+ "nodes": [
+  {
+   "parameters": {
+    "path": "gce-script",
+    "options": {},
+    "responseMode": "responseNode"
+   },
+   "id": "b0000000-0000-4000-8000-000000000001",
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    -720,
+    0
+   ],
+   "webhookId": "gce-script"
+  },
+  {
+   "parameters": {
+    "jsCode": "const b = $input.first().json.body || $input.first().json;\nconst rules = (b.rules || []).join(' | ');\nconst topic = b.topic || '';\nconst prompt = 'اكتب سكريبت فيديو عربي مصري مدته ٦٠ ثانية عن: ' + topic +\n  '. قواعد القناة الإلزامية: ' + rules +\n  '. لازم ٥ سطور بالظبط. ممنوع أي حرف غير عربي، وممنوع أي رقم، وممنوع أي كلام عن الفلوس، وممنوع أي اسم خدمة أو فرع مش موجود. آخر سطر CTA من القائمة المسموحة بس.';\nreturn [{ json: { topic: topic, prompt: prompt, rules: rules } }];"
+   },
+   "id": "b0000000-0000-4000-8000-000000000002",
+   "name": "BuildPrompt",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -500,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "x-goog-api-key",
+       "value": "REPLACE_WITH_GEMINI_KEY"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text: $json.prompt}]}]}) }}",
+    "options": {}
+   },
+   "id": "b0000000-0000-4000-8000-000000000003",
+   "name": "GeminiCall",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    -280,
+    0
+   ],
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 2000
+  },
+  {
+   "parameters": {
+    "jsCode": "const r = $input.first().json;\nconst c = (r.candidates && r.candidates[0]) || {};\nconst parts = (c.content && c.content.parts) || [];\nconst text = parts.map(function (p) { return p.text || ''; }).join(String.fromCharCode(10)).trim();\nreturn [{ json: { text: text, finish: c.finishReason || '' } }];"
+   },
+   "id": "b0000000-0000-4000-8000-000000000004",
+   "name": "Check",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -60,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "const d = $input.first().json;\nconst body = ($('Webhook').first().json.body) || {};\nconst text = d.text || '';\nconst NL = String.fromCharCode(10);\nconst lines = text.split(NL).map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });\nconst latin = /[A-Za-z\\u0400-\\u04FF]/.test(text);\nconst digits = /[0-9\\u0660-\\u0669\\u06F0-\\u06F9]/.test(text);\nconst price = /(جنيه|جنية|سعر|تكلفة|دولار|ريال|بسعر)/.test(text);\nconst banned = (body.banned || ['مركز خدمة', 'فرعنا', 'لينا', 'عندنا']).filter(function (w) { return w && text.indexOf(w) > -1; });\nconst ctaAllowed = (body.cta_allowed && body.cta_allowed.length) ? body.cta_allowed : ['اشترك في القناة', 'اكتب موديل عربيتك في الكومنتات', 'تابعنا', 'اعمل متابعة للصفحة'];\nconst cta = lines.length ? lines[lines.length - 1] : '';\nconst ctaOk = ctaAllowed.some(function (a) { return cta.indexOf(a) > -1; });\nconst reasons = [];\nif (latin) reasons.push('latin');\nif (digits) reasons.push('digits');\nif (price) reasons.push('price');\nif (banned.length) reasons.push('banned:' + banned.join(','));\nif (lines.length !== 5) reasons.push('lines=' + lines.length);\nif (!ctaOk) reasons.push('cta');\nreturn [{ json: { ok: reasons.length === 0, reasons: reasons, lines: lines, line_count: lines.length, cta: cta, text: text } }];"
+   },
+   "id": "b0000000-0000-4000-8000-000000000005",
+   "name": "Validate",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    160,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {}
+   },
+   "id": "b0000000-0000-4000-8000-000000000006",
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    380,
+    0
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "BuildPrompt",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "BuildPrompt": {
+   "main": [
+    [
+     {
+      "node": "GeminiCall",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GeminiCall": {
+   "main": [
+    [
+     {
+      "node": "Check",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check": {
+   "main": [
+    [
+     {
+      "node": "Validate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate": {
+   "main": [
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

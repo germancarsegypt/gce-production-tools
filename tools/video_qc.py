@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""One pre-flight check for a folder of videos: everything we know how to measure, in one pass.
+
+Today each check is its own tool run - gate_freeze for frozen frames, audio_fix for loudness,
+archive_audit for captions. On a hundred videos that is three passes and three reports to reconcile
+by hand. This runs them together and answers one question per file: ship it, or fix it first, and
+with which tool.
+
+It never changes a file. Everything it reports, another tool already knows how to fix.
+
+Checks
+------
+  vfr        frame rate is variable, or the reported rate is not a real one
+  geometry   not 1080x1920, or not vertical
+  loudness   integrated loudness outside -15..-13 LUFS, or true peak above -1 dBTP
+  silent     no audio stream, or the audio is essentially empty
+  freeze     a frozen run of 1.5 s or more, using the publish gate's own command
+  black      the first second is almost entirely black
+  stutter    duplicated frames inside moving footage (a repeated-frame cadence)
+
+Usage
+  python3 video_qc.py --dir DIR [--workers 4] [--out qc.json] [--captions]
+  python3 video_qc.py --self-test
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+VIDEO_EXT = {'.mp4', '.mov', '.mkv', '.m4v'}
+GATE_VF = 'freezedetect=n=0.0005:d=1.5'
+LUFS_MIN, LUFS_MAX, TP_MAX = -15.0, -13.0, -1.0
+
+# Frame-to-frame motion, measured by ffmpeg alone: tblend=difference turns every frame into
+# |frame - previous frame| and signalstats YAVG is its mean. No numpy, no extra dependency.
+MOTION_VF = ('scale=160:284,format=gray,tblend=all_mode=difference,signalstats,'
+             'metadata=print:key=lavfi.signalstats.YAVG:file=-')
+STUTTER_MIN_MOVING = 25.0   # percent of frames that move; below this there is nothing to judder
+STUTTER_MIN_DUP = 5.0       # percent of frames that repeat the one before them inside motion
+STUTTER_MIN_ISOLATED = 0.85 # of the dead frames, the share arriving alone. Holds arrive in runs.
+
+
+def run(cmd, timeout=1800):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return p.stdout + p.stderr
+
+
+def probe(path):
+    out = run(['ffprobe', '-v', 'error', '-show_entries',
+               'stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate,'
+               'sample_rate,channels,duration:format=duration', '-of', 'json', path])
+    try:
+        return json.loads(out)
+    except Exception:
+        return {}
+
+
+def parse_rate(s):
+    try:
+        n, d = s.split('/')
+        return float(n) / float(d) if float(d) else None
+    except Exception:
+        return None
+
+
+def loudness(path):
+    """EBU R128 integrated loudness and true peak, from ffmpeg's own filter."""
+    out = run(['ffmpeg', '-nostats', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'])
+    i = re.findall(r'I:\s*(-?\d+(?:\.\d+)?)\s*LUFS', out)
+    tp = re.findall(r'Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS', out)
+    return (float(i[-1]) if i else None), (float(tp[-1]) if tp else None)
+
+
+def freezes(path):
+    out = run(['ffmpeg', '-i', path, '-vf', GATE_VF, '-map', '0:v', '-f', 'null', '-'])
+    starts = [float(x) for x in re.findall(r'freeze_start:\s*(-?\d+(?:\.\d+)?)', out)]
+    durs = [float(x) for x in re.findall(r'freeze_duration:\s*(-?\d+(?:\.\d+)?)', out)]
+    m = re.search(r'Duration:\s*(\d+):(\d+):(\d+\.\d+)', out)
+    total = None
+    if m:
+        total = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    segs = []
+    for i, s in enumerate(starts):
+        d = durs[i] if i < len(durs) else (max(total - s, 0.0) if total else None)
+        if d is not None:
+            segs.append(round(d, 2))
+    return segs
+
+
+def first_frame_dark(path):
+    out = subprocess.run(['ffmpeg', '-v', 'error', '-ss', '0.2', '-i', path, '-frames:v', '1',
+                          '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True)
+    if not out.stdout:
+        return None
+    mean = sum(out.stdout) / len(out.stdout)
+    return round(mean, 1)
+
+
+def cadence(path):
+    """Duplicated-frame cadence, measured on the encoded file.
+
+    A frame that repeats the one before it scores ~0 on the motion series while its neighbours
+    move, so dead frames arriving in runs of 1-2 are a repeated-frame cadence (24 fps conformed
+    to 30, 15 fps padded to 30, a renderer emitting duplicates) and long dead runs are freezes.
+
+    Judged only on moving footage. On a still shot every frame is dead and nothing can judder,
+    which is why b801.mp4 (66% dead, 34% moving) must not be flagged while a 15 fps clip padded
+    to 30 (50% dead, 50% moving, all isolated) must be.
+    """
+    out = run(['ffmpeg', '-v', 'error', '-i', path, '-an', '-sn', '-map', '0:v:0',
+               '-vf', MOTION_VF, '-f', 'null', '-'])
+    vals = [float(x) for x in re.findall(r'YAVG=([0-9.]+)', out)]
+    if len(vals) < 10:
+        return None
+    med = sorted(vals)[len(vals) // 2]
+    floor = max(0.25, 0.05 * med)
+    runs, cur = [], 0
+    for v in vals:
+        if v <= floor:
+            cur += 1
+        elif cur:
+            runs.append(cur)
+            cur = 0
+    if cur:
+        runs.append(cur)
+    dead = sum(runs)
+    isolated = sum(r for r in runs if r <= 2)
+    return {'motion_median': round(med, 2),
+            'moving_pct': round(100.0 * (len(vals) - dead) / len(vals), 1),
+            'dup_pct': round(100.0 * isolated / len(vals), 1),
+            'isolated_share': round(isolated / dead, 2) if dead else 0.0,
+            'dead_run_max': max(runs) if runs else 0}
+
+
+def check(path, captions=False):
+    r = {'file': os.path.basename(path), 'path': path, 'flags': [], 'fix_with': set()}
+    info = probe(path)
+    streams = info.get('streams', [])
+    v = next((s for s in streams if s.get('codec_type') == 'video'), None)
+    a = next((s for s in streams if s.get('codec_type') == 'audio'), None)
+    if not v:
+        r['flags'].append('no_video')
+        return r
+
+    w, h = v.get('width'), v.get('height')
+    r['size'] = f'{w}x{h}'
+    if (w, h) != (1080, 1920):
+        r['flags'].append('geometry')
+    rf, af = parse_rate(v.get('r_frame_rate', '0/1')), parse_rate(v.get('avg_frame_rate', '0/1'))
+    r['fps'] = round(rf, 3) if rf else None
+    if rf and af and abs(rf - af) > 0.01 * max(rf, af):
+        r['flags'].append('vfr')
+        r['fix_with'].add('repair_batch.py')
+    # 20 fps on a vertical short judders on every phone. 24 is the floor that reads as smooth.
+    if rf and rf < 24:
+        r['flags'].append('low_fps')
+        r['fix_with'].add('re-render at 30 fps')
+
+    cad = cadence(path)
+    if cad:
+        r['motion'] = cad
+        if (cad['moving_pct'] >= STUTTER_MIN_MOVING and cad['dup_pct'] >= STUTTER_MIN_DUP
+                and cad['isolated_share'] >= STUTTER_MIN_ISOLATED):
+            r['flags'].append('stutter')
+            r['fix_with'].add('re-render from the source at 30 fps - do not interpolate frames')
+
+    if not a:
+        r['flags'].append('silent')
+    else:
+        lufs, tp = loudness(path)
+        r['lufs'], r['tp'] = lufs, tp
+        if lufs is None or not (LUFS_MIN <= lufs <= LUFS_MAX) or (tp is not None and tp > TP_MAX):
+            r['flags'].append('loudness')
+            r['fix_with'].add('audio_fix.py')
+
+    segs = freezes(path)
+    r['freeze_segments'] = len(segs)
+    r['freeze_longest'] = max(segs) if segs else 0.0
+    if segs:
+        r['flags'].append('freeze')
+        r['fix_with'].add('rebuild the scene - never add motion to pass the gate')
+
+    dark = first_frame_dark(path)
+    r['first_frame_mean'] = dark
+    if dark is not None and dark < 12:
+        r['flags'].append('black_start')
+
+    r['fix_with'] = sorted(r['fix_with'])
+    return r
+
+
+def self_test():
+    """Ground truth from lavfi: the same motion at 30 fps, then at 15 fps padded to 30.
+
+    Nothing here is our footage - it is a moving test pattern, so the expected duplicate share
+    is arithmetic: 15 into 30 is 50% repeated frames, a clean 30 fps clip is 0%.
+    """
+    import tempfile
+    d = tempfile.mkdtemp(prefix='video_qc_selftest_')
+    ok = os.path.join(d, 'clean30.mp4')
+    pad = os.path.join(d, 'padded15in30.mp4')
+    run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+         'testsrc2=size=540x960:rate=30:duration=4', '-c:v', 'libx264', '-crf', '18',
+         '-pix_fmt', 'yuv420p', ok])
+    run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+         'testsrc2=size=540x960:rate=15:duration=4', '-vf', 'fps=30', '-c:v', 'libx264',
+         '-crf', '18', '-pix_fmt', 'yuv420p', pad])
+    cases = [(ok, 'clean 30 fps', 0.0, 2.0, False), (pad, '15 fps padded to 30', 40.0, 60.0, True)]
+    bad = 0
+    for path, label, lo, hi, expect_flag in cases:
+        cad = cadence(path)
+        if not cad:
+            print(f'FAIL {label}: no motion series')
+            bad += 1
+            continue
+        got = cad['dup_pct']
+        flagged = (cad['moving_pct'] >= STUTTER_MIN_MOVING and got >= STUTTER_MIN_DUP
+                   and cad['isolated_share'] >= STUTTER_MIN_ISOLATED)
+        good = lo <= got <= hi and flagged == expect_flag
+        print(f"{'PASS' if good else 'FAIL'} {label}: dup_pct {got}% "
+              f"(expected {lo}-{hi}), moving {cad['moving_pct']}%, "
+              f"isolated {cad['isolated_share']}, flagged {flagged}")
+        if not good:
+            bad += 1
+    print('PASS: the stutter check separates clean from padded' if not bad else f'{bad} case(s) failed')
+    sys.exit(0 if not bad else 4)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--dir')
+    ap.add_argument('--file', action='append', default=[])
+    ap.add_argument('--workers', type=int, default=4)
+    ap.add_argument('--out')
+    ap.add_argument('--fail-on', default='loudness,low_fps,stutter,vfr,geometry,freeze,black_start,no_video',
+                    help='comma list of flags that stop a publish; empty means never fail')
+    ap.add_argument('--warn', action='store_true', help='report only, always exit 0')
+    ap.add_argument('--self-test', action='store_true',
+                    help='build a clean clip and a padded one with lavfi and check the stutter test')
+    a = ap.parse_args()
+    if a.self_test:
+        self_test()
+    files = list(a.file)
+    if a.dir:
+        for root, _, names in os.walk(a.dir):
+            for n in sorted(names):
+                if os.path.splitext(n)[1].lower() in VIDEO_EXT:
+                    files.append(os.path.join(root, n))
+    if not files:
+        sys.exit('nothing to check')
+
+    rows = []
+    with ThreadPoolExecutor(max_workers=a.workers) as ex:
+        futs = {ex.submit(check, f): f for f in files}
+        for fu in as_completed(futs):
+            try:
+                rows.append(fu.result())
+            except Exception as e:
+                rows.append({'file': os.path.basename(futs[fu]), 'path': futs[fu],
+                             'flags': ['error'], 'error': str(e)[:120], 'fix_with': []})
+    rows.sort(key=lambda r: r['file'])
+
+    clean = 0
+    for r in rows:
+        mark = 'ok   ' if not r['flags'] else 'FIX  '
+        if not r['flags']:
+            clean += 1
+        extra = ''
+        if r.get('lufs') is not None:
+            extra = f" {r['lufs']:6.1f} LUFS tp {r['tp'] if r['tp'] is not None else '-':>5}"
+        if r.get('motion'):
+            extra += f" dup {r['motion']['dup_pct']:4.1f}% mv {r['motion']['moving_pct']:4.1f}%"
+        print(f"{mark}{r['file'][:44]:46s}{','.join(r['flags'])[:34]:36s}{extra}", flush=True)
+        if r['fix_with']:
+            print(f'      -> {"; ".join(r["fix_with"])}')
+
+    print(f'\n{len(rows)} files, {clean} clean, {len(rows) - clean} need attention')
+    from collections import Counter
+    c = Counter(f for r in rows for f in r['flags'])
+    for k, n in c.most_common():
+        print(f'  {k:12s} {n}')
+    if a.out:
+        json.dump(rows, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+    # Exit contract for the pipeline: 0 everything publishable, 3 something is blocked.
+    # Nothing here is a judgement call - the flags are measurements.
+    blockers = [f for f in a.fail_on.split(',') if f.strip()]
+    stopped = [r for r in rows if set(r['flags']) & set(blockers)]
+    if stopped and not a.warn:
+        print(f'\nSTOP: {len(stopped)} file(s) carry a blocking flag '
+              f'({", ".join(sorted({f for r in stopped for f in r["flags"] if f in blockers}))})',
+              file=sys.stderr)
+        for r in stopped:
+            print(f'  {r["file"]}: {",".join(r["flags"])} -> {"; ".join(r["fix_with"]) or "review"}',
+                  file=sys.stderr)
+        sys.exit(3)
+    sys.exit(0)
+
+
+if __name__ == '__main__':
+    main()

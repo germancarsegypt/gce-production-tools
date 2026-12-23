@@ -1,0 +1,22 @@
+# Known wrong words. One per line: wrong<TAB>correct.
+# Grow this every time a mistake is caught, from any line.
+# The seed lives in caption_spellcheck.py (BLACKLIST) so it cannot be lost with this file.
+#
+# من lexicon/wrong_forms.csv — قرارات صاحب القناة المعتمدة (٢٣ ديسمبر ٢٠٢٦).
+# البوابة بتطابق كلمة بكلمة، فالمدخلات هنا كلمة واحدة. الصفوف اللي مش ينفع تتكتب
+# ككلمة واحدة (زي «شدّاد السلسلة») أو اللي معناها بيتغير بالسياق (زي «الكرسي»
+# و«الملف») مش موجودة هنا عن قصد — شوف lexicon/wrong_forms.csv.
+طرمبة	طلمبة
+الطرمبة	الطلمبة
+الكهربي	الكهربائي
+كهربي	كهربائي
+الرادياتير	الردياتير
+الجوان	جَوَان
+الشمبر	الشنبر
+الكومبريسور	الكمبروسر
+الكاتينة	كاتينة جنزير
+دركسون	دريكسيون
+بوبينة	كويل
+مبينة	كويل
+سيور	سير
+المحرك	الموتور

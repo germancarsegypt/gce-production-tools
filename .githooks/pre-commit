@@ -1,0 +1,18 @@
+#!/bin/sh
+# يمنع الكوميت لو فيه بيانات شخصية.
+# الأنماط العامة هنا. الأنماط الشخصية (أرقام، أسماء حسابات) في ملف محلي مش متتبَّع.
+PUBLIC='wamid|phonemsg-|imsgmsg-|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+LOCAL="$(git rev-parse --show-toplevel)/.githooks/private-patterns.txt"
+FILES=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$FILES" ] && exit 0
+FAIL=0
+HIT=$(grep -nIE "$PUBLIC" $FILES 2>/dev/null | grep -v '^\.githooks/pre-commit' | head -20)
+if [ -n "$HIT" ]; then echo "PRE-COMMIT: معرّفات أو إيميلات:" >&2; echo "$HIT" >&2; FAIL=1; fi
+if [ -f "$LOCAL" ]; then
+  HIT2=$(grep -nIFf "$LOCAL" $FILES 2>/dev/null | grep -v '^\.githooks/pre-commit' | head -20)
+  if [ -n "$HIT2" ]; then echo "PRE-COMMIT: أنماط شخصية من الملف المحلي:" >&2; echo "$HIT2" >&2; FAIL=1; fi
+else
+  echo "PRE-COMMIT: تحذير — مفيش .githooks/private-patterns.txt، الفحص الشخصي متخطى." >&2
+fi
+[ "$FAIL" = 1 ] && exit 1
+exit 0

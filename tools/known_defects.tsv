@@ -1,0 +1,5 @@
+video	current	correct	reason	status
+final_ep26_disc	بينسخن	بيسخن	extra ن	open_no_source
+ep37_fuelf	بتتبزّد	بتتبرّد	ز instead of ر; بتتبزّد is not a word	open_no_source
+ep8_shock_absorber	التلمّ	التنطيط	semantic: the shock absorber prevents bouncing; التلمّ is not the intended word	open_no_source
+final_ep3_bearing	الحواد	الحوادث	truncated	open_no_source

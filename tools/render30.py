@@ -1,0 +1,314 @@
+# -*- coding: utf-8 -*-
+"""رندر حلقة من مجلد: cards.csv + lines.txt + vo/ (wav + durations.csv).
+
+    python3 render30.py queue/ep24
+"""
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from PIL import Image, ImageDraw, ImageFont
+
+W, H = 1920, 1080
+CREAM = (246, 240, 228)
+INK = (48, 44, 39)
+GOLD = (144, 105, 31)
+WHITE = (255, 255, 255)
+FB = "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf"
+LOGO = os.environ.get("GCE_LOGO", "assets/logo_black.png")
+FPS = 30
+LEAD, GAP, TAIL = 0.4, 0.8, 0.4
+DIP = 0.25
+CREAM_HEX = "0xF6F0E4"
+
+ALLOWED_RANGES = [(0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)]
+ALLOWED_CHARS = set(" «»")
+
+
+def af(s):
+    return ImageFont.truetype(FB, s)
+
+
+def bad_chars(txt):
+    return [c for c in txt if c not in ALLOWED_CHARS and c != "\n"
+            and not any(a <= ord(c) <= b for a, b in ALLOWED_RANGES)]
+
+
+def wrap(d, text, font, maxw):
+    words = text.split()
+    lines, cur = [], ""
+    for wd in words:
+        t = (cur + " " + wd).strip()
+        if d.textlength(t, font=font) <= maxw:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = wd
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+STYLES = ["big", "keyword", "quote", "car", "badge"]
+
+
+def pick_styles(cards):
+    """الستايل من العمود visual، مع قاعدة التبديل: مفيش ٣ كروت ورا بعض بنفس الستايل."""
+    out = []
+    for c in cards:
+        want = (c.get("visual") or "").strip().lower()
+        if want not in STYLES:
+            want = None
+        if want is None:
+            if len(out) >= 2 and out[-1] == out[-2]:
+                cand = [s for s in STYLES if s != out[-1]]
+            elif out:
+                i = STYLES.index(out[-1])
+                cand = STYLES[i + 1:] + STYLES[:i + 1]
+            else:
+                cand = STYLES[:]
+            want = cand[0]
+        if len(out) >= 2 and out[-1] == want and out[-2] == want:
+            alt = [s for s in STYLES if s != want]
+            want = alt[len(out) % len(alt)]
+        # تنويع: لو الستايل اتكرر في اتنين من آخر تلاتة، ناخد الأقل استخدامًا
+        if out.count(want) >= 3 and out[-3:].count(want) >= 2:
+            alt = [s for s in STYLES if s not in out[-2:]]
+            alt.sort(key=lambda s: (out.count(s), STYLES.index(s)))
+            if alt:
+                want = alt[0]
+        out.append(want)
+    return out
+
+
+def card(path, kicker, title, sub=None, num=None, chip=None):
+    img = Image.new("RGB", (W, H), CREAM)
+    d = ImageDraw.Draw(img, "RGBA")
+    x0, y0, x1, y1 = 110, 150, 1810, 880
+    d.rounded_rectangle([x0 + 8, y0 + 14, x1 + 8, y1 + 14], radius=46, fill=(232, 224, 208))
+    d.rounded_rectangle([x0, y0, x1, y1], radius=46, fill=WHITE, outline=(233, 225, 211), width=4)
+    if kicker:
+        d.text(((x0 + x1) // 2, y0 + 105), kicker, font=af(62), fill=GOLD, anchor="ma")
+    if num:
+        d.text(((x0 + x1) // 2, y0 + 210), num, font=af(150), fill=GOLD, anchor="ma")
+    maxw = x1 - x0 - 400
+    size = 120
+    limit = y1 - y0 - (430 if (num or sub or chip) else 330)
+    while size > 52:
+        f = af(size)
+        lines = wrap(d, title, f, maxw)
+        if len(lines) <= 3 and size * 1.32 * len(lines) <= limit:
+            break
+        size -= 6
+    f = af(size)
+    lead = int(size * 1.32)
+    span = y1 - y0 - (430 if (num or sub or chip) else 300)
+    y = y0 + (330 if num else 200) + max(0, (span - lead * len(lines)) // 2)
+    for ln in lines:
+        d.text(((x0 + x1) // 2, y), ln, font=f, fill=INK, anchor="ma")
+        y += lead
+    if sub:
+        d.text(((x0 + x1) // 2, y1 - 150), sub, font=af(58), fill=GOLD, anchor="mm")
+    if chip:
+        bw = d.textlength(chip, font=af(54)) + 90
+        d.rounded_rectangle([(x0 + x1) // 2 - bw // 2, y1 - 130, (x0 + x1) // 2 + bw // 2,
+                             y1 - 40], radius=24, outline=GOLD, width=4)
+        d.text(((x0 + x1) // 2, y1 - 85), chip, font=af(54), fill=GOLD, anchor="mm")
+    lg = Image.open(LOGO).convert("RGBA")
+    lw = 150
+    lh = int(lg.height * lw / lg.width)
+    img.paste(lg.resize((lw, lh)), (70, 940), lg.resize((lw, lh)))
+    img.save(path)
+
+
+def run(args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y"] + args, check=True)
+
+
+def dur(p):
+    o = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                        "-of", "csv=p=0", p], capture_output=True, text=True, check=True)
+    return float(o.stdout.strip())
+
+
+def main():
+    t0 = time.time()
+    ep = sys.argv[1].rstrip("/")
+    name = os.path.basename(ep)
+    vo = os.path.join(ep, "vo")
+    tmp = f"/tmp/r_{name}"
+    # الكاش القديم يمنع أي تعديل — بنمسحه في أول كل رندر
+    if os.path.isdir(tmp):
+        shutil.rmtree(tmp, ignore_errors=True)
+    frames = os.path.join(tmp, "frames")
+    os.makedirs(frames, exist_ok=True)
+
+    cards = list(csv.DictReader(open(os.path.join(ep, "cards.csv"), encoding="utf-8-sig")))
+    vrows = list(csv.DictReader(open(os.path.join(vo, "durations.csv"), encoding="utf-8-sig")))
+    col = "dur_s" if "dur_s" in vrows[0] else "duration_s"
+    dmap = {int(r["line"]): float(r[col]) for r in vrows}
+    wav = {}
+    for f in os.listdir(vo):
+        if f.endswith(".wav"):
+            wav[int("".join(ch for ch in f.split("_")[-1].split(".")[0] if ch.isdigit()))] = f
+
+    has_words = os.path.exists(os.path.join(vo, "words.csv"))
+    import card_title as CT
+    import card_words as CW
+    import card_styles as CS
+    styles = pick_styles(cards)
+    print("styles", " ".join(styles), flush=True)
+    bad = []
+    for i, c in enumerate(cards, 1):
+        for key in ("kicker", "title", "sub", "num", "chip"):
+            v = (c.get(key) or "").strip()
+            if v and bad_chars(v):
+                bad.append((i, key, v))
+        kick = (c.get("kicker") or "").strip()
+        ttl = (c.get("title") or "").strip()
+        sub = (c.get("sub") or "").strip() or None
+        num = (c.get("num") or "").strip() or None
+        chip = (c.get("chip") or "").strip() or None
+        st = styles[i - 1]
+        if has_words:
+            c["k"] = (kick, ttl, sub, num, chip, st)
+        else:
+            CS.draw(st, kick, ttl, sub, num, chip, out=os.path.join(frames, "c%03d.png" % i))
+    print("cards", len(cards), "gate problems", len(bad), flush=True)
+
+    # كل كارت مربوط بسطر؛ السطر ممكن يكون ليه أكتر من كارت
+    per_line = {}
+    for i, c in enumerate(cards, 1):
+        per_line.setdefault(int(c["lines"]), []).append(i)
+    if len(per_line) == 1 and len(cards) == len(dmap):
+        per_line = {i: [i] for i in range(1, len(cards) + 1)}
+        print("WARN: عمود lines بايظ - ربطت الكروت بالسطور بالترتيب", flush=True)
+
+    plan = []
+    lines = sorted(dmap)
+    for k, line in enumerate(lines, 1):
+        d = dmap[line]
+        span = d + (TAIL if k == len(lines) else GAP) + (LEAD if k == 1 else 0.0)
+        cds = per_line.get(line, [])
+        total_f = int(round(span * FPS))
+        n = max(1, len(cds))
+        base_f = total_f // n
+        fr = [base_f] * n
+        fr[-1] += total_f - sum(fr)
+        for j in range(n):
+            src = os.path.join(frames, "c%03d.png" % cds[j]) if cds else None
+            out = os.path.join(tmp, "s%03d_%d.mp4" % (line, j))
+            if has_words and cds:
+                cd = cards[cds[j] - 1]
+                kick, ttl, sub, num, chip, st = cd["k"]
+                d_shot = fr[j] / FPS
+                states = []
+                if ttl:
+                    ntok = len(ttl.split())
+                    step = d_shot / ntok
+                    for k in range(ntok):
+                        png = os.path.join(tmp, "st%03d_%d_%d.png" % (line, j, k))
+                        if not os.path.exists(png):
+                            CW.draw_card(kick, ttl, sub, num, chip, gold_idx={k}, out=png, style=st)
+                        states.append((png, step))
+                if not states:
+                    png = os.path.join(tmp, "st%03d_%d_0.png" % (line, j))
+                    if not os.path.exists(png):
+                        CW.draw_card(kick, ttl, sub, num, chip, gold_idx=None, out=png, style=st)
+                    states = [(png, d_shot)]
+                if not os.path.exists(out):
+                    CW.shot_from_states(states, out, tmp)
+            elif src and not os.path.exists(out):
+                frames_n = fr[j]
+                segd = frames_n / FPS
+                vf = (f"zoompan=z='min(1.0+0.05*on/{frames_n},1.05)':"
+                      f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_n}:s=1920x1080:fps=30,"
+                      f"fade=t=in:st=0:d={DIP}:color={CREAM_HEX},"
+                      f"fade=t=out:st={max(0.0, segd - DIP):.3f}:d={DIP}:color={CREAM_HEX}")
+                part = out + ".part.mp4"
+                run(["-loop", "1", "-i", src, "-vf", vf, "-t", f"{frames_n/FPS:.3f}",
+                     "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+                     "-pix_fmt", "yuv420p", part])
+                os.replace(part, out)
+            if src or (has_words and cds):
+                plan.append({"file": out, "line": line})
+    print("shots", len(plan), round(time.time() - t0, 1), "s", flush=True)
+
+    n = len(plan)
+    vid = os.path.join(tmp, "video.mp4")
+    if not os.path.exists(vid):
+        lst = os.path.join(tmp, "vlist.txt")
+        with open(lst, "w") as f:
+            for sh in plan:
+                f.write("file '%s'\n" % sh["file"])
+        part = vid + ".part.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+                        "-i", lst, "-c", "copy", part], check=True)
+        os.replace(part, vid)
+    print("video", round(dur(vid), 2), flush=True)
+
+    lead = os.path.join(tmp, "lead.wav")
+    if not os.path.exists(lead):
+        run(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", str(LEAD), lead])
+    segs = [lead]
+    for k, line in enumerate(lines, 1):
+        slot = dmap[line] + (TAIL if k == len(lines) else GAP)
+        seg = os.path.join(tmp, "a%03d.wav" % line)
+        if not os.path.exists(seg):
+            run(["-i", os.path.join(vo, wav[line]), "-af", "apad=whole_dur=%.3f" % slot,
+                 "-ar", "48000", "-ac", "1", seg])
+        segs.append(seg)
+    with open(os.path.join(tmp, "alist.txt"), "w") as f:
+        for p in segs:
+            f.write("file '%s'\n" % p)
+    raw = os.path.join(tmp, "audio_raw.wav")
+    run(["-f", "concat", "-safe", "0", "-i", os.path.join(tmp, "alist.txt"),
+         "-ar", "48000", "-ac", "1", raw])
+    adur = dur(raw)
+    print("audio", round(adur, 2), flush=True)
+
+    # مزامنة الطول: لو الفيديو أقصر من الصوت نمدّه بنسبة بسيطة (setpts) بدل إعادة concat
+    vdur = dur(vid)
+    if adur - vdur > 0.05:
+        factor = adur / vdur
+        vid2 = os.path.join(tmp, "video_sync.mp4")
+        if not os.path.exists(vid2):
+            run(["-i", vid, "-vf", "setpts=PTS*%.6f" % factor, "-c:v", "libx264",
+                 "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30", vid2])
+        vid = vid2
+        print("video synced", round(dur(vid), 2), flush=True)
+
+    meas = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af",
+                           "loudnorm=I=-14:TP=-2.2:LRA=11:print_format=json", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    j = json.loads(meas[meas.rindex("{"):meas.rindex("}") + 1])
+    try:
+        in_i = float(j.get("input_i", "nan"))
+    except ValueError:
+        in_i = float("nan")
+    aud = os.path.join(tmp, "audio_master.wav")
+    if in_i != in_i or in_i < -70:  # -inf أو صامت
+        print("WARN: الصوت صامت (input_i=%s) — تعدّيت الماسترينج" % j.get("input_i"), flush=True)
+        aud = raw
+    else:
+        ln = (f"loudnorm=I=-14:TP=-2.2:LRA=11:measured_I={j['input_i']}:measured_TP={j['input_tp']}:"
+              f"measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:"
+              f"offset={j['target_offset']}:linear=true")
+        run(["-i", raw, "-af", ln, "-ar", "48000", aud])
+    out = os.path.join(os.environ.get("GCE_OUT", "out"), f"{name}_final.mp4")
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    run(["-i", vid, "-i", aud, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+         out + ".part.mp4"])
+    os.replace(out + ".part.mp4", out)
+    print("out", round(dur(out), 2), "total", round(time.time() - t0, 1), "s", flush=True)
+    if bad:
+        print("GATE:", bad[:10])
+
+
+if __name__ == "__main__":
+    main()
