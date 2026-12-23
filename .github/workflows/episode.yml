@@ -35,7 +35,7 @@ jobs:
       - name: سطّب ffmpeg والخطوط وبايثون
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra || sudo apt-get install -y -qq ffmpeg fonts-noto-core
           echo "خطوط عربي متاحة:"; fc-list :lang=ar | head -5
           python3 -m pip install -q --upgrade pip
           python3 -m pip install -q edge-tts numpy opencv-python-headless pillow
