@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>خريطة الإنتاج — German Cars Egypt</title>
+<style>
+  @page { size: A4; margin: 14mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Noto Naskh Arabic", "Noto Sans Arabic", "DejaVu Sans", sans-serif;
+    color: #14181f; font-size: 10.5pt; line-height: 1.65; margin: 0;
+  }
+  h1 { font-size: 20pt; margin: 0 0 2mm; letter-spacing: -0.2pt; }
+  .sub { color: #5b6472; font-size: 9.5pt; margin-bottom: 6mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid #d9b45a; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+  th, td { text-align: right; padding: 2mm 2mm; vertical-align: top; border-bottom: 0.5px solid #e2e5ea; }
+  th { background: #14181f; color: #fff; font-weight: 600; font-size: 8.4pt; }
+  tr:nth-child(even) td { background: #f7f8fa; }
+  .step { font-weight: 700; white-space: nowrap; }
+  .p { color: #0b6b3a; font-weight: 600; }
+  .f1 { color: #8a5a00; }
+  .f2 { color: #7a3b8f; }
+  .own { color: #8a1c1c; }
+  .ok { color: #0b6b3a; font-weight: 700; }
+  .bad { color: #8a1c1c; font-weight: 700; }
+  .box { border: 0.5px solid #e2e5ea; border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0; background: #fbfcfd; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.2pt; background: #eef1f5; padding: 0 1mm; border-radius: 1mm; }
+  ul { margin: 1mm 0 2mm; padding-right: 5mm; }
+  li { margin-bottom: 1mm; }
+  .small { font-size: 8.4pt; color: #5b6472; }
+</style>
+</head>
+<body>
+
+<h1>خريطة الإنتاج — بايب لاين واحد وبدائل لكل خطوة</h1>
+<div class="sub">German Cars Egypt · ٢٣ ديسمبر ٢٠٢٦ · الراوتر: <router-url> · كل الأرقام من تجارب حقيقية النهاردة</div>
+
+<h2>القاعدة</h2>
+<div class="box">
+كل خطوة ليها ترتيب ثابت. أول مورد يردّ صح هو اللي بيخدم الطلب. لو وقع أو حظر (٤٠١/٤٠٣/٤٢٩/فلوس)،
+الخطوة بتمشي على اللي بعده <b>لوحدها</b> من غير تدخّل، وكل محاولة بتتسجّل في قاعدة البيانات.
+اللي مش متجرّب على شغل حقيقي مش في الخريطة.
+</div>
+
+<h2>الخطوات</h2>
+<table>
+<tr>
+  <th style="width:15%">الخطوة</th>
+  <th style="width:20%">الأساسي</th>
+  <th style="width:19%">البديل الأول</th>
+  <th style="width:19%">البديل التاني</th>
+  <th style="width:27%">لو الكل وقع — مين مسؤول وإيه بيحصل</th>
+</tr>
+
+<tr>
+  <td class="step">١. سكربت</td>
+  <td class="p">Gemini</td>
+  <td class="f1">Groq</td>
+  <td class="f2">Cloudflare Workers AI ← OpenRouter ← Cohere</td>
+  <td class="own">إنستنت بيكتب من غير مصادر ويوقف النشر. الفيديو ما ينزلش. القرار لمحمد لو التأخير زاد يوم.</td>
+</tr>
+
+<tr>
+  <td class="step">٢. مصادر</td>
+  <td class="p">سحب الصفحة مباشرة (بلا مفتاح) + حكم Gemini</td>
+  <td class="f1">الحكم على Groq</td>
+  <td class="f2">Cloudflare</td>
+  <td class="own">الفيديو يستنى. «يا الصح يا اما بلاش» — مفيش فيديو من غير مصدر مقروء.</td>
+</tr>
+
+<tr>
+  <td class="step">٣. صوت (إنتاج)</td>
+  <td class="p">Edge TTS · ar-EG-Shakir</td>
+  <td class="f1">Gemini TTS (الـworker)</td>
+  <td class="f2">gtts (بلا مفتاح)</td>
+  <td class="own">إنستنت بيوقف الدفعة ويبلّغ محمد قبل موعد النشر بساعتين على الأقل. مفيش نشر بصوت غلط.</td>
+</tr>
+
+<tr>
+  <td class="step">٣-ب. صوت (API)</td>
+  <td class="p">Gemini TTS</td>
+  <td class="f1">gtts</td>
+  <td class="f2">—</td>
+  <td class="own">بيرجع للخطوة ٣ (Edge على الـrunner).</td>
+</tr>
+
+<tr>
+  <td class="step">٤. تفريغ</td>
+  <td class="p">Whisper على Cloudflare</td>
+  <td class="f1">Whisper على Groq</td>
+  <td class="f2">Gemini</td>
+  <td class="own">الفيديو بينزل من غير كابشن كلمة بكلمة (الكارت الثابت بيفضل). إنستنت بيسجّل الحالة.</td>
+</tr>
+
+<tr>
+  <td class="step">٥. صورة</td>
+  <td class="p">flux-1-schnell (Cloudflare)</td>
+  <td class="f1">SDXL (Cloudflare)</td>
+  <td class="f2">صور من أرشيف القناة</td>
+  <td class="own">إنستنت بيستخدم صورة من الأرشيف — مفيش نشر بصورة مش متأكد منها.</td>
+</tr>
+
+<tr>
+  <td class="step">٦. رندر</td>
+  <td class="p">GitHub Actions (٤ معالج/١٦ جيجا)</td>
+  <td class="f1">n8n على Railway</td>
+  <td class="f2">الجهاز المحلي</td>
+  <td class="own">الرندر يستنى الدور الجاي. إنستنت بيبلّغ محمد لو فات موعد نشر.</td>
+</tr>
+
+<tr>
+  <td class="step">٧. فحص</td>
+  <td class="p">gates + video_qc جوه وظيفة الرندر</td>
+  <td class="f1">نفس الكود على الجهاز</td>
+  <td class="f2">—</td>
+  <td class="own">كود ثابت — مفيش مزوّد يقع. لو الفحص نفسه اتخطى، الفيديو ما ينشرش.</td>
+</tr>
+
+<tr>
+  <td class="step">٨. جدولة</td>
+  <td class="p">كرون GitHub Actions</td>
+  <td class="f1">كرون الـworker على Cloudflare</td>
+  <td class="f2">n8n</td>
+  <td class="own">إنستنت بيجدول يدويًا من نفس اليوم. محمد بيعرف لو مفيش جدول.</td>
+</tr>
+
+<tr>
+  <td class="step">٩. رفع</td>
+  <td class="p">YouTube API من جوه Actions</td>
+  <td class="f1">n8n</td>
+  <td class="f2">رفع من المتصفح (تيك توك كده دايمًا — شروطهم بتمنع الـAPI)</td>
+  <td class="own">إنستنت بيرفع من المتصفح. لو المتصفح كمان وقع، محمد بيرفع بنفسه والملف جاهز.</td>
+</tr>
+
+<tr>
+  <td class="step">١٠. تخزين</td>
+  <td class="p">آرتيفاكتس Actions</td>
+  <td class="f1">Hugging Face dataset</td>
+  <td class="f2">Drive</td>
+  <td class="own">الملفات تفضل على الجهاز لحد ما التخزين يرجع. مفيش حذف.</td>
+</tr>
+</table>
+
+<h2>الإثبات — ٢٣ ديسمبر ٢٠٢٦</h2>
+<ul>
+  <li><b>الأساسي:</b> Edge TTS بصوت <code>ar-EG-ShakirNeural</code> — ٥٫٧١ ثانية، ٣٤٢٧٢ بايت.</li>
+  <li><b>بعد ما فشّلت الأساسي قصدًا:</b> الـworker ولّد بنفس النص بـ Gemini TTS — ٤٫٥٧ ثانية، ٢١٩٤٥٠ بايت.</li>
+  <li><b>الـworker لوحده لما Gemini يفشل:</b> gtts — ٦٫٦٥ ثانية، ٥٣١٨٤ بايت.</li>
+  <li><b>الصوت اللي طلع كلام فعلًا:</b> رجع على خطوة التفريغ فطلع «الطلبة بتخرر زيت لما الكوعة تبوز وده بيخلي الموتور يسخن».</li>
+  <li><b>التخزين:</b> ملف إثبات اترفع على <code>germancarsegypt/gce-archive</code>.</li>
+  <li><b>الفحص الذاتي:</b> <code>POST /selftest</code> بيرجع <code>pass: true</code> (الأساسي، وبعده البديل، وبيرجّع مين خدم الطلب).</li>
+</ul>
+
+<h2>اللي اتشال من الخريطة</h2>
+<ul class="small">
+  <li><b>Oracle Cloud</b> — الكارت اترفض. <b>Lightning AI</b> — بيرفض أرقام مصر. <b>Kaggle</b> — طلب صورة بطاقة/جواز.</li>
+  <li><b>Paperspace · Koyeb · Fly.io</b> — بيطلبوا كارت. <b>Cerebras</b> — كارت.</li>
+  <li><b>Mistral</b> — محتاج اشتراك. <b>SambaNova</b> — محتاج كريدت. <b>Vercel</b> — مش بيشغّل بايثون ولا ffmpeg.</li>
+  <li><b>Fish Audio</b> — اتقفل بقرار محمد، رجعنا لصوت Edge المصري المجاني.</li>
+  <li><b>Hugging Face Inference</b> — السيرفر مش بيتحل من الشبكة أصلًا؛ الحساب شغّال للتخزين بس.</li>
+</ul>
+
+<h2>حقيقة اتأكدت منها بالتجربة</h2>
+<div class="box">
+Cloudflare Workers <b>بترفض</b> تفتح WebSocket لسيرفر مايكروسوفت
+(<code>TypeError: Fetch API cannot load: wss://speech.platform.bing.com…</code>).
+يعني Edge مستحيل يشتغل جوه الـworker. عشان كده الصوت اتقسم لخطوتين: الإنتاج (Edge على الـrunner)
+وAPI (Gemini على الـworker). البديل شغّال في الاتجاهين.
+</div>
+
+<h2>الفجوة الوحيدة الباقية</h2>
+<div class="box">
+تشغيل الرندر من الـAPI محتاج توكن ريبو بصلاحية <code>Actions: write</code>. التوكن الحالي بيرفض بـ٤٠٣.
+لحد ما يتضبط، الرندر بيمشي بالكرون أو بإيد — وده مش بيوقف حاجة النهاردة.
+</div>
+
+</body>
+</html>

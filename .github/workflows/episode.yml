@@ -1,0 +1,75 @@
+name: episode
+
+# خط الإنتاج على GitHub Actions: صوت (Edge وإلا الـworker) → رندر → فحص.
+# ده العمود الفقري: ٤ معالج/١٦ جيجا، ffmpeg مجاني، ومن غير أي كارت.
+
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "السطر اللي يتولّد صوته"
+        required: false
+        default: "الطلمبة بتخر زيت لما الكوعة تبوظ، وده بيخلي الموتور يسخن"
+      episode:
+        description: "اسم حلقة في queue/ (اختياري — لو موجودة بيترندر)"
+        required: false
+        default: ""
+      force_fail_edge:
+        description: "1 = عدّي على Edge بالقصد عشان نجرّب البديل"
+        required: false
+        default: "0"
+  schedule:
+    # كرون احتياطي: كل يوم ٦ مساءً القاهرة — بيدوّر على queue/next ويصوّر ويرندر
+    - cron: "0 16 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: سطّب ffmpeg والخطوط وبايثون
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-kufi-arabic
+          python3 -m pip install -q --upgrade pip
+          python3 -m pip install -q edge-tts numpy opencv-python-headless pillow
+
+      - name: صوت الحلقة — Edge وإلا الـworker
+        env:
+          GCE_ROUTER_TOKEN: ${{ secrets.GCE_ROUTER_TOKEN }}
+          GCE_ROUTER_URL: ${{ vars.GCE_ROUTER_URL }}
+          GCE_VOICE: ${{ vars.GCE_VOICE || 'ar-EG-ShakirNeural' }}
+          TEXT: ${{ github.event.inputs.text }}
+          FORCE: ${{ github.event.inputs.force_fail_edge }}
+        run: |
+          mkdir -p out
+          TEXT="${TEXT:-الطلمبة بتخر زيت لما الكوعة تبوظ، وده بيخلي الموتور يسخن}"
+          ARGS=""
+          [ "$FORCE" = "1" ] && ARGS="--force-fail-edge"
+          python3 orchestrator/voice/tts.py --text "$TEXT" --out out/line_001.mp3 $ARGS --receipt out/voice.json
+          cat out/voice.json
+
+      - name: رندر الحلقة (لو فيه queue/<episode>)
+        if: ${{ github.event.inputs.episode != '' }}
+        run: |
+          EP="${{ github.event.inputs.episode }}"
+          test -d "queue/$EP" || { echo "مفيش queue/$EP — تخطّي"; exit 0; }
+          python3 tools/render30.py "queue/$EP"
+
+      - name: بوابة الإملاء + فحص الفيديو
+        if: ${{ github.event.inputs.episode != '' }}
+        run: |
+          python3 gates/test_gate.py
+          python3 tools/video_qc.py --dir out --workers 2 --warn --out out/qc.json || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: episode-out
+          path: out/
+          retention-days: 14

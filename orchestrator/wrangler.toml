@@ -1,0 +1,19 @@
+# quota-router + orchestrator
+# النشر: CLOUDFLARE_API_TOKEN="$(cat /path/to/token)" npx wrangler deploy
+name = "quota-router"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quota_ledger"
+database_id = "e8adfc0e-61d9-4c3f-8cfd-dcb147888cdb"
+
+[vars]
+CF_ACCOUNT = "16bfdfa6af0f5b1d7fa919c02fbd9ece"
+GH_REPO = "germancarsegypt/gce-production-tools"
+EDGE_VOICE = "ar-EG-ShakirNeural"
+
+# الأسرار (بتتضبط مرة واحدة، وبتفضل مع كل نشر):
+#   ROUTER_TOKEN  GEMINI_KEY  GROQ_KEY  CF_AI_KEY  OPENROUTER_KEY  COHERE_KEY  GITHUB_KEY
+#   اختياري: HF_KEY  HF_REPO  N8N_WEBHOOK  N8N_TOKEN
