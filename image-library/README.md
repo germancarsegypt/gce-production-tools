@@ -6,7 +6,7 @@ Every image here has a licence that permits commercial use, recorded verbatim in
 with its source URL and author. Anything whose licence was unclear or non-commercial was **not**
 added.
 
-## What is in here now (6 of 33 parts)
+## What is in here now (10 of 33 parts)
 
 | part | file | source | licence | credit |
 |---|---|---|---|---|
@@ -15,13 +15,29 @@ added.
 | coolant (كولانت) | `coolant.jpg` | Commons, File:Antifreeze in the radiator | CC BY 2.0 | EvelynGiggles |
 | tyre (كاوتش) | `tyre.jpg` | Commons, File:Bridgestone F1 Intermediate Tyres | CC BY 2.0 | Gregory Moine |
 | transmission (ناقل حركة) | `transmission.jpg` | Commons, File:Automatikgetriebe MAN gl | CC BY 2.0 | Thomas Vogt |
-| engine oil (زيت موتور) | `engine-oil.jpg` | Commons, File:Motor oil ... in Germany | CC0 | not required |
+| engine oil (زيت) — background only | `engine-oil.jpg` | Commons, File:Motor oil ... in Germany | CC0 | not required |
+| spark plug (بوجيه) | `spark-plug.jpg` | Commons, File:Necklace (AM 2016.94.3-4) | CC BY 4.0 | Daniel Clasby |
+| child seat (كرسي أطفال) | `child-seat.jpg` | Commons, File:Modern child car seat closeup | CC BY 2.0 | Shixart1985 |
+| sensor (حساس) | `sensor.jpg` | Commons, File:New vs old oxygen sensors | CC BY 2.0 | dave_7 |
+| key / remote (مفتاح) | `key-remote.jpg` | Commons, File:Autoschlüssel-1 | Public domain | — |
 
-`engine-oil.jpg` is background only, never a product image: the shelf shows Castrol and Mobil, brands
-Mohamed does not carry. Do not crop onto it.
+Quality notes: `spark-plug.jpg` is a tight close-up of the plug tip. `sensor.jpg` has a rough concrete
+background. `child-seat.jpg` is a seat fitted in a car, not a studio shot. `engine-oil.jpg` is background
+only, never a product image (shelf shows Castrol and Mobil, brands Mohamed does not carry).
 
-The five brake-disc files were 3D renders, not photographs, and were removed on 2026-12-24. A real
-brake-disc photo is still needed (4 episodes).
+Rejected after looking at them, not added: three brake-disc renders (3D, not photographs), a "wiper blade"
+that was a blade sharpener, an industrial (not automotive) shock absorber, and a bolt-fracture photo
+offered as wheel nuts.
+
+## Still missing (23 parts) — Commons has nothing usable
+
+brake pad · petrol/fuel · air filter · spare wheel · radiator · seat belt · headrest · dashboard ·
+steering rack · floor mat · wheel bearing · washer fluid reservoir · wheel nuts · wiper blade ·
+shock absorber · AC compressor · gearbox (manual) · brake fluid · plus the four above whose only
+candidates were the wrong object.
+
+For these the search returns car snapshots, diagrams, colour charts and unrelated objects. Every
+candidate was opened and looked at. They need Mohamed's camera — see `shot-list.md`.
 
 ## Credit line for CC BY images
 
@@ -34,7 +50,7 @@ CC0 files need no credit. Never write "©" on a CC BY image.
 
 ## Shot list for Mohamed
 
-See `shot-list.md`: 27 parts still needing a photo, ordered by how many episodes wait on them.
+See `shot-list.md`: 23 parts still needing a photo, ordered by how many episodes wait on them.
 
 ## Manufacturer media centres — what the sites actually say
 
