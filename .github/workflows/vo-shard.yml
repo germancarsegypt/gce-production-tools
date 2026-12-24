@@ -137,3 +137,31 @@ jobs:
             echo "ناقص $((WANT-HAVE)) ملف" >&2
             exit 1
           fi
+
+      - name: ffmpeg + edge-tts — لإعادة توليد السطر اللي بيفشل
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q edge-tts
+
+      - name: فحص الصوت بالتفريغ — كل سطر مقابل سطره
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GCE_ROUTER_URL: ${{ vars.GCE_ROUTER_URL }}
+          GCE_ROUTER_TOKEN: ${{ secrets.GCE_ROUTER_TOKEN }}
+        run: |
+          python3 tools/voice_qc.py \
+            --lines "${{ inputs.lines }}" \
+            --vo-dir "all/ep${{ needs.plan.outputs.epnum }}" \
+            --ep "${{ needs.plan.outputs.epnum }}" \
+            --out "all/voice_qc.json" \
+            --min-interval 4 --retries 2 \
+            --regen-cmd 'bash tools/vo_regen.sh {out}'
+
+      - name: رفع إيصال الفحص والملفات اللي اتعاد توليدها
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vo-ep${{ needs.plan.outputs.epnum }}-qc
+          path: all/
+          retention-days: 14

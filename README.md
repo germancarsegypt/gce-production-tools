@@ -204,6 +204,7 @@ apt-get install fonts-noto-core     # فيه NotoSansArabic وNotoNaskhArabic
 | `tools/archive_audit.py` | يفحص كابشنات فيديوهات قديمة |
 | `tools/motion_fix.py` | تشخيص الجمود بس — مش بيصلّح |
 | `tools/ocr_check.py` | قراءة نص عربي من صورة أو فريم |
+| `tools/voice_qc.py` | فحص الصوت بالتفريغ: كل سطر صوت بيتفرّغ بـwhisper-large-v3 ويتقارن بسكربته، والفاشل بيتولّد مرتين وبعدها مراجعة يدوية |
 | `tools/render30.py` | خط الرندر الكامل لحلقة (كروت + صوت + ماسترينج) |
 | `tools/fix_all.py` | إصلاح بالجملة: يقيس، يصلّح، يعيد القياس، ويكتب إيصال |
 | `tools/card_styles.py` | الستايلات الخمسة للكروت |

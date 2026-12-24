@@ -1,5 +1,6 @@
 # مخرجات وشغل مؤقت
 __pycache__/
+.voice_qc_cache/
 *.pyc
 out/
 
