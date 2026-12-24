@@ -50,11 +50,13 @@ def load(path, image_root):
     return cards
 
 
-def render(card, out_dir, duration, fps, preset='veryfast'):
+def render(card, out_dir, duration, fps, preset='veryfast', keybg=False):
     out = os.path.join(out_dir, card['out'])
     cmd = [sys.executable, IMAGE, '--image', card['image'], '--out', out,
            '--duration', str(duration), '--fps', str(fps), '--no-spellcheck',
            '--preset', preset]
+    if keybg:
+        cmd.append('--key-bg')
     for l in card['lines']:
         cmd += ['--line', l]
     t = time.time()
@@ -75,6 +77,8 @@ def main():
     ap.add_argument('--preset', default='veryfast',
                     help='libx264 preset; veryfast is 17%% faster than medium at SSIM 0.996')
     ap.add_argument('--no-spellcheck', dest='no_spellcheck', action='store_true')
+    ap.add_argument('--key-bg', dest='keybg', action='store_true',
+                    help='اقطع خلفية الصورة البيضاء عشان الصورة تطلع على لون الكارت')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -96,7 +100,7 @@ def main():
     t0 = time.time()
     done = []
     with ThreadPoolExecutor(max_workers=a.workers) as ex:
-        futs = {ex.submit(render, c, a.out_dir, a.duration, a.fps, a.preset): c for c in cards}
+        futs = {ex.submit(render, c, a.out_dir, a.duration, a.fps, a.preset, a.keybg): c for c in cards}
         for fu in as_completed(futs):
             r = fu.result()
             done.append(r)
