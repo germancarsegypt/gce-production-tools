@@ -6,19 +6,21 @@ Every image here has a licence that permits commercial use, recorded verbatim in
 with its source URL and author. Anything whose licence was unclear or non-commercial was **not**
 added.
 
-## What is in here now (4 of 33 parts)
+## What is in here now (7 of 33 parts)
 
 | part | files | source | licence |
 |---|---|---|---|
 | battery | `battery.jpg` | Wikimedia Commons, File:Batería de marca LTH 02 | CC0 |
 | brake disc (طنبورة) | `brake-disc-1..5.jpg` | Commons, Atharv Chandel brake-rotor set | CC BY 4.0 |
-| headlight (لمبة/فانوس) | `headlight.jpg` | Commons, File:Range Rover Headlamp Detail | CC BY 2.0 |
+| headlight (فانوس) | `headlight.jpg` | Commons, File:Range Rover Headlamp Detail | CC BY 2.0 |
 | coolant (كولانت) | `coolant.jpg` | Commons, File:Antifreeze in the radiator | CC BY 2.0 |
+| tyre (كاوتش) | `tyre.jpg` | Commons, File:Bridgestone F1 Intermediate Tyres | CC BY 2.0 |
+| transmission (ناقل حركة) | `transmission.jpg` | Commons, File:Automatikgetriebe MAN gl | CC BY 2.0 |
+| engine oil (زيت موتور) | `engine-oil.jpg` | Commons, File:Motor oil for cars and motorcycles ... in Germany | CC0 |
 
-CC BY files need the author credited. Put `Photo: <artist> / CC BY` in the video description or
-in the end card, using the `artist` column in `licenses.csv`.
-The five brake-disc files are 3D renders by the uploader, not photographs — fine as illustrations,
-not as "this is the part in our shop".
+Notes on the two weakest files: `engine-oil.jpg` is a shop shelf that also shows Castrol/Mobil, brands
+Mohamed does not carry — crop it or use it only as background. `brake-disc-1..5` are 3D renders by the
+uploader, fine as illustrations, not as "the part in our shop".
 
 ## Manufacturer media centres — what the sites actually say
 
