@@ -50,20 +50,24 @@ def load(path, image_root):
     return cards
 
 
-def render(card, out_dir, duration, fps, preset='veryfast', keybg=False):
+def render(card, out_dir, duration, fps, preset='veryfast', allow_bg=False):
     out = os.path.join(out_dir, card['out'])
     cmd = [sys.executable, IMAGE, '--image', card['image'], '--out', out,
            '--duration', str(duration), '--fps', str(fps), '--no-spellcheck',
            '--preset', preset]
-    if keybg:
-        cmd.append('--key-bg')
+    if allow_bg:
+        cmd.append('--allow-bg')
     for l in card['lines']:
         cmd += ['--line', l]
     t = time.time()
     p = subprocess.run(cmd, capture_output=True, text=True)
+    # 4 = الصورة خلفيتها ملوّنة: بتتستبعد مش بتفشل. قاعدة القناة إن الكارت كريمي دايمًا.
+    skipped = p.returncode == 4
     return {'card': card, 'ok': p.returncode == 0 and os.path.exists(out),
+            'skipped': skipped,
             'seconds': round(time.time() - t, 2),
-            'error': (p.stderr or p.stdout)[-300:] if p.returncode != 0 else ''}
+            'error': (p.stderr or p.stdout)[-300:] if p.returncode not in (0, 4) else
+                     ('خلفية ملوّنة' if skipped else '')}
 
 
 def main():
@@ -77,8 +81,8 @@ def main():
     ap.add_argument('--preset', default='veryfast',
                     help='libx264 preset; veryfast is 17%% faster than medium at SSIM 0.996')
     ap.add_argument('--no-spellcheck', dest='no_spellcheck', action='store_true')
-    ap.add_argument('--key-bg', dest='keybg', action='store_true',
-                    help='اقطع خلفية الصورة البيضاء عشان الصورة تطلع على لون الكارت')
+    ap.add_argument('--allow-bg', dest='allow_bg', action='store_true',
+                    help='ارسم الصور اللي خلفيتها ملوّنة كمان (هتطلع مستطيل) — للتجارب بس')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -100,24 +104,29 @@ def main():
     t0 = time.time()
     done = []
     with ThreadPoolExecutor(max_workers=a.workers) as ex:
-        futs = {ex.submit(render, c, a.out_dir, a.duration, a.fps, a.preset, a.keybg): c for c in cards}
+        futs = {ex.submit(render, c, a.out_dir, a.duration, a.fps, a.preset, a.allow_bg): c for c in cards}
         for fu in as_completed(futs):
             r = fu.result()
             done.append(r)
-            mark = 'ok  ' if r['ok'] else 'FAIL'
+            mark = 'skip' if r['skipped'] else ('ok  ' if r['ok'] else 'FAIL')
             print(f"{mark} {r['card']['out']:34s} {r['seconds']:6.2f}s"
                   f"{'' if r['ok'] else '  ' + r['error'][:80]}", flush=True)
     wall = round(time.time() - t0, 1)
     ok = sum(1 for r in done if r['ok'])
+    skipped = [r['card']['out'] for r in done if r['skipped']]
+    failed = [r['card']['out'] for r in done if not r['ok'] and not r['skipped']]
     serial = round(sum(r['seconds'] for r in done), 1)
-    print(f'\n{ok}/{len(cards)} rendered in {wall}s wall with {a.workers} workers '
+    print(f'\n{ok}/{len(cards)} rendered, {len(skipped)} skipped (خلفية ملوّنة), '
+          f'{len(failed)} failed in {wall}s wall with {a.workers} workers '
           f'(serial would be {serial}s, {round(serial / wall, 1)}x)')
+    if skipped:
+        print('مستبعدة:', ', '.join(skipped))
     if a.json:
-        print(json.dumps({'cards': len(cards), 'ok': ok, 'wall_s': wall, 'serial_s': serial,
-                          'speedup': round(serial / wall, 2),
-                          'failed': [r['card']['out'] for r in done if not r['ok']]},
+        print(json.dumps({'cards': len(cards), 'ok': ok, 'skipped': skipped,
+                          'wall_s': wall, 'serial_s': serial,
+                          'speedup': round(serial / wall, 2), 'failed': failed},
                          ensure_ascii=False, indent=1))
-    sys.exit(0 if ok == len(cards) else 1)
+    sys.exit(0 if not failed else 1)
 
 
 if __name__ == '__main__':

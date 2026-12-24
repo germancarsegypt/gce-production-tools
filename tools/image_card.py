@@ -63,8 +63,10 @@ def key_white(im, thresh=18, feather=1.0):
     """Cut a near-white studio background out of a product shot.
 
     ٥٤ من ٦٢ صورة في الأرشيف خلفيتها أبيض ناصع، فالكارت بيطلع بمستطيل أبيض جوه خلفية
-    كريمي. ده بيفصل الصورة عن الكارت. بنحوّل الأبيض لشفاف بدل ما نغيّر لون الكارت.
-    الحماية: لو المنتج نفسه أبيض، القص هيأكله — فبنتأكد إن نص الصورة لسه موجود.
+    كريمي. بنحوّل الأبيض لشفاف بدل ما نغيّر لون الكارت.
+
+    بيرجّع (الصورة المقطوعة أو None, نسبة ما تبقّى من نص الصورة, نسبة الحدود اللي فضلت).
+    الحدود اللي فضلت = خلفية ملوّنة لسه موجودة، والكارت هيتطلع بمستطيل ملوّن → استبعاد.
     """
     from PIL import Image, ImageChops, ImageFilter
     r, g, b = im.split()
@@ -76,29 +78,38 @@ def key_white(im, thresh=18, feather=1.0):
         mask = mask.filter(ImageFilter.GaussianBlur(feather))
     w, h = im.size
     mid = mask.crop((int(w * 0.3), int(h * 0.3), int(w * 0.7), int(h * 0.7)))
-    hist = mid.histogram()
-    keep = hist[255] / float(max(1, mid.size[0] * mid.size[1]))
-    if keep < 0.25:
-        return None, keep          # المنتج نفسه فاتح — القص هيأكله
+    keep = mid.histogram()[255] / float(max(1, mid.size[0] * mid.size[1]))
+    inset, n = 0.02, 12
+    pts = []
+    for i in range(n):
+        t = i / (n - 1)
+        x = int(inset * w + t * (w - 1 - 2 * inset * w))
+        y = int(inset * h + t * (h - 1 - 2 * inset * h))
+        pts += [(x, int(inset * h)), (x, int((1 - inset) * h) - 1),
+                (int(inset * w), y), (int((1 - inset) * w) - 1, y)]
+    border = sum(1 for p2 in pts if mask.getpixel(p2) > 127) / float(len(pts))
     out = im.copy()
     out.putalpha(mask)
-    return out, keep
+    return out, keep, border
 
 
-def auto_bg(image):
-    """لون خلفية الكارت يطابق لون خلفية الصورة نفسها.
+def bg_verdict(image):
+    """قرار الخلفية للصورة قبل أي رسم.
 
-    الصور اللي خلفيتها ملوّنة (أصفر/أحمر) مش بتتصلح بالقص — بتفضل مستطيل ملوّن جوه
-    كارت كريمي. بدل كده بناخد لون الأركان ونستخدمه كخلفية، فالصورة بتدوب في الكارت.
+    - 'key'      خلفية الصورة بيضاء → بتتقص والصورة بتدوب في لون الكارت (الكريمي).
+    - 'exclude'  خلفية ملوّنة → مش هتدوب في الكريمي، وهتطلع مستطيل ملوّن. القرار: تتستبعد
+                 الصورة (الأرشيف فيه ١٢٢٥ صورة، مش محتاجينها) — إلا لو حد طلب --bg auto
+                 بإيده.
     """
     from PIL import Image
     im = Image.open(image).convert('RGB')
     w, h = im.size
     px = [im.getpixel(p) for p in [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]]
+    white = all(min(p) >= 235 and max(p) - min(p) <= 12 for p in px)
     r = sum(p[0] for p in px) // len(px)
     g = sum(p[1] for p in px) // len(px)
     b = sum(p[2] for p in px) // len(px)
-    return '#%02X%02X%02X' % (r, g, b)
+    return {'kind': 'key' if white else 'exclude', 'corner': '#%02X%02X%02X' % (r, g, b)}
 
 
 def prescale_image(image, size, scale, bg, path, keybg=False):
@@ -114,9 +125,8 @@ def prescale_image(image, size, scale, bg, path, keybg=False):
     r = min(tw / im.width, th / im.height)
     im2 = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))), Image.LANCZOS)
     if keybg:
-        cut, _keep = key_white(im2)
-        if cut is not None:
-            im2 = cut
+        cut, _keep, _border = key_white(im2)
+        im2 = cut
     pos = ((W - im2.width) // 2, (H - im2.height) // 2)
     if im2.mode == 'RGBA':
         canvas.paste(im2, pos, im2)
@@ -204,8 +214,12 @@ def main():
     ap.add_argument('--prescale', type=float, default=0.88, help='start the image at this fraction of the frame; 0 disables')
     ap.add_argument('--bg', default='#F5F1E8',
                     help='لون خلفية الكارت، أو auto = لون خلفية الصورة نفسها')
-    ap.add_argument('--key-bg', dest='keybg', action='store_true',
-                    help='اقطع خلفية الصورة البيضاء وسيب الصورة على لون الكارت (بدل مستطيل أبيض)')
+    ap.add_argument('--key-bg', dest='keybg', action='store_true', default=True,
+                    help='(افتراضي) اقطع خلفية الصورة البيضاء وسيب الصورة على لون الكارت')
+    ap.add_argument('--no-key-bg', dest='keybg', action='store_false',
+                    help='سيب الخلفية البيضاء زي ما هي (للتجارب بس)')
+    ap.add_argument('--allow-bg', dest='allow_bg', action='store_true',
+                    help='ارسم الصورة حتى لو خلفيتها ملوّنة (هتطلع مستطيل) — للتجارب بس')
     ap.add_argument('--no-spellcheck', dest='no_spellcheck', action='store_true',
                     help='render anyway; only for debugging, never for anything that ships')
     a = ap.parse_args()
@@ -220,6 +234,24 @@ def main():
                   file=sys.stderr)
             sys.exit(3)
     W, H = (int(x) for x in a.size.lower().split('x'))
+
+    # قاعدة القناة: خلفية الكارت كريمي دايمًا. الصورة اللي خلفيتها ملوّنة مش بتدوب فيه،
+    # فبتتستبعد بدل ما تطلع مستطيل. --bg auto موجود كخيار يدوي بس.
+    if a.bg != 'auto' and a.keybg:
+        from PIL import Image as _Im
+        _im = _Im.open(a.image).convert('RGB')
+        _cut, _keep, _border = key_white(_im)
+        why = None
+        if _keep < 0.25:
+            why = 'product_too_light'     # المنتج نفسه فاتح — القص هيأكله
+        elif _border > 0.25:
+            why = 'colored_border'        # خلفية ملوّنة هتفضل مستطيل على الكريمي
+        if why and not a.allow_bg:
+            print(json.dumps({'ok': False, 'skipped': why,
+                              'keep': round(_keep, 2), 'border': round(_border, 2),
+                              'image': os.path.basename(a.image)}, ensure_ascii=False),
+                  file=sys.stderr)
+            sys.exit(4)
     r = build(a.image, a.out, lines, (W, H), a.duration, a.motion, a.zoom, a.fps, a.font_size, a.quality, a.prescale, a.bg, a.preset, a.keybg)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     sys.exit(0 if r.get('ok') else 1)
