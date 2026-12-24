@@ -53,6 +53,8 @@ DEFAULT_LANG = "ar"
 # الحد المتظبّط على ٤١ كليب حقيقي (ep41): ٨٥٪ كان بيحجب كليب سليم، فبقى ٨١٪ — الشرح في README-voice-qc.md
 DEFAULT_THRESHOLD = 0.81
 DEFAULT_INTERVAL = 3.0
+# موديل تاني بيتفرّغ بيه السطر الفاشل قبل ما يتعلّم — بيثبت هالوسينيشن، مش بيدّي نجاح
+DEFAULT_TIEBREAK = "whisper-large-v3-turbo"
 
 # التشكيل والتطويل
 DIAC = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
@@ -364,9 +366,9 @@ def main() -> int:
     ap.add_argument("--cache", default=".voice_qc_cache", help="كاش التفريغ (فاضي = مقفول)")
     ap.add_argument("--via", default="auto", choices=["auto", "groq", "router"])
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--tiebreak-model", default="",
-                    help="موديل تاني يتفرّغ بيه السطر الفاشل قبل ما نعلّمه (مثال: whisper-large-v3-turbo). "
-                         "مقفول افتراضيًا — السلوك المتفق عليه إن الفشل بيتولّد تاني، مش يتفرّغ بموديل تاني.")
+    ap.add_argument("--tiebreak-model", default=DEFAULT_TIEBREAK,
+                    help="موديل تاني بيتفرّغ بيه السطر الفاشل قبل ما يتعلّم (فاضي = مقفول). "
+                         "لو عدّى، السطر بيتعلّم مراجعة يدوية «هالوسينيشن محتمل» — مش ناجح.")
     ap.add_argument("--limit", type=int, default=0, help="أول N سطر بس (للتجربة)")
     ap.add_argument("--only", default="", help="أرقام سطور مفصولة بفاصلة")
     ap.add_argument("--calibrate", action="store_true", help="يعرض توزيع التشابه ويقترح حد")
@@ -403,7 +405,8 @@ def main() -> int:
             print(f"{idx:02d}  MISSING  {row['file']}", flush=True)
             continue
 
-        attempts, verdict, heard = 0, "", ""
+        attempts, regens, verdict, heard, reason = 0, 0, "", "", ""
+        tiebreak_done = False
         while True:
             heard, cached = tr(path)
             j = judge(text, heard, args.threshold, code_dict)
@@ -411,37 +414,50 @@ def main() -> int:
             if j["pass"]:
                 verdict = "pass" if attempts == 1 else "pass_after_retry"
                 break
-            if args.tiebreak_model and attempts == 1:
+
+            # الموديل التاني بيثبت هالوسينيشن — مش بيدّي نجاح.
+            # عدّى مع التاني = مراجعة يدوية، لأن معدل القبول الغلط بتاعه مش مقيس عندنا.
+            if args.tiebreak_model and not tiebreak_done:
+                tiebreak_done = True
                 try:
                     alt, _ = tr(path, model=args.tiebreak_model)
                     j2 = judge(text, alt, args.threshold, code_dict)
+                    row["tiebreak"] = {"model": args.tiebreak_model,
+                                       "similarity": j2["similarity"], "pass": j2["pass"]}
                     if j2["pass"]:
                         heard, j = alt, j2
-                        row["tiebreak"] = args.tiebreak_model
-                        verdict = "pass_tiebreak"
+                        verdict = "manual_review"
+                        reason = "possible_hallucination"
                         break
                 except Exception as e:  # noqa: BLE001
                     print(f"  ! تفريغ الموديل التاني فشل: {str(e)[:120]}", file=sys.stderr, flush=True)
-            if attempts > args.retries or not args.regen_cmd:
+
+            if regens >= args.retries or not args.regen_cmd:
                 verdict = "manual_review"
+                reason = reason or ("code_mismatch" if not j["codes"]["pass"] else "similarity_below_threshold")
                 break
-            print(f"{idx:02d}  فشل ({j['similarity']:.3f}) — إعادة توليد {attempts}/{args.retries}",
+            regens += 1
+            print(f"{idx:02d}  فشل ({j['similarity']:.3f}) — إعادة توليد {regens}/{args.retries}",
                   flush=True)
             if not regen(args.regen_cmd, text, path):
                 verdict = "manual_review"
+                reason = "regen_failed"
                 break
+            tiebreak_done = False
             if args.cache:  # الملف اتغيّر، فالكاش القديم مش صالح
                 cp = tr._cache_path(path)
                 if os.path.exists(cp):
                     os.remove(cp)
 
-        row.update({"verdict": verdict, "attempts": attempts, "heard": heard,
+        row.update({"verdict": verdict, "reason": reason, "attempts": attempts, "heard": heard,
                     "similarity": j["similarity"], "codes": j["codes"],
                     "words_missing": j.get("words_missing", []),
                     "diff": j["diff"], "cached": cached})
         rows.append(row)
         note = ""
-        if j["codes"]["missing"]:
+        if row.get("reason") == "possible_hallucination":
+            note = f"هالوسينيشن محتمل — {args.tiebreak_model} فرّغه صح ({row['tiebreak']['similarity']:.3f})"
+        elif j["codes"]["missing"]:
             note = "كود ناقص: " + "، ".join(j["codes"]["missing"])
         elif j["codes"]["unverified"]:
             note = "كود مش متأكد من نطقه: " + "، ".join(j["codes"]["unverified"])
@@ -451,9 +467,10 @@ def main() -> int:
     summary = {
         "lines": len(rows),
         "checked": len(ran),
-        "pass": sum(1 for r in ran if r["verdict"] in ("pass", "pass_after_retry", "pass_tiebreak")),
+        "pass": sum(1 for r in ran if r["verdict"] in ("pass", "pass_after_retry")),
         "retried": sum(1 for r in ran if r["verdict"] == "pass_after_retry"),
         "manual_review": sum(1 for r in ran if r["verdict"] == "manual_review"),
+        "hallucination_suspect": sum(1 for r in ran if r.get("reason") == "possible_hallucination"),
         "missing": sum(1 for r in rows if r["verdict"] == "missing"),
         "threshold": args.threshold,
         "model": args.model,
