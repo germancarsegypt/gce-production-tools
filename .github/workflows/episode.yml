@@ -55,6 +55,22 @@ jobs:
           python3 orchestrator/voice/tts.py --text "$TEXT" --out out/line_001.mp3 $ARGS --receipt out/voice.json
           cat out/voice.json
 
+      - name: فحص الصوت — بوابة التقطيع والهمّ والطور
+        run: |
+          python3 tools/audio_qc.py scan --in out --out out/audio_qc.json --workers 2
+          python3 - <<'PY'
+          import json, sys
+          BLOCK = {'clipped', 'hum50', 'hum60', 'out_of_phase'}
+          d = json.load(open('out/audio_qc.json'))
+          for r in d['results']:
+              if r.get('flags'):
+                  print("  %s: %s  LUFS=%s TP=%s" % (r['name'], ','.join(r['flags']),
+                        r.get('lufs'), r.get('true_peak_dbtp')))
+          bad = [r['name'] for r in d['results'] if BLOCK & set(r.get('flags', []))]
+          print("%d ملف · %d فيهم عيب يوقف النشر" % (d['summary']['files'], len(bad)))
+          sys.exit(1 if bad else 0)
+          PY
+
       - name: رندر الحلقة (لو فيه queue/<episode>)
         if: ${{ github.event.inputs.episode != '' }}
         run: |
