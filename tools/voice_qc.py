@@ -423,9 +423,10 @@ def main() -> int:
                     alt, _ = tr(path, model=args.tiebreak_model)
                     j2 = judge(text, alt, args.threshold, code_dict)
                     row["tiebreak"] = {"model": args.tiebreak_model,
-                                       "similarity": j2["similarity"], "pass": j2["pass"]}
+                                       "similarity": j2["similarity"], "pass": j2["pass"],
+                                       "heard": alt}
                     if j2["pass"]:
-                        heard, j = alt, j2
+                        # السطر بيفضل بالتفريغ الأساسي وتشابهه — عشان الأرقام تفضل بتاعة الموديل المعتمد
                         verdict = "manual_review"
                         reason = "possible_hallucination"
                         break
