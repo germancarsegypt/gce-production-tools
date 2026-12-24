@@ -219,7 +219,11 @@ def main():
             for oldr in old.get('results', []):
                 # fixed_but_manual_left معناه إن الجزء الأوتوماتيك خلص — إعادة تشغيله
                 # بتعيد ترميز الفيديو على الفاضي. فبتتحسب خلصت هي كمان.
-                if oldr.get('verdict') in ('fixed', 'clean', 'fixed_but_manual_left'):
+                # 'skipped_resume' كحكم معناه إن الملف كان خلص في سحبة قبل كده —
+                # الإيصالات القديمة كتبته بدل الحكم الأصلي، فبيتحسب خلص برضه.
+                if oldr.get('skipped_resume') or oldr.get('verdict') in (
+                        'fixed', 'clean', 'fixed_but_manual_left', 'skipped_resume',
+                        'fixed_but_static', 'near_static'):
                     if oldr.get('src'):
                         done_src.add(os.path.abspath(oldr['src']))
                     if oldr.get('file'):
@@ -229,10 +233,12 @@ def main():
 
     # نتايج الدفعات السابقة (لو بنكمل سحبة)
     prev = []
+    prev_by_src = {}
     if a.resume and os.path.exists(rp):
         try:
             with open(rp, encoding='utf-8') as fh:
                 prev = json.load(fh).get('results', [])
+            prev_by_src = {os.path.abspath(r.get('src') or ''): r for r in prev}
         except (OSError, ValueError):
             prev = []
 
@@ -242,9 +248,15 @@ def main():
     recs = [None] * len(files)
 
     def _skip(f):
-        return {'file': os.path.basename(f), 'src': f, 'flags_before': [],
-                'flags_after': [], 'passes': [], 'verdict': 'skipped_resume',
-                'out': None, 'seconds': 0.0}
+        # بناخد حكم الملف القديم زي ما هو ونعلم عليه skipped_resume. لو كتبنا الحكم
+        # 'skipped_resume' بدل الأصلي، السحبة اللي بعدها مش هتلاقيه في قايمة "خلص"
+        # فتعيد ترميزه من الأول — حصل فعلًا: ١١ ملف اتعادوا في الجولة التالتة.
+        old = prev_by_src.get(os.path.abspath(f)) or {}
+        r = dict(old) if old else {'file': os.path.basename(f), 'src': f,
+                                   'flags_before': [], 'flags_after': [], 'passes': []}
+        r['skipped_resume'] = True
+        r.setdefault('verdict', 'fixed')
+        return r
 
     def _flush():
         # كتابة الإيصال بعد كل ملف: السحبة على أرشيف كبير بتتقسم دفعات وبتتقفل
