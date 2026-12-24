@@ -209,6 +209,15 @@ def main():
         except (OSError, ValueError):
             pass
 
+    # نتايج الدفعات السابقة (لو بنكمل سحبة)
+    prev = []
+    if a.resume and os.path.exists(rp):
+        try:
+            with open(rp, encoding='utf-8') as fh:
+                prev = json.load(fh).get('results', [])
+        except (OSError, ValueError):
+            prev = []
+
     if not a.dry_run:
         os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
@@ -218,6 +227,25 @@ def main():
         return {'file': os.path.basename(f), 'src': f, 'flags_before': [],
                 'flags_after': [], 'passes': [], 'verdict': 'skipped_resume',
                 'out': None, 'seconds': 0.0}
+
+    def _flush():
+        # كتابة الإيصال بعد كل ملف: السحبة على أرشيف كبير بتتقسم دفعات وبتتقفل
+        # بالسقف الزمني، ومن غير الكتابة التدريجية بنخسر كل حاجة.
+        if a.dry_run:
+            return
+        cur = [r for r in recs if r]
+        fresh = {os.path.abspath(r.get('src') or '') for r in cur}
+        done = [r for r in prev if os.path.abspath(r.get('src') or '') not in fresh] + cur
+        counts = {}
+        for r in done:
+            counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+        try:
+            with open(rp, 'w', encoding='utf-8') as fh:
+                json.dump({'in': a.inp, 'out': a.out, 'files': len(done),
+                           'seconds': round(time.time() - t0, 1), 'counts': counts,
+                           'results': done}, fh, ensure_ascii=False, indent=1)
+        except OSError:
+            pass
 
     def _line(i, r):
         ab = ','.join(r.get('audio_before') or [])
@@ -240,6 +268,7 @@ def main():
         for (i, _), args in zip(todo, payload):
             recs[i] = one(args, dry=a.dry_run)
             _line(i + 1, recs[i])
+            _flush()
     else:
         with ProcessPoolExecutor(max_workers=jobs) as ex:
             futs = {ex.submit(one, args, a.dry_run): i for (i, _), args in zip(todo, payload)}
@@ -247,8 +276,12 @@ def main():
                 i = futs[fu]
                 recs[i] = fu.result()
                 _line(i + 1, recs[i])
+                _flush()
 
     total = round(time.time() - t0, 1)
+    if prev:
+        fresh = {os.path.abspath(r.get('src') or '') for r in recs if r}
+        recs = [r for r in prev if os.path.abspath(r.get('src') or '') not in fresh] + recs
     tmp = os.path.join(a.out, '_pass')
     # المعاينة مش بتلمس مجلد _pass المؤقت
     if not a.dry_run and os.path.isdir(tmp):
