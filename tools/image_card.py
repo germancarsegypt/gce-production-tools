@@ -33,7 +33,7 @@ def esc_ass(text):
     return text.replace('\\', '\\\\').replace('{', '(').replace('}', ')').replace('\n', r'\N')
 
 
-def build_ass(lines, size, font_size, color='&H00FFFFFF', outline=3, margin_v=0, y0=None):
+def build_ass(lines, size, font_size, color='&H00FFFFFF', outline=3, margin_v=0, y0=None, gap=0):
     W, H = size
     head = f"""[Script Info]
 ScriptType: v4.00+
@@ -52,7 +52,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     ev = []
     n = len(lines)
     for i, line in enumerate(lines):
-        y = y0 if y0 is not None else int(size[1] * 0.74)
+        # gap بيبعد النص عن القطعة لتحت. النص بيلزق في القطعة لما الصورة كبيرة،
+        # والقرار في الآخر بصري: ٢٠px كفاية في أغلب الحالات.
+        y = (y0 if y0 is not None else int(size[1] * 0.74)) + gap
         y = y + i * int(font_size * 1.35)
         txt = esc_ass(wrap_bidi(line))
         ev.append(f"Dialogue: 0,0:00:00.00,9:59:59.00,Def,,0,0,0,,{{\\an2\\pos({size[0]//2},{y})}}{txt}")
@@ -136,11 +138,11 @@ def prescale_image(image, size, scale, bg, path, keybg=False):
     return path
 
 
-def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quality, prescale=0.0, bg='#F5F1E8', preset='medium', keybg=False):
+def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quality, prescale=0.0, bg='#F5F1E8', preset='medium', keybg=False, gap=0):
     W, H = size
     tmp = tempfile.mkdtemp()
     ass = os.path.join(tmp, 'card.ass')
-    open(ass, 'w', encoding='utf-8').write(build_ass(lines, size, font_size))
+    open(ass, 'w', encoding='utf-8').write(build_ass(lines, size, font_size, gap=gap))
     frames = max(int(duration * fps), 2)
     if bg == 'auto':
         bg = auto_bg(image)
@@ -212,6 +214,8 @@ def main():
     ap.add_argument('--preset', default='medium', help='libx264 preset; veryfast is measurably '
                     'faster with no visible difference on a card')
     ap.add_argument('--prescale', type=float, default=0.88, help='start the image at this fraction of the frame; 0 disables')
+    ap.add_argument('--text-gap', dest='gap', type=int, default=0,
+                    help='ابعد النص عن القطعة بكام بكسل لتحت (النص بيلزق لما الصورة كبيرة)')
     ap.add_argument('--bg', default='#F5F1E8',
                     help='لون خلفية الكارت، أو auto = لون خلفية الصورة نفسها')
     ap.add_argument('--key-bg', dest='keybg', action='store_true', default=True,
@@ -252,7 +256,7 @@ def main():
                               'image': os.path.basename(a.image)}, ensure_ascii=False),
                   file=sys.stderr)
             sys.exit(4)
-    r = build(a.image, a.out, lines, (W, H), a.duration, a.motion, a.zoom, a.fps, a.font_size, a.quality, a.prescale, a.bg, a.preset, a.keybg)
+    r = build(a.image, a.out, lines, (W, H), a.duration, a.motion, a.zoom, a.fps, a.font_size, a.quality, a.prescale, a.bg, a.preset, a.keybg, a.gap)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     sys.exit(0 if r.get('ok') else 1)
 
