@@ -25,8 +25,14 @@ LEAD, GAP, TAIL = 0.4, 0.8, 0.4
 DIP = 0.25
 CREAM_HEX = "0xF6F0E4"
 
-ALLOWED_RANGES = [(0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)]
-ALLOWED_CHARS = set(" «»")
+# الحروف المسموحة: عربي + أرقام + لاتيني + ترقيم شائع.
+# الأرقام واللاتيني بيتـرسموا من DejaVuSans-Bold (card_fonts.path_for)، والعربي من
+# NotoSansArabic-Bold. قبل كده الأرقام واللاتيني والنقطة "." كانوا كلهم "مشكلة بوابة"،
+# وده كان بيطلّع ٤١ مشكلة على ٤١ سطر حقيقي — بوابة بتصرخ على كل حاجة ومابتوقفش حاجة.
+ALLOWED_RANGES = [(0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF),
+                  (0x0030, 0x0039),                          # 0-9
+                  (0x0041, 0x005A), (0x0061, 0x007A)]        # A-Z a-z
+ALLOWED_CHARS = set(" «».,:;!?%/-+()[]°·'\"…")
 
 
 def af(s):
@@ -163,12 +169,23 @@ def main():
     import card_styles as CS
     styles = pick_styles(cards)
     print("styles", " ".join(styles), flush=True)
+
+    # بوابة النص بتمنع الرندر قبل ما يبدأ. حرف مالوش جليف في الخط اللي هيرسمه معناه
+    # مربعات فاضية في الفيديو النهائي — وده مش حاجة تكتشفها بعد الرندر.
     bad = []
     for i, c in enumerate(cards, 1):
         for key in ("kicker", "title", "sub", "num", "chip"):
             v = (c.get(key) or "").strip()
-            if v and bad_chars(v):
-                bad.append((i, key, v))
+            miss = bad_chars(v) if v else []
+            if miss:
+                bad.append((i, key, v, "".join(sorted(set(miss)))))
+    if bad:
+        print("GATE: %d حقل فيه حروف مش في الخط" % len(bad), flush=True)
+        for i, key, v, miss in bad[:10]:
+            print("  كارت %d %s: %r  حروف: %s" % (i, key, v[:60], miss), flush=True)
+        return 3
+
+    for i, c in enumerate(cards, 1):
         kick = (c.get("kicker") or "").strip()
         ttl = (c.get("title") or "").strip()
         sub = (c.get("sub") or "").strip() or None
@@ -179,7 +196,7 @@ def main():
             c["k"] = (kick, ttl, sub, num, chip, st)
         else:
             CS.draw(st, kick, ttl, sub, num, chip, out=os.path.join(frames, "c%03d.png" % i))
-    print("cards", len(cards), "gate problems", len(bad), flush=True)
+    print("cards", len(cards), "gate problems 0", flush=True)
 
     # كل كارت مربوط بسطر؛ السطر ممكن يكون ليه أكتر من كارت
     per_line = {}
@@ -306,9 +323,7 @@ def main():
          out + ".part.mp4"])
     os.replace(out + ".part.mp4", out)
     print("out", round(dur(out), 2), "total", round(time.time() - t0, 1), "s", flush=True)
-    if bad:
-        print("GATE:", bad[:10])
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
