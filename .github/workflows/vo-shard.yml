@@ -26,6 +26,8 @@ on:
 permissions:
   contents: read
 
+# ⚠️ الصوت ده edge-tts (Microsoft) — مش achird صوت القناة المعتمد. achird بيتولّد عند main.
+# الشغل هنا للاختبار وللأسطر التجريبية؛ أي حلقة تتنشر بالصوت ده هتختلف عن اللي فاتت.
 env:
   VOICE: ar-EG-ShakirNeural
   RATE: "+22%"

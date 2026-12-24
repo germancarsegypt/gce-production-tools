@@ -2,6 +2,10 @@
 # -*- coding: utf-8 -*-
 """توليد فويس أوفر لشريحة من أسطر حلقة.
 
+⚠️ الصوت هنا **edge-tts (Microsoft)** — `ar-EG-ShakirNeural` — وده **مش صوت القناة
+المعتمد** (achird). achird بيتولّد عند main بس. أي حلقة تتنشر بالصوت ده هتختلف عن
+الحلقات اللي فاتت، فالملف ده للاختبار وللأسطر التجريبية، مش للإنتاج.
+
     python3 scripts/vo_shard.py --lines packs/ep97/lines_vo.txt --out out/ep97 \
         --shard 0 --shards 4 [--voice ar-EG-ShakirNeural] [--rate +22%]
 
@@ -103,6 +107,7 @@ def main():
     mine = [(i, t) for i, t in enumerate(lines, 1) if (i - 1) % a.shards == a.shard]
     os.makedirs(a.out, exist_ok=True)
 
+    print("الصوت: edge-tts %s (مش achird — صوت القناة المعتمد)" % a.voice, flush=True)
     sem = asyncio.Semaphore(max(1, a.conc))
     stats = {"made": 0, "skipped": 0, "failed": 0}
     t0 = time.time()
