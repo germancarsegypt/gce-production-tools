@@ -210,27 +210,42 @@ def main():
             print("  كارت %d %s: %r  حروف: %s" % (i, key, v[:60], miss), flush=True)
         return 3
 
-    # تحذير محتوى، مش خطأ تقني: الرندر بيكمل، والتقرير بيسمّي الكروت اللي محتاجة مراجعة.
+    # لاتيني على الشاشة: مخالفة محتوى، مش خطأ تقني — الرندر بيكمل، والتقرير بيسمّي الكروت.
     latin = []
     for i, c in enumerate(cards, 1):
         for key in ("kicker", "title", "sub", "num", "chip"):
             for tok, kind in latin_hits((c.get(key) or "").strip()):
                 latin.append({"card": i, "field": key, "token": tok, "kind": kind})
+
     if latin:
-        print("LATIN: %d موضع لاتيني على كارت — مخالفة محتوى، تتراجع قبل النشر"
-              % len(latin), flush=True)
-        for h in latin[:15]:
-            print("  كارت %d %s: %r (%s)" % (h["card"], h["field"], h["token"], h["kind"]),
-                  flush=True)
         outdir = os.environ.get("GCE_OUT", "out")
         try:
             os.makedirs(outdir, exist_ok=True)
             with open(os.path.join(outdir, "latin_report.json"), "w", encoding="utf-8") as fh:
                 json.dump({"episode": name, "count": len(latin), "hits": latin},
                           fh, ensure_ascii=False, indent=1)
-            print("  التقرير:", os.path.join(outdir, "latin_report.json"), flush=True)
+            report_path = os.path.join(outdir, "latin_report.json")
         except OSError:
-            pass
+            report_path = None
+
+        # الدومين منع مش تحذير: مكانه وصف اليوتيوب، مش الشاشة. على الشاشة اللوجو بس.
+        dom = [h for h in latin if h["kind"] == "domain"]
+        if dom:
+            print("BLOCK: %d دومين على كارت — ممنوع يظهر على الشاشة (مكانه وصف اليوتيوب،"
+                  " وعلى الشاشة اللوجو بس)" % len(dom), flush=True)
+            for h in dom[:10]:
+                print("  كارت %d %s: %r" % (h["card"], h["field"], h["token"]), flush=True)
+            if report_path:
+                print("  التقرير:", report_path, flush=True)
+            return 3
+
+        print("LATIN: %d موضع لاتيني على كارت — مخالفة محتوى، تتراجع قبل النشر"
+              % len(latin), flush=True)
+        for h in latin[:15]:
+            print("  كارت %d %s: %r (%s)" % (h["card"], h["field"], h["token"], h["kind"]),
+                  flush=True)
+        if report_path:
+            print("  التقرير:", report_path, flush=True)
 
     for i, c in enumerate(cards, 1):
         kick = (c.get("kicker") or "").strip()
