@@ -21,11 +21,17 @@ def main():
     ap.add_argument('--out', required=True, help='مسار ورقة PNG')
     ap.add_argument('--cols', type=int, default=4)
     ap.add_argument('--cell', type=int, default=400,
-                    help='حجم المربع بالبكسل. أقل من ٣٥٠ العلامة المائية الباهتة بتختفي — ')
+                    help='حجم المربع بالبكسل. ٤٠٠ حد أدنى إجباري (أصغر = الورقة بتكدب)')
     ap.add_argument('--per-page', type=int, default=0, help='صور في كل ورقة (0 = ورقة واحدة)')
     ap.add_argument('--index', default=None, help='مسار TSV للفهرس (رقم، اسم الملف)')
     ap.add_argument('--start', type=int, default=1, help='رقم أول صورة')
     a = ap.parse_args()
+
+    # ٤٠٠px حد أدنى إجباري: عند ٢١٠px العلامة المائية الباهتة بتختفي، فالورقة بتكدب.
+    # الورقة اللي بتكدب أسوأ من مفيش ورقة، فمفيش خيار أصغر.
+    if a.cell < 400:
+        sys.exit('--cell %d مرفوض: أقل من ٤٠٠ العلامة المائية الباهتة بتختفي والورقة بتكدب'
+                 % a.cell)
 
     from PIL import Image, ImageDraw, ImageFont
     files = []
