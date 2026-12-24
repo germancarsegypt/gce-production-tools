@@ -6,21 +6,35 @@ Every image here has a licence that permits commercial use, recorded verbatim in
 with its source URL and author. Anything whose licence was unclear or non-commercial was **not**
 added.
 
-## What is in here now (7 of 33 parts)
+## What is in here now (6 of 33 parts)
 
-| part | files | source | licence |
-|---|---|---|---|
-| battery | `battery.jpg` | Wikimedia Commons, File:Batería de marca LTH 02 | CC0 |
-| brake disc (طنبورة) | `brake-disc-1..5.jpg` | Commons, Atharv Chandel brake-rotor set | CC BY 4.0 |
-| headlight (فانوس) | `headlight.jpg` | Commons, File:Range Rover Headlamp Detail | CC BY 2.0 |
-| coolant (كولانت) | `coolant.jpg` | Commons, File:Antifreeze in the radiator | CC BY 2.0 |
-| tyre (كاوتش) | `tyre.jpg` | Commons, File:Bridgestone F1 Intermediate Tyres | CC BY 2.0 |
-| transmission (ناقل حركة) | `transmission.jpg` | Commons, File:Automatikgetriebe MAN gl | CC BY 2.0 |
-| engine oil (زيت موتور) | `engine-oil.jpg` | Commons, File:Motor oil for cars and motorcycles ... in Germany | CC0 |
+| part | file | source | licence | credit |
+|---|---|---|---|---|
+| battery | `battery.jpg` | Commons, File:Batería de marca LTH 02 | CC0 | not required |
+| headlight (فانوس) | `headlight.jpg` | Commons, File:Range Rover Headlamp Detail | CC BY 2.0 | The Car Spy |
+| coolant (كولانت) | `coolant.jpg` | Commons, File:Antifreeze in the radiator | CC BY 2.0 | EvelynGiggles |
+| tyre (كاوتش) | `tyre.jpg` | Commons, File:Bridgestone F1 Intermediate Tyres | CC BY 2.0 | Gregory Moine |
+| transmission (ناقل حركة) | `transmission.jpg` | Commons, File:Automatikgetriebe MAN gl | CC BY 2.0 | Thomas Vogt |
+| engine oil (زيت موتور) | `engine-oil.jpg` | Commons, File:Motor oil ... in Germany | CC0 | not required |
 
-Notes on the two weakest files: `engine-oil.jpg` is a shop shelf that also shows Castrol/Mobil, brands
-Mohamed does not carry — crop it or use it only as background. `brake-disc-1..5` are 3D renders by the
-uploader, fine as illustrations, not as "the part in our shop".
+`engine-oil.jpg` is background only, never a product image: the shelf shows Castrol and Mobil, brands
+Mohamed does not carry. Do not crop onto it.
+
+The five brake-disc files were 3D renders, not photographs, and were removed on 2026-12-24. A real
+brake-disc photo is still needed (4 episodes).
+
+## Credit line for CC BY images
+
+Copy this into the video description (and the pinned comment on Shorts/Reels), one line per image used:
+
+    Photo: <artist> / CC BY 2.0 (or 4.0) / Wikimedia Commons
+
+Example for the tyre: `Photo: Gregory Moine / CC BY 2.0 / Wikimedia Commons`
+CC0 files need no credit. Never write "©" on a CC BY image.
+
+## Shot list for Mohamed
+
+See `shot-list.md`: 27 parts still needing a photo, ordered by how many episodes wait on them.
 
 ## Manufacturer media centres — what the sites actually say
 
