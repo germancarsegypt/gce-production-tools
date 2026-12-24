@@ -29,7 +29,14 @@ RB.JUDDER_FLAG = False
 # low_fps مش في AUTO بالقصد: "إصلاحه" بترميز جديد عند 30 fps معناه تكرار فريمات مش
 # موجودة في الأصل — ده بالظبط اللي ممنوع. القرار الصح إعادة رندر من المصدر.
 AUTO = {'vfr', 'loudness'}
-MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error', 'low_fps'}
+MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error', 'low_fps',
+          'stutter'}
+
+# مشهد واقف: الفريمات اللي بتتحرك أقل من ١٠٪ ومفيش حركة أطول من ~٢ ثانية. الفيديو ده
+# مش "بيهنج" — ده هولد. قياس الـfps عليه مش هيفيده، والحل الوحيد إن المشهد نفسه يتحرك
+# (إعادة رندر)، مش ترميز جديد. الفرق مهم عشان ما نصنّفش ١٠٠ ملف "بايتين" وهم واقفين.
+NEAR_STATIC_MOVING = 10.0
+NEAR_STATIC_DEAD_RUN = 45
 
 # من audio_qc: اللي بيتصلّح لوحده (مستوى الصوت) واللي بيوقف النشر (عيب محتاج بني آدم)
 AUDIO_AUTO = {'quiet', 'loud'}
@@ -48,6 +55,10 @@ def one(args, dry=False):
     rec['flags_before'] = q0.get('flags', [])
     rec['fps_before'] = q0.get('fps')
     rec['lufs_before'] = q0.get('lufs')
+    m0 = q0.get('motion') or {}
+    rec['motion'] = {k: m0.get(k) for k in ('moving_pct', 'dup_pct', 'dead_run_max')} if m0 else None
+    rec['near_static'] = bool(m0) and (m0.get('moving_pct', 100) < NEAR_STATIC_MOVING
+                                       and m0.get('dead_run_max', 0) >= NEAR_STATIC_DEAD_RUN)
 
     aq0 = AQ.analyse(path)
     rec['audio_before'] = aq0.get('flags', [])
@@ -72,6 +83,11 @@ def one(args, dry=False):
         # محدش يعدي على 100 ملف ويحسبهم بايظين.
         if 'geometry' in manual or audio_block:
             rec['verdict'] = 'not_publishable'
+        elif rec['near_static'] and manual <= {'low_fps', 'freeze'}:
+            # مفيش عيب ترميز هنا: المحتوى واقف. الـfps مش هو المشكلة، فمش هنقول "محتاج
+            # إصلاح" ولا هنعدّيه كـ"نضيف" — بنسميه باسمه عشان التقرير يوجه للي محتاج رندر.
+            rec['verdict'] = 'near_static'
+            rec['manual'] = sorted(manual | {'static_content'})
         else:
             rec['verdict'] = 'manual_only'
         rec['seconds'] = round(time.time() - t0, 1)
@@ -143,6 +159,8 @@ def one(args, dry=False):
         rec['left'] = sorted(left | set(rec['audio_after']))
     elif not left and not rec['flags_after']:
         rec['verdict'] = 'fixed'
+    elif rec['near_static'] and set(rec['flags_after']) <= {'low_fps', 'freeze'}:
+        rec['verdict'] = 'fixed_but_static'
     elif not left:
         rec['verdict'] = 'fixed_but_manual_left'
     else:
@@ -249,10 +267,15 @@ def main():
 
     def _line(i, r):
         ab = ','.join(r.get('audio_before') or [])
-        print('%2d/%d  %-9s %-40s vid:%s audio:%s -> %s  %ss' % (
+        mo = r.get('motion') or {}
+        mm = ''
+        if mo:
+            mm = '  mv %.0f%% dup %.0f%% run %s' % (
+                mo.get('moving_pct') or 0, mo.get('dup_pct') or 0, mo.get('dead_run_max'))
+        print('%2d/%d  %-17s %-40s vid:%s audio:%s -> %s%s  %ss' % (
             i, len(files), r['verdict'], r['file'][:40],
             ','.join(r['flags_before']) or '-', ab or '-',
-            ','.join(r['flags_after']) or '-', r.get('seconds')), flush=True)
+            ','.join(r['flags_after']) or '-', mm, r.get('seconds')), flush=True)
 
     # الملف اللي خلص في الرحلة السابقة بيتعدى بالكامل
     todo = []
@@ -299,6 +322,12 @@ def main():
 
     print('\n%d ملف في %ss  |  %s' % (len(recs), total,
           '  '.join('%s=%d' % kv for kv in sorted(counts.items()))))
+    ns = [r for r in recs if r.get('near_static')]
+    if ns:
+        worst = sorted(ns, key=lambda r: (r['motion'] or {}).get('moving_pct') or 0)[:5]
+        print('واقف (محتوى، مش ترميز): %d ملف. أهدأ ٥: %s' % (len(ns), '  '.join(
+            '%s mv=%.0f%%' % (r['file'][:22], (r['motion'] or {}).get('moving_pct') or 0)
+            for r in worst)))
     if a.dry_run:
         return 0
     print('الإيصال:', rp)
