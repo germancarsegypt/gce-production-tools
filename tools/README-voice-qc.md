@@ -113,7 +113,8 @@ python3 tools/voice_qc.py --lines ... --vo-dir ... --ep 41 \
 
 - **المسار المعتمد: `GROQ_API_KEY`** (تفريغ مباشر على Groq). ده اللي اتجرب حي على ٤١ كليب.
 - البديل `GCE_ROUTER_URL` + `GCE_ROUTER_TOKEN` (خطوة `stt` في الـworker، وبيجبر السلسلة على
-  `groq_whisper` مش Cloudflare). **مش متجرب حي**: `g2512benz.workers.dev` مش بيتحل من
+  `groq_whisper` مش Cloudflare). **مش متجرب حي**: لينك الـworker (repo variable
+  `GCE_ROUTER_URL`) مش بيتحل من
   بيئة الاختبار. الكود مبني على `orchestrator/src/index.mjs` بس، فأول تشغيل ليه على GitHub
   Actions هو اللي هيثبته.
 - على GitHub Actions: الـworkflow بيمرّر الاتنين، والسكربت بياخد اللي موجود (`--via auto`).
