@@ -16,6 +16,7 @@ import os
 import shutil
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio_fix as AF
@@ -25,8 +26,10 @@ import video_qc as QC
 
 RB.JUDDER_FLAG = False
 
-AUTO = {'vfr', 'low_fps', 'loudness'}
-MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error'}
+# low_fps مش في AUTO بالقصد: "إصلاحه" بترميز جديد عند 30 fps معناه تكرار فريمات مش
+# موجودة في الأصل — ده بالظبط اللي ممنوع. القرار الصح إعادة رندر من المصدر.
+AUTO = {'vfr', 'loudness'}
+MANUAL = {'geometry', 'freeze', 'black_start', 'silent', 'no_video', 'error', 'low_fps'}
 
 # من audio_qc: اللي بيتصلّح لوحده (مستوى الصوت) واللي بيوقف النشر (عيب محتاج بني آدم)
 AUDIO_AUTO = {'quiet', 'loud'}
@@ -174,6 +177,8 @@ def main():
     ap.add_argument('--report', default=None)
     ap.add_argument('--dry-run', dest='dry_run', action='store_true')
     ap.add_argument('--resume', action='store_true')
+    ap.add_argument('--jobs', type=int, default=1,
+                    help='عدد الملفات اللي بتتعالج في نفس الوقت (افتراضي 1)')
     a = ap.parse_args()
 
     files = collect(a.inp)
@@ -207,22 +212,41 @@ def main():
     if not a.dry_run:
         os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
-    recs = []
-    for i, f in enumerate(files, 1):
-        # الملف اللي خلص في الرحلة السابقة بيتعدى بالكامل
-        if a.resume and (os.path.abspath(f) in done_src or os.path.basename(f) in done_name):
-            r = {'file': os.path.basename(f), 'src': f, 'flags_before': [],
-                 'flags_after': [], 'passes': [], 'verdict': 'skipped_resume',
-                 'out': None, 'seconds': 0.0}
-        else:
-            r = one((f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate),
-                    dry=a.dry_run)
-        recs.append(r)
+    recs = [None] * len(files)
+
+    def _skip(f):
+        return {'file': os.path.basename(f), 'src': f, 'flags_before': [],
+                'flags_after': [], 'passes': [], 'verdict': 'skipped_resume',
+                'out': None, 'seconds': 0.0}
+
+    def _line(i, r):
         ab = ','.join(r.get('audio_before') or [])
         print('%2d/%d  %-9s %-40s vid:%s audio:%s -> %s  %ss' % (
             i, len(files), r['verdict'], r['file'][:40],
             ','.join(r['flags_before']) or '-', ab or '-',
             ','.join(r['flags_after']) or '-', r.get('seconds')), flush=True)
+
+    # الملف اللي خلص في الرحلة السابقة بيتعدى بالكامل
+    todo = []
+    for i, f in enumerate(files):
+        if a.resume and (os.path.abspath(f) in done_src or os.path.basename(f) in done_name):
+            recs[i] = _skip(f)
+        else:
+            todo.append((i, f))
+
+    payload = [(f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate) for _, f in todo]
+    jobs = max(1, a.jobs)
+    if jobs == 1 or len(todo) <= 1:
+        for (i, _), args in zip(todo, payload):
+            recs[i] = one(args, dry=a.dry_run)
+            _line(i + 1, recs[i])
+    else:
+        with ProcessPoolExecutor(max_workers=jobs) as ex:
+            futs = {ex.submit(one, args, a.dry_run): i for (i, _), args in zip(todo, payload)}
+            for fu in as_completed(futs):
+                i = futs[fu]
+                recs[i] = fu.result()
+                _line(i + 1, recs[i])
 
     total = round(time.time() - t0, 1)
     tmp = os.path.join(a.out, '_pass')
