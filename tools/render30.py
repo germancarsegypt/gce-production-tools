@@ -465,6 +465,24 @@ def main():
     except Exception as e:
         print("timing skipped:", e, flush=True)
 
+    # تقرير الأرقام جانب الحلقة — sidecar، مش بوابة.
+    # بيتولّد بس لو الحلقة عندها lines.txt + sources.csv. أي فشل هنا بيتكتب سطر
+    # ومش بيوقف الرندر: تقرير ناقص أهون من حلقة ما اترندرش.
+    if not os.environ.get("GCE_NO_NUMBERS"):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import number_context as NC
+            lines_p = os.path.join(ep, "lines.txt")
+            src_p = os.path.join(ep, "sources.csv")
+            if os.path.exists(lines_p) and os.path.exists(src_p):
+                md = os.path.join(ep, "%s_numbers.md" % name)
+                rc = NC.episode_report(lines_path=lines_p, sources_path=src_p, out_md=md)
+                print("numbers", md if rc == 0 else "skipped (rc=%d)" % rc, flush=True)
+            else:
+                print("numbers skipped: مفيش lines.txt أو sources.csv في %s" % ep, flush=True)
+        except Exception as e:
+            print("numbers skipped:", e, flush=True)
+
 
 if __name__ == "__main__":
     sys.exit(main() or 0)
