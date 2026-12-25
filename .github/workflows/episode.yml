@@ -18,6 +18,10 @@ on:
         description: "1 = عدّي على Edge بالقصد عشان نجرّب البديل"
         required: false
         default: "0"
+      skip_voice:
+        description: "1 = الحلقة عندها صوت جاهز في queue/<episode>/vo — متولّدش صوت هنا"
+        required: false
+        default: "0"
   schedule:
     # كرون احتياطي: كل يوم ٦ مساءً القاهرة — بيدوّر على queue/next ويصوّر ويرندر
     - cron: "0 16 * * *"
@@ -41,6 +45,10 @@ jobs:
           python3 -m pip install -q edge-tts numpy opencv-python-headless pillow
 
       - name: صوت الحلقة — Edge وإلا الـworker
+        # الرندر مش لازمه يولّد صوت. لو الحلقة عندها vo/ جاهز (زي اللي بيطلع من
+        # vo-shard.yml)، توليد الصوت هنا بيعطّل الرندر لأسباب مالهاش علاقة بيه —
+        # زي Edge وهو بيرفض (1006) والـworker من غير توكن.
+        if: ${{ github.event.inputs.skip_voice != '1' }}
         env:
           GCE_ROUTER_TOKEN: ${{ secrets.GCE_ROUTER_TOKEN }}
           GCE_ROUTER_URL: ${{ vars.GCE_ROUTER_URL }}
@@ -56,6 +64,7 @@ jobs:
           cat out/voice.json
 
       - name: فحص الصوت — بوابة التقطيع والهمّ والطور
+        if: ${{ github.event.inputs.skip_voice != '1' }}
         run: |
           python3 tools/audio_qc.py scan --in out --out out/audio_qc.json --workers 2
           python3 - <<'PY'
