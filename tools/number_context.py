@@ -21,6 +21,7 @@
 من غيرها).
 """
 import argparse
+import io
 import json
 from html.parser import HTMLParser
 import os
@@ -369,6 +370,146 @@ def self_test():
     return 1 if bad else 0
 
 
+
+# ---------------------------------------------------------------- وضع الحلقة
+#
+# المدخل: مجلد الحلقة (`lines.txt` + `sources.csv` بالشكل اللي publish_pack بيقراه).
+# المخرَج: ملف `epNN_numbers.md` جانب الحلقة — **sidecar، مش بوابة**. مفيش كود خروج
+# بيفشل، ومفيش «مدعوم». البني آدم بيقرا التقرير قبل ما يوافق، وده اللي بيخلي ٢٥ فيديو
+# في اليوم ممكنين: مش هيفتح صفحة أرشيف لكل رقم، بس هيقرا تقرير.
+
+def read_lines(ep):
+    for name in ('lines.txt', 'script.txt', 'lines_vo.txt'):
+        p = os.path.join(ep, name)
+        if os.path.exists(p):
+            return [l.strip() for l in io.open(p, encoding='utf-8') if l.strip()], name
+    return [], None
+
+
+def read_sources(ep):
+    """sources.csv: line,kind,text,url — نفس عقد publish_pack."""
+    p = os.path.join(ep, 'sources.csv')
+    if not os.path.exists(p):
+        return [], None
+    import csv
+    rows = []
+    with io.open(p, encoding='utf-8', newline='') as fh:
+        for r in csv.DictReader(fh):
+            url = (r.get('url') or '').strip()
+            if not url:
+                continue
+            try:
+                ln = int((r.get('line') or '').strip() or 0)
+            except ValueError:
+                ln = 0
+            rows.append({'line': ln, 'kind': (r.get('kind') or '').strip(),
+                         'text': (r.get('text') or '').strip(), 'url': url})
+    return rows, 'sources.csv'
+
+
+def load_page(url, cache_dir):
+    """الصفحة من الكاش لو موجودة — الأرشيف بيرفض بعد كام طلب، والكاش بيمنع التكرار."""
+    import hashlib
+    os.makedirs(cache_dir, exist_ok=True)
+    key = hashlib.sha256(url.encode('utf-8')).hexdigest()[:16]
+    path = os.path.join(cache_dir, key + '.html')
+    if os.path.exists(path) and os.path.getsize(path) > 512:
+        raw = open(path, 'rb').read()
+        text, title, marks = scope_text(raw)
+        return text, title, marks, 'cache'
+    raw, info = CC.fetch_raw(url)
+    if raw is None:
+        return None, None, None, info.get('error') or 'مش بتحمّل'
+    with open(path, 'wb') as fh:
+        fh.write(raw)
+    text, title, marks = scope_text(raw)
+    return text, title, marks, 'fetched'
+
+
+def episode_report(ep, out_md=None, near=3):
+    """تقرير الأرقام لكل حلقة: كل رقم منطوق، وتحت كل واحد MATCHED أو MATCHED: none."""
+    ep = os.path.abspath(ep)
+    lines, lines_name = read_lines(ep)
+    sources, src_name = read_sources(ep)
+    if not lines:
+        print(json.dumps({'error': 'مفيش lines.txt في %s' % ep}, ensure_ascii=False))
+        return 2
+    if not sources:
+        print(json.dumps({'error': 'مفيش sources.csv بروابط في %s' % ep}, ensure_ascii=False))
+        return 2
+
+    cache = os.path.join(ep, 'sources_cache')
+    pages = []
+    for src in sources:
+        text, title, marks, how = load_page(src['url'], cache)
+        pnums = page_numbers(text, marks) if text else []
+        pages.append({**src, 'title': title, 'pnums': pnums, 'how': how,
+                      'domain': re.sub(r'^https?://(www\.)?', '', src['url']).split('/')[0]})
+
+    def uniq_url(rows):
+        seen, out = set(), []
+        for p in rows:
+            if p['url'] in seen:
+                continue
+            seen.add(p['url'])
+            out.append(p)
+        return out
+
+    def pool(lineno):
+        """مصادر السطر ده، ولو مفيش يبقى كل المصادر (من غير تكرار لنفس الرابط)."""
+        own = uniq_url([p for p in pages if p['line'] == lineno])
+        return own or uniq_url([p for p in pages if not p['line']]) or uniq_url(pages)
+
+    body, stats = [], {'numbers': 0, 'matched': 0, 'none': 0}
+    for i, line in enumerate(lines, 1):
+        found = AN.parse(line)
+        body.append('')
+        body.append('### سطر %d — %s' % (i, line))
+        if not found:
+            body.append('مفيش أرقام في السطر')
+            continue
+        for f in found:
+            stats['numbers'] += 1
+            v = f['value']
+            matched, near_rows, from_src = [], [], None
+            for p in pool(i):
+                m, n = sections_for(line, v, p['pnums'], near, p['title'])
+                if m:
+                    matched += ['%s (%s)' % (x, p['domain']) for x in m]
+                    from_src = p['domain']
+                elif n and not near_rows:
+                    near_rows = ['%s (%s)' % (x, p['domain']) for x in n]
+                    from_src = p['domain']
+            body.append('')
+            body.append('**%s**%s' % (disp(v), (' · من %s' % from_src) if from_src else ''))
+            body += render_sections(matched, near_rows)
+            stats['matched' if matched else 'none'] += 1
+
+    head = ['# %s — الأرقام في السطور' % os.path.basename(ep),
+            '',
+            '**الأداة بتعرض، مش بتحكم.** تحت كل رقم: الصف اللي في المصدر بنصه ومداه.',
+            'MATCHED = الصف فيه الرقم بنصه · MATCHED: none = مفيش صف فيه الرقم، واللي تحت',
+            'ده أقرب حاجة في نفس الخانة — مش دليل.',
+            '',
+            '- السطور: %s (%d سطر) · المصادر: %s (%d مصدر)'
+            % (lines_name, len(lines), src_name, len(sources)),
+            '- أرقام: %d · مطابق: %d · مفيش مطابق: %d'
+            % (stats['numbers'], stats['matched'], stats['none']),
+            '- اتولد: %s' % __import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M')]
+    for p in uniq_url(pages):
+        head.append('- مصدر: %s — %s%s' % (p['domain'], p['url'],
+                                           ' (كاش)' if p['how'] == 'cache' else ''))
+    md = '\n'.join(head + body) + '\n'
+
+    out = out_md or os.path.join(ep, '%s_numbers.md' % os.path.basename(ep))
+    with io.open(out, 'w', encoding='utf-8') as fh:
+        fh.write(md)
+    print('التقرير: %s' % out)
+    print('أرقام %d · مطابق %d · مفيش مطابق %d · سطور %d · مصادر %d'
+          % (stats['numbers'], stats['matched'], stats['none'], len(lines), len(sources)))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--url')
@@ -378,10 +519,14 @@ def main():
     ap.add_argument('--out', help='ملف JSON')
     ap.add_argument('--near', type=int, default=3, help='لما الرقم مش موجود: كام أقرب رقم نعرضه')
     ap.add_argument('--find', help='أرقام مفصولة بفاصلة: طلّع كل صف في المصدر فيهم الرقم ده')
+    ap.add_argument('--episode', help='مجلد الحلقة: lines.txt + sources.csv → epNN_numbers.md')
+    ap.add_argument('--out-md', help='مكان تقرير الحلقة (افتراضي: جانب الحلقة)')
     ap.add_argument('--self-test', action='store_true', help='اختبار سريع من غير نت')
     a = ap.parse_args()
     if a.self_test:
         return self_test()
+    if a.episode:
+        return episode_report(a.episode, a.out_md, a.near)
 
     lines = list(a.line)
     if a.lines:
