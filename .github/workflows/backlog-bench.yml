@@ -1,0 +1,53 @@
+name: backlog-bench
+
+# قياس: الباك لوج بيتصلّح أسرع على ٤ معالجات ولا لأ؟ (على الجهاز nproc=1 فـ--jobs
+# مابيفرقش؛ على Actions فيه ٤). بيولّد ٨ مقاطع بنفس المواصفات ويقيس الاتنين.
+on:
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: سطّب ffmpeg وبايثون
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q numpy opencv-python-headless pillow
+
+      - name: ولّد ٨ مقاطع (٦٠ ثانية ١٠٨٠×١٩٢٠، ٢٠ fps، صوت عالي)
+        run: |
+          mkdir -p bench/in
+          for i in $(seq 1 8); do
+            ffmpeg -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=20:duration=60" \
+              -f lavfi -i "sine=frequency=$((300+i*40)):duration=60" \
+              -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -shortest \
+              "bench/in/clip$i.mp4"
+          done
+          ls -l bench/in | tail -3
+          echo "cores: $(nproc)"
+
+      - name: fix_all بمفتاح واحد
+        run: |
+          T0=$(date +%s)
+          python3 tools/fix_all.py --in bench/in --out bench/out1 --jobs 1 --report bench/r1.json > bench/log1.txt 2>&1 || tail -20 bench/log1.txt
+          T1=$(date +%s)
+          echo "JOBS1_SECONDS=$((T1-T0))" | tee -a bench/result.txt
+          tail -3 bench/log1.txt
+
+      - name: fix_all بأربع
+        run: |
+          T0=$(date +%s)
+          python3 tools/fix_all.py --in bench/in --out bench/out4 --jobs 4 --report bench/r4.json > bench/log4.txt 2>&1 || tail -20 bench/log4.txt
+          T1=$(date +%s)
+          echo "JOBS4_SECONDS=$((T1-T0))" | tee -a bench/result.txt
+          tail -3 bench/log4.txt
+          echo "--- الفرق ---"; cat bench/result.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backlog-bench
+          path: bench/result.txt
