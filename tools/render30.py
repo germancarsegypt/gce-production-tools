@@ -484,7 +484,8 @@ def main():
             src_p = os.path.join(ep, "sources.csv")
             if os.path.exists(lines_p) and os.path.exists(src_p):
                 md = os.path.join(ep, "%s_numbers.md" % name)
-                rc = NC.episode_report(lines_path=lines_p, sources_path=src_p, out_md=md)
+                rc = NC.episode_report(lines_path=lines_p, sources_path=src_p, out_md=md,
+                                       budget_s=30.0)
                 print("numbers", md if rc == 0 else "skipped (rc=%d)" % rc, flush=True)
                 # نسخة في مجلد المخرَج كمان: الآرتيفاكت بيتجمّع من out/، والتقرير اللي
                 # بيفضل جانب الحلقة على الـrunner مش بيوصل حد.

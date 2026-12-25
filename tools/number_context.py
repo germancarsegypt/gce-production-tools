@@ -27,6 +27,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 import urllib.error
 import urllib.request
@@ -210,14 +211,17 @@ def _unit_after(toks, i):
 
 # ---------------------------------------------------------------- تحميل الصفحة
 
-def _curl(url):
+TIMEOUT_S = 6          # مهلة كل محاولة تحميل (urllib وcurl) — التقرير بيشتغل جوه الرندر
+
+
+def _curl(url, timeout=TIMEOUT_S):
     """محاولة تانية بـcurl لما urllib يترفض (بصمة TLS/HTTP)."""
     info = {'requested_url': url, 'final_url': url, 'status': None, 'content_type': None,
             'bytes': 0, 'sha256': None, 'error': None, 'via': 'curl'}
     if not subprocess.run(['sh', '-c', 'command -v curl'], capture_output=True).stdout:
         info['error'] = 'curl مش موجود'
         return None, info
-    p = subprocess.run(['curl', '-sSL', '--max-time', '25', '--compressed',
+    p = subprocess.run(['curl', '-sSL', '--max-time', str(timeout), '--compressed',
                         '-A', UA, '-w', '\n%{http_code} %{content_type}', url],
                        capture_output=True)
     if p.returncode != 0 or not p.stdout:
@@ -238,14 +242,14 @@ def _curl(url):
     return body, info
 
 
-def fetch_raw(url):
+def fetch_raw(url, timeout=TIMEOUT_S):
     """(raw bytes, معلومات) — أو (None, معلومات)."""
     info = {'requested_url': url, 'final_url': None, 'status': None, 'content_type': None,
             'bytes': 0, 'sha256': None, 'error': None, 'via': 'urllib'}
     try:
         req = urllib.request.Request(url, headers={'User-Agent': UA,
                                                    'Accept-Language': 'ar,en;q=0.8'})
-        with urllib.request.urlopen(req, timeout=25) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(MAX_BYTES + 1)
             info['final_url'] = r.geturl()
             info['status'] = getattr(r, 'status', None) or r.getcode()
@@ -255,7 +259,7 @@ def fetch_raw(url):
                 info['error'] = 'الصفحة أكبر من %d بايت' % MAX_BYTES
                 return None, info
     except urllib.error.HTTPError as e:
-        raw, info2 = _curl(url)
+        raw, info2 = _curl(url, timeout)
         if raw is not None:
             info2['urllib_error'] = 'HTTP %s' % e.code
             return raw, info2
@@ -263,7 +267,7 @@ def fetch_raw(url):
         info['error'] = 'HTTP %s (curl كمان فشل)' % e.code
         return None, info
     except Exception as e:
-        raw, info2 = _curl(url)
+        raw, info2 = _curl(url, timeout)
         if raw is not None:
             info2['urllib_error'] = '%s: %s' % (type(e).__name__, str(e)[:120])
             return raw, info2
@@ -765,7 +769,7 @@ def read_sources(ep=None, path=None):
     return rows, 'sources.csv'
 
 
-def load_page(url, cache_dir, min_chars=200):
+def load_page(url, cache_dir, min_chars=200, timeout=TIMEOUT_S):
     """الصفحة من الكاش لو موجودة، وإلا تحميل.
 
     بترجّع (نص, عنوان, علامات, كيف, خطأ). «كيف» = cache/fetched/failed.
@@ -780,7 +784,7 @@ def load_page(url, cache_dir, min_chars=200):
         text, title, marks = scope_text(raw)
         if len(text or '') >= min_chars:
             return text, title, marks, 'cache', None
-    raw, info = fetch_raw(url)
+    raw, info = fetch_raw(url, timeout)
     if raw is None:
         return None, None, None, 'failed', info.get('error') or 'مش بتحمّل'
     text, title, marks = scope_text(raw)
@@ -792,7 +796,8 @@ def load_page(url, cache_dir, min_chars=200):
     return text, title, marks, 'fetched', None
 
 
-def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, near=3):
+def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, near=3,
+                   budget_s=45.0):
     """تقرير الأرقام لكل حلقة: كل رقم منطوق، وتحت كل واحد MATCHED أو MATCHED: none."""
     ep = os.path.abspath(ep) if ep else None
     lines, lines_name = read_lines(ep, lines_path)
@@ -807,8 +812,19 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
     base_dir = os.path.dirname(os.path.abspath(out_md)) if out_md else (ep or '.')
     cache = os.path.join(base_dir, 'sources_cache')
     pages = []
+    t_start = time.time()
     for src in sources:
-        text, title, marks, how, err = load_page(src['url'], cache)
+        # ميزانية زمنية: تقرير الأرقام بيشتغل جوه الرندر، ومصدر ميت واحد كان بيضيف
+        # ٥٠ ثانية (٢٥ urllib + ٢٥ curl) على كل رندر — من غير ما حد ياخد باله.
+        left = budget_s - (time.time() - t_start)
+        if left <= 2:
+            pages.append({**src, 'title': None, 'pnums': [], 'how': 'failed', 'ok': False,
+                          'err': 'مهلة التقرير (%ds) خلصت قبل التحميل' % int(budget_s),
+                          'sents': [],
+                          'domain': re.sub(r'^https?://(www\.)?', '', src['url']).split('/')[0]})
+            continue
+        text, title, marks, how, err = load_page(src['url'], cache,
+                                                 timeout=min(TIMEOUT_S, max(2, left)))
         ok = how in ('cache', 'fetched')
         pnums = page_numbers(text, marks) if ok else []
         pages.append({**src, 'title': title, 'pnums': pnums, 'how': how,
