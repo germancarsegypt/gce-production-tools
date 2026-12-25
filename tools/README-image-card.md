@@ -9,12 +9,39 @@ and burned-in Arabic text.
         --duration 4 --motion in --prescale 0.88 --bg '#F5F1E8'
 
 Options: `--size 1080x1920`, `--fps 30`, `--zoom 1.10` (plain zoom only), `--prescale 0.88` (default),
-`--bg` background colour, `--font-size 64`, `--crf 20`, `--text-file lines.txt` (one line per row).
+`--bg` background colour, `--font-size 84` (default since 25 Dec), `--crf 20`, `--text-file lines.txt`
+(one line per row), `--crop-wide 0.8` (manual 4:5 crop for one wide single-object photo).
 
 ## Pre-scale, and why it is the default
-With `--prescale 0.88` the image starts at 88 % of the frame, centred on a solid background, and grows to
-100 % over the clip. The frame ends on the **full image with zero crop**, while the motion is a real camera
-move. `--prescale 0` falls back to a plain zoom, which crops about 5 % per side at 1.10.
+With `--prescale 0.88` the image starts at 88 % of the frame on a solid background and grows to 100 % over
+the clip. The frame ends on the **full image with zero crop**, while the motion is a real camera move.
+`--prescale 0` falls back to a plain zoom, which crops about 5 % per side at 1.10.
+
+### الصورة من فوق، والكابشن تحتها على طول (٢٥ ديسمبر)
+
+قبل: الصورة في **نص الكادر**، فبيطلع فراغ فوق زي اللي تحت بالظبط. الفراغ اللي تحت مقصود
+(كابشن وزراير تيك توك)، واللي فوق بيخلي الفيديو يبان مقطوع من أوله.
+
+بعد:
+- الصورة بتبدأ من فوق بعد هامش أمان **٥.٥٪** من الطول.
+- الكابشن بيقعد تحت آخر بكسل من الصورة بفاصل ٤٠px + ارتفاع سطر (النص متثبّت بـ`\an2`،
+  فمكانه لازم يشيل ارتفاع السطر وإلا بيركب على الصورة).
+- الصورة + الكابشن ما بينزلوش تحت **٧٨٪** من الطول — دي منطقة واجهة المنصة.
+- الـ`key-bg` بيقصّ على **حدود القطعة** قبل حساب التكبير. من غير كده الصورة بتتكبر على
+  مقاس الورقة الفاضية حوالين القطعة، والقطعة تفضل صغيرة.
+
+| الحالة | الفراغ فوق | آخر المحتوى |
+|---|---|---|
+| قبل (نص الكادر) | ٢١.٤٪ | ٦٣٪ |
+| بعد — صورة عريضة (فلتر بوش) | **٦.٩٪** | ٤٩.٨٪ |
+| بعد — صورة طويلة (فلتر MANN) | **٦.٧٪** | ٧٧.٦٪ |
+
+الصورة العريضة بتسيب فراغ أكبر تحت، وده مش عيب في التخطيط: التكوين عريض أصلًا. حل القص
+الأفقي موجود كخيار يدوي `--crop-wide 0.8`، بس **اتجرب على صورة «علبة + قطعة» فقصّ
+العلبة والقطعة** — فمش افتراضي.
+
+**خط افتراضي ٨٤ مش ٦٤:** اتقاس على نفس الصورة، النص بقى مقروء على الموبايل من غير ما
+يزحم الصورة.
 
 ## Text
 Every line is wrapped in U+202B … U+202C before it goes into the ASS file, so mixed Arabic/Latin lines keep

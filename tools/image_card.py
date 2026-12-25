@@ -114,31 +114,79 @@ def bg_verdict(image):
     return {'kind': 'key' if white else 'exclude', 'corner': '#%02X%02X%02X' % (r, g, b)}
 
 
-def prescale_image(image, size, scale, bg, path, keybg=False):
-    """Fit the image at `scale` of the frame, centred on a solid background.
-    Zooming this canvas 1 -> 1/scale ends on the full image with zero crop.
+def prescale_image(image, size, scale, bg, path, keybg=False, crop_aspect=0.0,
+                   top_px=None, bottom_limit_px=None, caption_px=0):
+    """حط الصورة **من فوق** على خلفية سادة، والكابشن ييجي تحتها على طول.
 
-    keybg=True: خلفية الصورة البيضاء بتتشال والصورة بتتحط على لون الكارت مباشرة."""
+    قبل كده كانت الصورة بتتحط في نص الكادر، فبيطلع فراغ فوق زي اللي تحت. الفراغ اللي
+    تحت مقصود (كابشن وزراير المنصة)، واللي فوق بيخلي الفيديو يبان مقطوع من أوله.
+    فالصورة بتبدأ من فوق بعد هامش الأمان، والكابشن بيقعد تحت آخر بكسل منها.
+
+    الكانفس هنا مقاس الكادر، والزوم بيروح لـ1/scale. الحساب بيحط الصورة جوه **نافذة
+    الزوم** (اللي هيفضل ظاهر في الآخر)، فالإطار بيفضل زي ما هو بعد الزوم.
+
+    القص والتنضيف قبل حساب المقاس: خلفية الصورة البيضا بتتشال وبنقصّ على حدود القطعة
+    **قبل** ما نحسب التكبير — وإلا الصورة بتتكبر على مقاس الورقة الفاضية حوالين القطعة،
+    والقطعة بتبقى صغيرة في النص.
+
+    الصورة بتقف قبل `bottom_limit_px` بمقدار الكابشن، فالكابشن ما بينزلش في منطقة
+    واجهة المنصة (زراير تيك توك) حتى لو الصورة طويلة.
+
+    القص الأفقي (`crop_aspect`، مثلًا 0.8 = ٤:٥) اختياري: بينفع لصورة قطعة واحدة عريضة،
+    وبيقطع القطعة التانية في التكوينات المزدوجة (علبة + قطعة) — اتجرب واتشاف.
+
+    بيرجّع (المسار, layout) — والـlayout فيه مكان آخر الصورة في إحداثيات الكادر النهائي.
+    """
     from PIL import Image
     W, H = size
-    im = Image.open(image).convert('RGB')
-    canvas = Image.new('RGB', (W, H), bg)
-    tw, th = int(W * scale), int(H * scale)
-    r = min(tw / im.width, th / im.height)
-    im2 = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))), Image.LANCZOS)
+    if top_px is None:
+        top_px = H * 0.055
+    if bottom_limit_px is None:
+        bottom_limit_px = H * 0.78
+    orig = Image.open(image).convert('RGB')
+    im = orig
+    if crop_aspect and im.width / float(im.height) > crop_aspect:
+        # قص من النص، مش من الجناب — على القطعة نفسها
+        cw = int(round(im.height * crop_aspect))
+        left = max(0, (im.width - cw) // 2)
+        im = im.crop((left, 0, left + cw, im.height))
     if keybg:
-        cut, _keep, _border = key_white(im2)
-        im2 = cut
-    pos = ((W - im2.width) // 2, (H - im2.height) // 2)
+        im = key_white(im)[0]
+        bb = im.getbbox()
+        if bb:
+            pad = int(round(min(im.width, im.height) * 0.015))
+            im = im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad),
+                          min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
+
+    # نافذة الزوم = اللي هيبان بعد ما الزوم يخلص (1/scale)
+    win_x = (W - W * scale) / 2.0
+    win_y = (H - H * scale) / 2.0
+    win_w, win_h = W * scale, H * scale
+
+    top = win_y + top_px * scale
+    max_h = max(1.0, (bottom_limit_px - top_px - caption_px) * scale)
+    r = min(win_w / im.width, max_h / im.height)
+    im2 = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))), Image.LANCZOS)
+    canvas = Image.new('RGB', (W, H), bg)
+    pos = (int(win_x + (win_w - im2.width) / 2), int(top))
     if im2.mode == 'RGBA':
         canvas.paste(im2, pos, im2)
     else:
         canvas.paste(im2, pos)
     canvas.save(path)
-    return path
+
+    # إحداثيات الإطار النهائي: النافذة بتتمدد لملء الكادر، فالنسبة 1/scale
+    layout = {
+        'img_top': (pos[1] - win_y) / scale,
+        'img_bottom': (pos[1] + im2.height - win_y) / scale,
+        'img_h': im2.height / scale,
+        'img_w': im2.width / scale,
+        'cropped_wide': im.width != orig.width,
+    }
+    return path, layout
 
 
-def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quality, prescale=0.0, bg='#F5F1E8', preset='medium', keybg=False, gap=0):
+def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quality, prescale=0.0, bg='#F5F1E8', preset='medium', keybg=False, gap=0, crop_wide=0.0):
     W, H = size
     tmp = tempfile.mkdtemp()
     ass = os.path.join(tmp, 'card.ass')
@@ -146,13 +194,23 @@ def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quali
     frames = max(int(duration * fps), 2)
     if bg == 'auto':
         bg = auto_bg(image)
+    layout = None
     if prescale and prescale < 1.0:
         # pre-scale: image starts at `prescale` of the frame on a solid background and grows to full frame
-        src = prescale_image(image, size, prescale, bg, os.path.join(tmp, 'pre.png'), keybg=keybg)
+        cap_px = font_size * 1.35 * max(1, len(lines)) + max(gap, 40)
+        src, layout = prescale_image(image, size, prescale, bg, os.path.join(tmp, 'pre.png'),
+                                     keybg=keybg, crop_aspect=crop_wide or 0.0,
+                                     caption_px=cap_px)
         zoom = 1.0 / prescale
         motion = 'in'
     else:
         src = image
+    if layout is not None:
+        # الكابشن تحت آخر بكسل من الصورة على طول — مش معلّق في نص الكادر
+        # النص متثبّت بـ\an2 (أسفره عند y)، فمكانه لازم يبقى أسفل الصورة بمقدار
+        # ارتفاع سطر كامل + الفاصل، وإلا أول سطر بيركب على آخر جزء من الصورة.
+        y0 = int(layout['img_bottom'] + max(gap, 40) + font_size * 1.35)
+        open(ass, 'w', encoding='utf-8').write(build_ass(lines, size, font_size, y0=y0))
     # upscale first so zoompan moves in sub-pixel steps instead of jumping whole pixels
     pre = f"scale={W*3}:{H*3}:force_original_aspect_ratio=increase,crop={W*3}:{H*3}"
     if motion == 'in':
@@ -209,13 +267,16 @@ def main():
     ap.add_argument('--motion', default='in', choices=['in', 'out', 'left', 'right'])
     ap.add_argument('--zoom', type=float, default=1.10)
     ap.add_argument('--fps', type=int, default=30)
-    ap.add_argument('--font-size', dest='font_size', type=int, default=64)
+    ap.add_argument('--font-size', dest='font_size', type=int, default=84)
     ap.add_argument('--crf', dest='quality', type=int, default=20)
     ap.add_argument('--preset', default='medium', help='libx264 preset; veryfast is measurably '
                     'faster with no visible difference on a card')
     ap.add_argument('--prescale', type=float, default=0.88, help='start the image at this fraction of the frame; 0 disables')
     ap.add_argument('--text-gap', dest='gap', type=int, default=0,
                     help='ابعد النص عن القطعة بكام بكسل لتحت (النص بيلزق لما الصورة كبيرة)')
+    ap.add_argument('--crop-wide', dest='crop_wide', type=float, default=0.0,
+                    help='اقصص الصورة لنسبة معيّنة (0.8 = ٤:٥) لو الصورة عريضة وقطعة واحدة. '
+                         'افتراضي 0 = سيبها كاملة — القص بيقطع قطعة تانية في التكوينات المزدوجة')
     ap.add_argument('--bg', default='#F5F1E8',
                     help='لون خلفية الكارت، أو auto = لون خلفية الصورة نفسها')
     ap.add_argument('--key-bg', dest='keybg', action='store_true', default=True,
@@ -256,7 +317,7 @@ def main():
                               'image': os.path.basename(a.image)}, ensure_ascii=False),
                   file=sys.stderr)
             sys.exit(4)
-    r = build(a.image, a.out, lines, (W, H), a.duration, a.motion, a.zoom, a.fps, a.font_size, a.quality, a.prescale, a.bg, a.preset, a.keybg, a.gap)
+    r = build(a.image, a.out, lines, (W, H), a.duration, a.motion, a.zoom, a.fps, a.font_size, a.quality, a.prescale, a.bg, a.preset, a.keybg, a.gap, crop_wide=a.crop_wide)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     sys.exit(0 if r.get('ok') else 1)
 
