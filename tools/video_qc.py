@@ -68,14 +68,22 @@ def parse_rate(s):
 
 def loudness(path):
     """EBU R128 integrated loudness and true peak, from ffmpeg's own filter."""
-    out = run(['ffmpeg', '-nostats', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'])
+    # -vn/-sn مهمين: من غيرهم ffmpeg بيفك ترميز كل فريمات الفيديو ويرميها، والصوت بس هو
+    # المطلوب. اتقاس على b801: ١.٥٤ ث → ٠.٠٨ ث لنفس القياس بالظبط.
+    out = run(['ffmpeg', '-nostats', '-i', path, '-vn', '-sn',
+               '-af', 'ebur128=peak=true', '-f', 'null', '-'])
     i = re.findall(r'I:\s*(-?\d+(?:\.\d+)?)\s*LUFS', out)
     tp = re.findall(r'Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS', out)
     return (float(i[-1]) if i else None), (float(tp[-1]) if tp else None)
 
 
-def freezes(path):
-    out = run(['ffmpeg', '-i', path, '-vf', GATE_VF, '-map', '0:v', '-f', 'null', '-'])
+# freezedetect وقياس الحركة بيتقاسوا في **فك ترميز واحد**. قبل كده كانوا تمريرتين كاملتين
+# على نفس الفريمات (~٣.٨ ثانية لكل ملف مقابل ~٢.٢). الفلترين مستقلين: freezedetect بيشتغل
+# على المقاس الأصلي زي ما هو، وبعده التصغير والفرق لقياس الحركة.
+COMBINED_VF = (GATE_VF + ',' + MOTION_VF)
+
+
+def parse_freezes(out):
     starts = [float(x) for x in re.findall(r'freeze_start:\s*(-?\d+(?:\.\d+)?)', out)]
     durs = [float(x) for x in re.findall(r'freeze_duration:\s*(-?\d+(?:\.\d+)?)', out)]
     m = re.search(r'Duration:\s*(\d+):(\d+):(\d+\.\d+)', out)
@@ -88,6 +96,42 @@ def freezes(path):
         if d is not None:
             segs.append(round(d, 2))
     return segs
+
+
+def freezes(path):
+    out = run(['ffmpeg', '-i', path, '-vf', GATE_VF, '-map', '0:v', '-f', 'null', '-'])
+    return parse_freezes(out)
+
+
+def cadence_from(out):
+    vals = [float(x) for x in re.findall(r'YAVG=([0-9.]+)', out)]
+    if len(vals) < 10:
+        return None
+    med = sorted(vals)[len(vals) // 2]
+    floor = max(0.25, 0.05 * med)
+    runs, cur = [], 0
+    for v in vals:
+        if v <= floor:
+            cur += 1
+        elif cur:
+            runs.append(cur)
+            cur = 0
+    if cur:
+        runs.append(cur)
+    dead = sum(runs)
+    isolated = sum(r for r in runs if r <= 2)
+    return {'motion_median': round(med, 2),
+            'moving_pct': round(100.0 * (len(vals) - dead) / len(vals), 1),
+            'dup_pct': round(100.0 * isolated / len(vals), 1),
+            'isolated_share': round(isolated / dead, 2) if dead else 0.0,
+            'dead_run_max': max(runs) if runs else 0}
+
+
+def motion_and_freezes(path):
+    """freezedetect + حركة الفريمات في تمريرة واحدة (فك ترميز واحد بدل اتنين)."""
+    out = run(['ffmpeg', '-nostats', '-i', path, '-an', '-sn', '-map', '0:v:0',
+               '-vf', COMBINED_VF, '-f', 'null', '-'])
+    return parse_freezes(out), cadence_from(out)
 
 
 def first_frame_dark(path):
@@ -112,27 +156,7 @@ def cadence(path):
     """
     out = run(['ffmpeg', '-v', 'error', '-i', path, '-an', '-sn', '-map', '0:v:0',
                '-vf', MOTION_VF, '-f', 'null', '-'])
-    vals = [float(x) for x in re.findall(r'YAVG=([0-9.]+)', out)]
-    if len(vals) < 10:
-        return None
-    med = sorted(vals)[len(vals) // 2]
-    floor = max(0.25, 0.05 * med)
-    runs, cur = [], 0
-    for v in vals:
-        if v <= floor:
-            cur += 1
-        elif cur:
-            runs.append(cur)
-            cur = 0
-    if cur:
-        runs.append(cur)
-    dead = sum(runs)
-    isolated = sum(r for r in runs if r <= 2)
-    return {'motion_median': round(med, 2),
-            'moving_pct': round(100.0 * (len(vals) - dead) / len(vals), 1),
-            'dup_pct': round(100.0 * isolated / len(vals), 1),
-            'isolated_share': round(isolated / dead, 2) if dead else 0.0,
-            'dead_run_max': max(runs) if runs else 0}
+    return cadence_from(out)
 
 
 def check(path, captions=False):
@@ -159,7 +183,7 @@ def check(path, captions=False):
         r['flags'].append('low_fps')
         r['fix_with'].add('re-render at 30 fps')
 
-    cad = cadence(path)
+    segs, cad = motion_and_freezes(path)
     if cad:
         r['motion'] = cad
         if (cad['moving_pct'] >= STUTTER_MIN_MOVING and cad['dup_pct'] >= STUTTER_MIN_DUP
@@ -176,7 +200,6 @@ def check(path, captions=False):
             r['flags'].append('loudness')
             r['fix_with'].add('audio_fix.py')
 
-    segs = freezes(path)
     r['freeze_segments'] = len(segs)
     r['freeze_longest'] = max(segs) if segs else 0.0
     if segs:
