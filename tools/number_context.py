@@ -406,6 +406,9 @@ def label_before(text, start, window=200):
         words.pop(0)
     if not words or len(words) > 6:
         return None, None
+    # عنوان خانة مافيهوش نقطة جملة ولا فاصلة — «as introduced in 1951. A badge such as» مش عنوان
+    if re.search(r'[.،؛]', ' '.join(words)):
+        return None, None
     label = ' '.join(words)
     if not re.search(r'[A-Za-z\u0600-\u06FF]', label):
         return None, None
@@ -443,6 +446,9 @@ def page_numbers(text, marks=()):
                 section = sec
         out.append({'value': v, 'token': m.group(0), 'offset': m.start(),
                     'label': clean(label), 'unit': unit,
+                    # صف جدول = فيه عنوان خانة على طول شماله. رقم في نص جملة مش صف،
+                    # حتى لو «العنوان» اللي اتقري هو آخر كام كلمة من الجملة.
+                    'row_ok': bool(clean(label)),
                     'section': section,
                     'row': clean(row_text),
                     'context': clean(text[max(0, m.start() - 70):m.end() + 50])})
@@ -450,7 +456,8 @@ def page_numbers(text, marks=()):
 
 
 def rows_for(value, pnums, tol=0.0):
-    return [p for p in pnums if abs(p['value'] - value) <= tol]
+    """صفوف الجدول بس — الأرقام اللي في نص جملة بتروح PROSE، مش MATCHED."""
+    return [p for p in pnums if abs(p['value'] - value) <= tol and p.get('row_ok')]
 
 
 def same_slot(line, pnums, k=4):
@@ -513,12 +520,44 @@ def disp(v):
     return int(v) if float(v).is_integer() else v
 
 
-def sections_for(line, value, pnums, near=3, title=None):
-    """(المطابق, القريب) — **قسمين منفصلين، وممنوع يخرجوا في نفس العمود**.
+SMALL_MAX = 10          # ١–١٠: أرقام صغيرة. مصدرها الجملة، مش صف في جدول.
 
-    الخلط بينهم هو غلطة ep97: صف فيه ٢٨٠٠ جانب رقم ٢٠٠٨ بيبان «صف مطابق» لو مفيش
-    فاصل. المطابق قسم، والقريب قسم تاني، و«MATCHED: none» مكتوبة صريحة.
+
+def sentences_of(text):
+    """الصفحة جمل جمل — عشان الرقم اللي في نص المقال يطلع بجملته."""
+    return [x.strip() for x in re.split(r'(?<=[.!?])\s+', text or '') if x.strip()]
+
+
+def prose_for(value, sentences, k=3, width=140):
+    """جمل الصفحة اللي فيها الرقم بنصه. الرقم لازم يكون رقم لوحده، مش جزء من رقم أكبر."""
+    tok = str(disp(value))
+    pat = re.compile(r'(?<![0-9٠-٩.,])%s(?![0-9٠-٩.,])' % re.escape(tok))
+    out = []
+    for s in sentences or ():
+        m = pat.search(s)
+        if not m:
+            continue
+        a = max(0, m.start() - width // 2)
+        b = min(len(s), m.end() + width)
+        out.append(('…' if a else '') + s[a:b].strip() + ('…' if b < len(s) else ''))
+        if len(out) >= k:
+            break
+    return out
+
+
+def sections_for(line, value, pnums, near=3, title=None, sentences=()):
+    """(MATCHED, PROSE, NEAREST) — **تلات أقسام، وممنوع يختلطوا**.
+
+    - MATCHED: صف في جدول فيه الرقم بنصه.
+    - PROSE: الرقم في نص الصفحة — الحلقة ممكن تكون مدعومة بمقال مش بجدول. لو خرجت
+      «مفيش مطابق» على مقال، البني آدم هيرفض حلقة صح.
+    - NEAREST: مفيش مطابق — الصفوف اللي في نفس الخانة (أقرب حاجة، مش دليل).
+    - أرقام ١–١٠: مصدرها الجملة بس. صف فيه «7» في رقم تليفون أو تاريخ مش دليل.
     """
+    small = float(value).is_integer() and 1 <= value <= SMALL_MAX
+    prose = ['«%s»' % x for x in prose_for(value, sentences)]
+    if small:
+        return ([], prose, [])
     rows = rows_for(value, pnums)
     if rows:
         # الصفوف اللي في نفس الخانة الأول: «100» في «W 100» صف مطابق بنصه، بس اللي
@@ -528,24 +567,33 @@ def sections_for(line, value, pnums, near=3, title=None):
             hit = sum(1 for k, vals in AR_LABEL.items() if k in line for v in vals if v in lab)
             return -hit
         return (['%s → %s' % (disp(value), show(r, title))
-                 for r in sorted(rows, key=score)[:4]], [])
+                 for r in sorted(rows, key=score)[:4]], prose, [])
     slot = same_slot(line, pnums, near) or nearest(value, pnums, near)
-    return ([], ['%s → %s' % (disp(value), show(r, title)) for r in slot])
+    return ([], prose, ['%s → %s' % (disp(value), show(r, title)) for r in slot])
 
 
-def render_sections(matched, near_rows):
-    """الشكل اللي العين بتقراه: MATCHED فوق، NEAREST تحت، ومفيش دمج بينهم."""
+def render_sections(matched, prose, near_rows):
+    """MATCHED فوق · PROSE في النص · NEAREST تحت — ومفيش دمج بينهم."""
     out = []
     if matched:
         out.append('MATCHED (الصف فيه الرقم بنصه):')
         out += ['  - %s' % x for x in matched]
     else:
         out.append('MATCHED: none')
-        if near_rows:
-            out.append('NEAREST (الرقم مش في الصف — الصف ده مجرد أقرب حاجة):')
-            out += ['  - %s' % x for x in near_rows]
+    if prose:
+        out.append('PROSE (الرقم في نص الصفحة):')
+        out += ['  - %s' % x for x in prose]
+    if near_rows:
+        out.append('NEAREST (الرقم مش في الصف — الصف ده مجرد أقرب حاجة):')
+        out += ['  - %s' % x for x in near_rows]
     return out
 
+
+SELFTEST_PROSE = """<html><head><title>Mercedes 300</title></head><body>
+<p>The 300 was introduced in 1951.</p>
+<p>A badge such as '300' typically referred to a 3.0-litre engine.</p>
+<p>Production ended after 7 years.</p>
+</body></html>"""
 
 SELFTEST_PAGE = """<html><head><title>600</title></head><body><h2>Technical data</h2>
 <p>Rated output: 250 hp at 4000 rpm</p>
@@ -560,6 +608,7 @@ def self_test():
     """اختبار على صفحة صناعية: الرقم الموجود، والرقم اللي في خانة تانية، ومن غير حكم."""
     text, title, marks = scope_text(SELFTEST_PAGE.encode('utf-8'))
     pnums = page_numbers(text, marks)
+    sents = sentences_of(text)
     cases = [
         # (السطر, الرقم, لازم القسم يحتوي إيه, القسم الصح)
         ('العزم كان ألفين وتمانية لفة.', 2008, ['Rated torque', '2800'], 'nearest'),
@@ -571,7 +620,7 @@ def self_test():
     ]
     bad = 0
     for line, value, must, want in cases:
-        matched, nr = sections_for(line, value, pnums, title=title)
+        matched, prose, nr = sections_for(line, value, pnums, title=title, sentences=sents)
         mine, other = (matched, nr) if want == 'matched' else (nr, matched)
         blob = ' '.join(mine)
         why = []
@@ -587,19 +636,38 @@ def self_test():
                                     ' · '.join(why) if why else mine[0][:80]))
         bad += 1 if why else 0
     # رقم مش موجود → لازم «MATCHED: none» صريحة + قسم NEAREST
-    _m, nr = sections_for('العزم كان ألفين وتمانية لفة.', 2008, pnums, title=title)
-    block = '\n'.join(render_sections(_m, nr))
+    _m, _p, nr = sections_for('العزم كان ألفين وتمانية لفة.', 2008, pnums, title=title,
+                              sentences=sents)
+    block = '\n'.join(render_sections(_m, _p, nr))
     if 'MATCHED: none' in block and 'NEAREST' in block:
         print('PASS  رقم مش موجود → MATCHED: none + NEAREST')
     else:
         print('FAIL  رقم مش موجود مش بيقول MATCHED: none')
         bad += 1
     # رقم موجود → MATCHED بس، وممنوع NEAREST
-    m2, n2 = sections_for('اتعملت منها ألفين ومية وتسعين عربية.', 2190, pnums, title=title)
-    if m2 and not n2 and 'NEAREST' not in '\n'.join(render_sections(m2, n2)):
+    m2, _p2, n2 = sections_for('اتعملت منها ألفين ومية وتسعين عربية.', 2190, pnums,
+                               title=title, sentences=sents)
+    if m2 and not n2 and 'NEAREST' not in '\n'.join(render_sections(m2, _p2, n2)):
         print('PASS  رقم موجود → MATCHED بس')
     else:
         print('FAIL  رقم موجود طلع NEAREST كمان')
+        bad += 1
+    # PROSE: الحلقة ممكن تكون مدعومة بمقال مش بجدول. «مفيش مطابق» على مقال = رفض
+    # حلقة صح. والرقم الصغير (١–١٠) مصدره الجملة بس — «7» في رقم تليفون مش دليل.
+    ptxt, ptitle, pmarks = scope_text(SELFTEST_PROSE.encode('utf-8'))
+    ppnums, psents = page_numbers(ptxt, pmarks), sentences_of(ptxt)
+    pm, pp, pn = sections_for('الـ300 كانت 3 لتر', 300, ppnums, title=ptitle,
+                              sentences=psents)
+    if not pm and pp and 'badge' in ' '.join(pp):
+        print('PASS  رقم في نص مقال → PROSE مش MATCHED')
+    else:
+        print('FAIL  PROSE: matched=%r prose=%r' % (pm, pp))
+        bad += 1
+    sm, sp, sn = sections_for('بعدها 7 سنين', 7, ppnums, title=ptitle, sentences=psents)
+    if not sm and not sn and sp:
+        print('PASS  رقم صغير (٧) → PROSE بس، مفيش MATCHED ولا NEAREST')
+    else:
+        print('FAIL  رقم صغير: matched=%r nearest=%r' % (sm, sn))
         bad += 1
     # كلام عربي → رقم. الحالات دي من تشغيل حقيقي على سطور ep29: التركيب المركب كان بيقف
     # عند «ألف وتسعمية» = ١٩٠٠ ويرمي «وستاشر»، فالأداة كانت بتخترع رقم وتلاقيله صف.
@@ -711,6 +779,7 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
         text, title, marks, how = load_page(src['url'], cache)
         pnums = page_numbers(text, marks) if text else []
         pages.append({**src, 'title': title, 'pnums': pnums, 'how': how,
+                      'sents': sentences_of(text) if text else [],
                       'domain': re.sub(r'^https?://(www\.)?', '', src['url']).split('/')[0]})
 
     def uniq_url(rows):
@@ -738,19 +807,22 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
         for f in found:
             stats['numbers'] += 1
             v = f['value']
-            matched, near_rows, from_src = [], [], None
+            matched, prose, near_rows, from_src = [], [], [], None
             for p in pool(i):
-                m, n = sections_for(line, v, p['pnums'], near, p['title'])
+                m, pr, n = sections_for(line, v, p['pnums'], near, p['title'], p['sents'])
                 if m:
                     matched += ['%s (%s)' % (x, p['domain']) for x in m]
                     from_src = p['domain']
-                elif n and not near_rows:
+                if pr and len(prose) < 3:
+                    prose += ['%s (%s)' % (x, p['domain']) for x in pr]
+                    from_src = from_src or p['domain']
+                if n and not near_rows:
                     near_rows = ['%s (%s)' % (x, p['domain']) for x in n]
-                    from_src = p['domain']
+                    from_src = from_src or p['domain']
             body.append('')
             body.append('**%s** ← «%s»%s' % (disp(v), f.get('text') or '',
                                              (' · من %s' % from_src) if from_src else ''))
-            body += render_sections(matched, near_rows)
+            body += render_sections(matched, prose, near_rows)
             stats['matched' if matched else 'none'] += 1
 
     tag = (os.path.basename(out_md).replace('_numbers.md', '') if out_md
@@ -836,6 +908,7 @@ def main():
         return 2
 
     pnums = page_numbers(text, marks)
+    sents = sentences_of(text)
     out = {'source': {**info, 'title': title, 'text_chars': len(text),
                       'numbers_found': len(pnums)},
            'note': 'الأداة بتعرض السياق بس — مش بتقول مدعوم ولا غلط. القرار للبني آدم.',
@@ -853,7 +926,8 @@ def main():
             rows = rows_for(val, pnums) if val is not None else []
             print('## %s' % tok)
             print('\n'.join(render_sections(
-                ['%s → %s' % (tok, show(r, title)) for r in rows[:6]], [])))
+                ['%s → %s' % (tok, show(r, title)) for r in rows[:6]],
+                ['«%s»' % x for x in prose_for(val, sents)] if val is not None else [], [])))
             print('')
         print('')
         print('الصفحة: %s بايت · %d رقم · %s'
@@ -877,12 +951,13 @@ def main():
             continue
         for f in found:
             v = f['value']
-            matched, nr = sections_for(line, v, pnums, a.near, title)
+            matched, prose, nr = sections_for(line, v, pnums, a.near, title, sents)
             print('**%s** ← «%s»' % (disp(v), f.get('text') or ''))
-            print('\n'.join(render_sections(matched, nr)))
+            print('\n'.join(render_sections(matched, prose, nr)))
             print('')
             entry['numbers'].append({'value': disp(v), 'text': f['text'], 'unit': f['unit'],
-                                     'matched': matched, 'nearest': nr})
+                                     'matched': matched, 'prose': prose,
+                                     'nearest': nr})
         out['lines'].append(entry)
 
     print('')
