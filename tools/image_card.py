@@ -177,20 +177,6 @@ def prescale_image(image, size, scale, bg, path, keybg=False, crop_aspect=0.0,
     else:
         canvas.paste(im2, pos)
 
-    # صورة عريضة: الصورة بتملأ العرض وبس، فالنص الحر تحتها بيقعد في فراغ بيبيض في نص
-    # الكادر — بيبان زي فيديو اتقطع. فالكابشن بيدخل **كارت ممتلئ** في التلت التحتاني،
-    # والفراغ اللي بعده يبقى شكل مقصود. الصورة الطويلة مش محتاجة ده.
-    img_bottom_final = (pos[1] + im2.height - win_y) / scale
-    panel = None
-    if img_bottom_final < H * 0.55:
-        top_f = max(img_bottom_final + 40, H * 0.56)
-        bot_f = H * 0.85
-        left_f, right_f = W * 0.055, W * 0.945
-        rect = (int(win_x + left_f * scale), int(win_y + top_f * scale),
-                int(win_x + right_f * scale), int(win_y + bot_f * scale))
-        from PIL import ImageDraw
-        ImageDraw.Draw(canvas).rounded_rectangle(rect, radius=int(38 * scale), fill=PANEL)
-        panel = {'top': top_f, 'bottom': bot_f, 'left': left_f, 'right': right_f}
     canvas.save(path)
 
     # إحداثيات الإطار النهائي: النافذة بتتمدد لملء الكادر، فالنسبة 1/scale
@@ -200,7 +186,7 @@ def prescale_image(image, size, scale, bg, path, keybg=False, crop_aspect=0.0,
         'img_h': im2.height / scale,
         'img_w': im2.width / scale,
         'cropped_wide': im.width != orig.width,
-        'panel': panel,
+        'win_x': win_x, 'win_y': win_y, 'scale': scale,
     }
     return path, layout
 
@@ -245,14 +231,28 @@ def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quali
         # النص متثبّت بـ\an2 (أسفره عند y)، فمكانه لازم يبقى أسفل الصورة بمقدار
         # ارتفاع سطر كامل + الفاصل، وإلا أول سطر بيركب على آخر جزء من الصورة.
         lead = font_size * 1.35
-        if layout.get('panel'):
-            # الكابشن جوّه الكارت: النص بيكبر ليملأ اللوحة، ومتوسّط رأسيًا، وحبر غامق
-            p = layout['panel']
-            pw = (p['right'] - p['left']) * 0.88
-            ph = (p['bottom'] - p['top']) * 0.70
-            pfs = fit_panel_font(lines, pw, ph, start=int((p['bottom'] - p['top']) * 0.34))
+        if layout['img_bottom'] < H * 0.55:
+            # صورة عريضة: الصورة بتملأ العرض وبس، فالنص الحر تحتها بيقعد في فراغ بيبيض
+            # في نص الكادر — بيبان زي فيديو اتقطع. فالكابشن بيدخل **كارت ممتلئ** تحت
+            # الصورة على طول، وارتفاعه على قد السطور (سطر واحد = كارت أقصر).
+            # الصورة الطويلة مش محتاجة ده: كابشن حر تحت الصورة.
+            sc = layout['scale']
+            left_f, right_f = W * 0.055, W * 0.945
+            top_f = max(layout['img_bottom'] + 40, H * 0.50)
+            pw = (right_f - left_f) * 0.88
+            room = H * 0.85 - top_f
+            pfs = fit_panel_font(lines, pw, room * 0.72, start=int(room * 0.34))
             lead = pfs * 1.35
-            mid = (p['top'] + p['bottom']) / 2.0
+            pad = int(pfs * 0.55)
+            ph = min(room, lead * len(lines) + 2 * pad)
+            bot_f = top_f + ph
+            rect = (int(layout['win_x'] + left_f * sc), int(layout['win_y'] + top_f * sc),
+                    int(layout['win_x'] + right_f * sc), int(layout['win_y'] + bot_f * sc))
+            from PIL import Image, ImageDraw
+            canvas = Image.open(src).convert('RGB')
+            ImageDraw.Draw(canvas).rounded_rectangle(rect, radius=int(38 * sc), fill=PANEL)
+            canvas.save(src)
+            mid = (top_f + bot_f) / 2.0
             y0 = int(mid - lead * (len(lines) - 1) / 2.0 + lead / 2.0)
             open(ass, 'w', encoding='utf-8').write(
                 build_ass(lines, size, pfs, color=INK_ASS, outline=0, y0=y0))
