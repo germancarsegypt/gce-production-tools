@@ -486,6 +486,17 @@ def main():
                 md = os.path.join(ep, "%s_numbers.md" % name)
                 rc = NC.episode_report(lines_path=lines_p, sources_path=src_p, out_md=md)
                 print("numbers", md if rc == 0 else "skipped (rc=%d)" % rc, flush=True)
+                # نسخة في مجلد المخرَج كمان: الآرتيفاكت بيتجمّع من out/، والتقرير اللي
+                # بيفضل جانب الحلقة على الـrunner مش بيوصل حد.
+                if rc == 0:
+                    try:
+                        outdir = os.environ.get("GCE_OUT", "out")
+                        os.makedirs(outdir, exist_ok=True)
+                        shutil.copyfile(md, os.path.join(outdir, os.path.basename(md)))
+                        print("numbers out", os.path.join(outdir, os.path.basename(md)),
+                              flush=True)
+                    except Exception as e:
+                        print("numbers out skipped:", e, flush=True)
             else:
                 print("numbers skipped: مفيش lines.txt أو sources.csv في %s" % ep, flush=True)
         except Exception as e:
