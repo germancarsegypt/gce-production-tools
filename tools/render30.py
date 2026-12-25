@@ -74,6 +74,33 @@ def latin_hits(txt):
     return out
 
 
+CARD_TEXT_FIELDS = ("kicker", "title", "sub", "num", "chip")
+
+
+def latin_gate(cards):
+    """كل موضع لاتيني في **نص الكارت** — قبل أي رسم.
+
+    الفحص على نص الملف بس: مفيش صورة بتتفتح هنا، ومفيش OCR على الفريم. يعني شارات
+    العربية الحقيقية (`190E`، `BOSCH`، `AMG`) اللي في الصور مش داخلة في الفحص خالص —
+    دي جزء من الصورة، مش نص إحنا كتبناه. اللي بيفحص هو الطبقات اللي بنرسمها إحنا.
+    أسماء الملفات والمسارات كذلك مش داخلة: بندوّر على `CARD_TEXT_FIELDS` بس.
+    """
+    hits = []
+    for i, c in enumerate(cards, 1):
+        line_no = c.get("lines")
+        for key in CARD_TEXT_FIELDS:
+            v = (c.get(key) or "").strip()
+            if not v:
+                continue
+            for tok, kind in latin_hits(v):
+                hits.append({"card": i, "line": line_no, "field": key,
+                             "token": tok, "kind": kind})
+            for tok in ascii_digits(v):
+                hits.append({"card": i, "line": line_no, "field": key,
+                             "token": tok, "kind": "digits"})
+    return hits
+
+
 def bad_chars(txt):
     return [c for c in txt if c not in ALLOWED_CHARS and c != "\n"
             and not any(a <= ord(c) <= b for a, b in ALLOWED_RANGES)]
@@ -226,24 +253,12 @@ def main():
             print("  كارت %d %s: %r  حروف: %s" % (i, key, v[:60], miss), flush=True)
         return 3
 
-    # لاتيني على الشاشة = منع، مش تحذير. قاعدة القناة: صفر لاتيني في نص عربي على الشاشة.
-    # التحذير كان بيعدّي: `GCE / EP 103` في ركن الكارت قعد حلقات كتير لأن حد كتبه مرة
-    # و"التحذير بيتراجع قبل النشر" محدش بيراجعه. البوابة بتمنع قبل أول فريم، وبتسمّي
-    # الكارت والسطر والحقل. النطاق: حقول نص الكارت بس — مش أسماء الملفات ولا المسارات.
-    latin = []
-    for i, c in enumerate(cards, 1):
-        line_no = c.get("lines")
-        for key in ("kicker", "title", "sub", "num", "chip"):
-            v = (c.get(key) or "").strip()
-            if not v:
-                continue
-            for tok, kind in latin_hits(v):
-                latin.append({"card": i, "line": line_no, "field": key,
-                              "token": tok, "kind": kind})
-            for tok in ascii_digits(v):
-                latin.append({"card": i, "line": line_no, "field": key,
-                              "token": tok, "kind": "digits"})
-
+    # لاتيني على الشاشة = منع، مش تحذير. قاعدة القناة: صفر لاتيني في نص عربي **إحنا
+    # كتبناه** على الشاشة. التحذير كان بيعدّي: `GCE / EP 103` في ركن الكارت قعد حلقات
+    # كتير لأن "التحذير بيتراجع قبل النشر" محدش بيراجعه.
+    # النطاق: نص الكارت بس (`CARD_TEXT_FIELDS`) — مش الصور ولا الفوتو ولا أسماء الملفات.
+    # شارة `190E` على غطا متور حقيقي مش داخلة في الفحص، ولا المفروض تدخل.
+    latin = latin_gate(cards)
     if latin:
         outdir = os.environ.get("GCE_OUT", "out")
         report_path = None

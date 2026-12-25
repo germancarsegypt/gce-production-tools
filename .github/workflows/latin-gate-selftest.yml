@@ -1,0 +1,34 @@
+name: latin-gate-selftest
+
+# بوابة اللاتيني في render30 بتفشل بطريقتين: بترفض صورة مرسيدس حقيقية (الخط بيقف)،
+# أو بتعدّي `GCE / EP 103` (يبقى مش موجودة). الاختبار ده بيقفل الطرفين في ثانية،
+# ومحتاجش ffmpeg ولا خطوط — نص بس.
+on:
+  push:
+    paths:
+      - 'tools/render30.py'
+      - 'tools/latin_gate_selftest.py'
+      - 'tools/card_fonts.py'
+      - '.github/workflows/latin-gate-selftest.yml'
+  pull_request:
+    paths:
+      - 'tools/render30.py'
+      - 'tools/latin_gate_selftest.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: سطّب Pillow (render30 بيستوردها)
+        run: python3 -m pip install --quiet pillow
+      - name: الفحص الذاتي — ٤ حالات لازم تعدّي و٥ لازم تفشل
+        run: python3 tools/latin_gate_selftest.py

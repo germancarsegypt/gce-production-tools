@@ -207,6 +207,7 @@ apt-get install fonts-noto-core     # فيه NotoSansArabic وNotoNaskhArabic
 | `tools/ocr_check.py` | قراءة نص عربي من صورة أو فريم |
 | `tools/voice_qc.py` | فحص الصوت بالتفريغ: كل سطر صوت بيتفرّغ بـwhisper-large-v3 ويتقارن بسكربته، والفاشل بيتولّد مرتين وبعدها مراجعة يدوية |
 | `tools/render30.py` | خط الرندر الكامل لحلقة (كروت + صوت + ماسترينج) |
+| `tools/latin_gate_selftest.py` | فحص ذاتي لبوابة اللاتيني: ٤ حالات لازم تعدّي (منها صورة عليها `190E`) و٥ لازم تفشل (منها `GCE / EP 103`) |
 | `tools/fix_all.py` | إصلاح بالجملة: يقيس، يصلّح، يعيد القياس، ويكتب إيصال |
 | `tools/card_styles.py` | الستايلات الخمسة للكروت |
 | `tools/card_title.py` | خلفية الكارت + مكان العنوان |
