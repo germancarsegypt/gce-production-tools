@@ -8,6 +8,10 @@
 **الأداة مش بتحكم.** مش بتقول «مدعوم» ولا «غلط». بتعرض: الرقم ده ظهر في المصدر فين،
 وكل مرة جنبه إيه — والبني آدم يبص ويقرر في ثواني.
 
+**وكل صف بيتطبع بمداه:** `600 — Units produced: 2190`. من غير العنوان، «٢١٩٠» بتتقري
+إجمالي، وهي النسخة القصيرة بس (الإجمالي ٢٦٧٧ = ٢١٩٠ + ٤٢٨ + ٥٩ لاندوليه). الرقم يمشي مع
+مدى المصدر، والمدى يبان — وإلا الغلطة بتبقى مستخبية جوه صف صحيح.
+
 **ليه:** الغلط الحقيقي مش «رقم مش موجود في المصدر». الغلط إن الرقم **موجود في خانة
 تانية**: «2,190» بتاع النسخة القصيرة مش الإجمالي، و«2800» لفة/دقيقة مش عزم. أي أداة
 بتسأل «الرقم ده في الصفحة؟» بتعدّي الغلطين دول وبتقول «مدعوم» — وده أسوأ من الرفض.
@@ -18,6 +22,7 @@
 """
 import argparse
 import json
+from html.parser import HTMLParser
 import os
 import re
 import sys
@@ -44,6 +49,86 @@ AR_LABEL = {'عزم': ('torque',), 'ارتفاع': ('height',), 'طول': ('leng
 
 UNIT_AFTER = re.compile(r'^\s*(km/h|mkg|Nm|N·m|lb·ft|mm|cm|kg|kW|hp|PS|rpm|s|cc|l|mpg|%)'
                         r'\b', re.IGNORECASE)
+
+
+class Scope(HTMLParser):
+    """نص الصفحة + عنوانها + عنوان كل قسم جواها.
+
+    العنوان لازم يبان جانب كل صف: `Units produced: 2190` لوحدها مضللة — الرقم ده بتاع
+    صفحة «600» (النسخة القصيرة)، مش عيلة الـ600 كلها. الصف من غير مداه = غلطة مستخبية.
+    """
+
+    BLOCK = ('p', 'div', 'br', 'li', 'tr', 'td', 'th', 'section', 'article',
+             'h1', 'h2', 'h3', 'h4', 'h5', 'h6')
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self._skip = [], 0
+        self.title, self._intitle, self._tbuf = None, False, []
+        self._head, self._hbuf = None, []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in CC.SKIP_TAGS:
+            self._skip += 1
+        elif tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            self._head, self._hbuf = tag, []
+        elif tag == 'title':
+            self._intitle, self._tbuf = True, []
+        if tag in self.BLOCK:
+            self.parts.append(' ')
+
+    def handle_endtag(self, tag):
+        if tag in CC.SKIP_TAGS and self._skip:
+            self._skip -= 1
+        elif tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and self._head:
+            sec = ' '.join(''.join(self._hbuf).split())
+            if sec:
+                self.parts.append('\x01%s\x01' % sec)
+            self._head, self._hbuf = None, []
+        elif tag == 'title' and self._intitle:
+            self.title = ' '.join(''.join(self._tbuf).split())
+            self._intitle = False
+        if tag in self.BLOCK:
+            self.parts.append(' ')
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        if self._intitle:
+            self._tbuf.append(data)
+        elif self._head:
+            self._hbuf.append(data)
+        else:
+            self.parts.append(data)
+
+    def text(self):
+        return ' '.join(''.join(self.parts).split())
+
+
+def scope_text(raw, charset='utf-8'):
+    """bytes → (نص فيه علامات الأقسام, عنوان الصفحة, [(مكان, عنوان القسم)]).
+
+    العلامات بتفضل جوه النص عشان أماكن الأرقام تفضل صح؛ بتتشال وقت العرض بس.
+    """
+    try:
+        page = raw.decode(charset, 'replace')
+    except LookupError:
+        page = raw.decode('utf-8', 'replace')
+    if not (page.lstrip()[:1] == '<' or '<html' in page[:400].lower()):
+        return ' '.join(page.split()), None, []
+    p = Scope()
+    p.feed(page)
+    text = p.text()
+    marks = [(m.start(), m.group(1)) for m in re.finditer(r'\x01([^\x01]{1,90})\x01', text)]
+    return text, p.title, marks
+
+
+MARK = re.compile(r'\x01[^\x01]{1,90}\x01')
+
+
+def clean(s):
+    """نص للعرض: من غير علامات الأقسام."""
+    return ' '.join(MARK.sub(' ', s or '').split())
 
 
 def to_float(tok):
@@ -86,10 +171,13 @@ def label_before(text, start, window=200):
     return label, abs_start
 
 
-def page_numbers(text):
+def page_numbers(text, marks=()):
     """كل رقم في الصفحة، والعنوان بتاعه، ونص الصف زي ما هو في المصدر."""
     out = []
+    spans = [(m.start(), m.end()) for m in MARK.finditer(text)]
     for m in NUMRE.finditer(text):
+        if any(a <= m.start() < b for a, b in spans):     # رقم جوه عنوان قسم
+            continue
         v = to_float(m.group(0))
         if v is None:
             continue
@@ -99,13 +187,22 @@ def page_numbers(text):
         if um:
             unit = um.group(1)
         if lstart is not None:
+            # نبدأ من أول كلمة: مقطع زي «roduction» مش صف
+            while lstart < m.start() and lstart > 0 and (text[lstart - 1].isalnum()
+                                                         or text[lstart - 1] == '_'):
+                lstart += 1
             row_text = text[lstart:m.end()] + ((' ' + unit) if unit else '')
         else:
             row_text = text[max(0, m.start() - 40):m.end()] + ((' ' + unit) if unit else '')
+        section = None
+        for off, sec in marks:
+            if off < m.start():
+                section = sec
         out.append({'value': v, 'token': m.group(0), 'offset': m.start(),
-                    'label': label, 'unit': unit,
-                    'row': ' '.join(row_text.split()),
-                    'context': text[max(0, m.start() - 70):m.end() + 50].strip()})
+                    'label': clean(label), 'unit': unit,
+                    'section': section,
+                    'row': clean(row_text),
+                    'context': clean(text[max(0, m.start() - 70):m.end() + 50])})
     return out
 
 
@@ -142,9 +239,20 @@ def nearest(value, pnums, k=3):
     return scored[:k]
 
 
-def show(row):
-    """الصف زي ما هو في المصدر — عشان البني آدم يشوف الخانة والرقم مع بعض."""
-    return row.get('row') or row['token']
+def scope_label(row, title=None):
+    """مدى الصف: عنوان الصفحة، وعنوان القسم لو فيه."""
+    sec = (row.get('section') or '').strip()
+    ti = (title or '').strip()
+    if sec and ti and sec.lower() != ti.lower() and not ti.lower().startswith(sec.lower()):
+        return '%s › %s' % (ti, sec)
+    return ti or sec
+
+
+def show(row, title=None):
+    """الصف زي ما هو في المصدر، ومعاه مداه — عشان الرقم ما يتقراش بره خانته."""
+    base = row.get('row') or row['token']
+    sc = scope_label(row, title)
+    return ('%s — %s' % (sc, base)) if sc else base
 
 
 def uniq(rows):
@@ -158,7 +266,7 @@ def uniq(rows):
     return out
 
 
-def cell_for(line, value, pnums, near=3):
+def cell_for(line, value, pnums, near=3, title=None):
     """خانة الجدول لرقم واحد: الصف اللي فيه الرقم، أو الصفوف اللي في نفس الخانة.
 
     بترجّع (نص الخانة, صفوف الرقم, صفوف نفس الخانة). ومفيش أي حكم — مفيش «مدعوم» ولا «غلط».
@@ -166,20 +274,20 @@ def cell_for(line, value, pnums, near=3):
     rows = rows_for(value, pnums)
     slot = [] if rows else same_slot(line, pnums, near)
     if rows:
-        cell = ' · '.join('**%s**' % show(r) for r in rows[:4])
+        cell = ' · '.join('**%s**' % show(r, title) for r in rows[:4])
         if len(rows) > 4:
             cell += ' · (+%d)' % (len(rows) - 4)
     elif slot:
         cell = ('**الرقم ده مش في الصفحة.** الصفوف اللي في نفس الخانة: '
-                + ' · '.join('**%s**' % show(r) for r in slot))
+                + ' · '.join('**%s**' % show(r, title) for r in slot))
     else:
         nr = nearest(value, pnums, near)
         cell = ('**الرقم ده مش في الصفحة.** أقرب أرقام فيها: '
-                + ' · '.join(show(r) for r in nr)) if nr else 'الرقم ده مش في الصفحة.'
+                + ' · '.join(show(r, title) for r in nr)) if nr else 'الرقم ده مش في الصفحة.'
     return cell, rows, slot
 
 
-SELFTEST_PAGE = """<html><body><h2>Technical data</h2>
+SELFTEST_PAGE = """<html><head><title>600</title></head><body><h2>Technical data</h2>
 <p>Rated output: 250 hp at 4000 rpm</p>
 <p>Rated torque: 51 mkg at 2800 rpm</p>
 <p>Acceleration 0-100 km/h: 9.7 s</p>
@@ -190,9 +298,8 @@ SELFTEST_PAGE = """<html><body><h2>Technical data</h2>
 
 def self_test():
     """اختبار على صفحة صناعية: الرقم الموجود، والرقم اللي في خانة تانية، ومن غير حكم."""
-    t = CC.Text()
-    t.feed(SELFTEST_PAGE)
-    pnums = page_numbers(t.text())
+    text, title, marks = scope_text(SELFTEST_PAGE.encode('utf-8'))
+    pnums = page_numbers(text, marks)
     cases = [
         # (السطر, الرقم, لازم الخانة تحتوي إيه)
         ('العزم كان ألفين وتمانية لفة.', 2008, ['Rated torque', '2800']),
@@ -203,7 +310,8 @@ def self_test():
     ]
     bad = 0
     for line, value, must in cases:
-        cell, rows, slot = cell_for(line, value, pnums)
+        cell, rows, slot = cell_for(line, value, pnums, title=title)
+        must = list(must) + [title]        # مدى الصف لازم يبان مع كل صف
         missing = [m for m in must if m not in cell]
         verdict = [w for w in ('مدعوم', 'غلط', 'صح ') if w in cell]
         ok = not missing and not verdict
@@ -219,8 +327,13 @@ def self_test():
     else:
         print('FAIL  كلام عربي → %r' % got)
         bad += 1
+    if title:
+        print('PASS  عنوان الصفحة اتقرا: %s' % title)
+    else:
+        print('FAIL  عنوان الصفحة مش موجود')
+        bad += 1
     print('—' * 40)
-    print('%d/%d' % (len(cases) + 1 - bad, len(cases) + 1))
+    print('%d/%d' % (len(cases) + 2 - bad, len(cases) + 2))
     return 1 if bad else 0
 
 
@@ -250,28 +363,41 @@ def main():
 
     if a.file:
         raw = open(a.file, 'rb').read()
-        page = raw.decode('utf-8', 'replace')
-        p = CC.Text()
-        p.feed(page)
-        text = p.text()
         info = {'final_url': 'file://' + os.path.abspath(a.file), 'bytes': len(raw),
                 'status': 200}
+        text, title, marks = scope_text(raw)
     else:
-        text, info = CC.fetch(a.url)
+        raw, info = CC.fetch_raw(a.url)
+        if raw is None:
+            print(json.dumps({'source': info, 'error': 'الصفحة مش بتحمّل'},
+                             ensure_ascii=False, indent=1))
+            return 2
+        ctype = (info.get('content_type') or '').lower()
+        if 'pdf' in ctype or (info.get('final_url') or '').lower().endswith('.pdf'):
+            print(json.dumps({'source': info, 'error': 'المصدر PDF — الأداة بتقرا HTML/نص بس'},
+                             ensure_ascii=False, indent=1))
+            return 2
+        charset = 'utf-8'
+        m = re.search(r'charset=([\w-]+)', ctype)
+        if m:
+            charset = m.group(1)
+        text, title, marks = scope_text(raw, charset)
     if text is None:
         print(json.dumps({'source': info, 'error': 'الصفحة مش بتحمّل'}, ensure_ascii=False,
                          indent=1))
         return 2
 
-    pnums = page_numbers(text)
-    out = {'source': {**info, 'text_chars': len(text), 'numbers_found': len(pnums)},
+    pnums = page_numbers(text, marks)
+    out = {'source': {**info, 'title': title, 'text_chars': len(text),
+                      'numbers_found': len(pnums)},
            'note': 'الأداة بتعرض السياق بس — مش بتقول مدعوم ولا غلط. القرار للبني آدم.',
            'lines': []}
 
     if a.find:
         # وضع «فين الرقم ده في المصدر»: كل صف فيه الرقم، زي ما هو. مفيد لما السؤال
         # «الصفحة فيها ٢٦٧٧ ولا لأ» — الجواب صفوف، مش «أه/لأ».
-        print('# الأرقام دي فين في المصدر — %s' % (info.get('final_url') or ''))
+        print('# الأرقام دي فين في المصدر — %s%s'
+              % ((title + ' · ') if title else '', info.get('final_url') or ''))
         print('')
         print('| الرقم | الصفوف في المصدر |')
         print('|---|---|')
@@ -279,14 +405,15 @@ def main():
             v = AN.parse(tok)
             val = v[0]['value'] if v else to_float(tok)
             rows = rows_for(val, pnums) if val is not None else []
-            print('| %s | %s |' % (tok, ' · '.join('**%s**' % show(r) for r in rows)
+            print('| %s | %s |' % (tok, ' · '.join('**%s**' % show(r, title) for r in rows)
                                    if rows else '**مفيش صف فيه الرقم ده.**'))
         print('')
         print('الصفحة: %s بايت · %d رقم · %s'
               % (info.get('bytes'), len(pnums), info.get('final_url')))
         return 0
 
-    print('# سياق الأرقام — %s' % (info.get('final_url') or ''))
+    print('# سياق الأرقام — %s%s' % ((title + ' · ') if title else '',
+                                     info.get('final_url') or ''))
     print('')
     print('**الأداة بتعرض، مش بتحكم.** كل رقم في السطر، وكل صف في المصدر فيه نفس الرقم.')
     print('')
@@ -304,7 +431,7 @@ def main():
         for f in found:
             v = f['value']
             disp = int(v) if float(v).is_integer() else v
-            cell, rows, slot = cell_for(line, v, pnums, a.near)
+            cell, rows, slot = cell_for(line, v, pnums, a.near, title)
             print('| %s | %s | %s |' % (line, disp, cell))
             entry['numbers'].append({'value': disp, 'text': f['text'], 'unit': f['unit'],
                                      'found': bool(rows),

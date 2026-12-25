@@ -99,7 +99,7 @@ def _curl(url):
 
 
 def _decode(raw, info):
-    """bytes → نص. نفس منطق fetch بالظبط."""
+    """bytes → نص (HTML بيتفك بـText، غيره نص عادي)."""
     ctype = (info['content_type'] or '').lower()
     if 'pdf' in ctype or (info.get('final_url') or '').lower().endswith('.pdf'):
         info['error'] = 'المصدر PDF — الأداة بتقرا HTML/نص بس (مش هتخمّن جوه PDF)'
@@ -119,8 +119,21 @@ def _decode(raw, info):
     return ' '.join(page.split()), info
 
 
+def fetch_raw(url):
+    """بيرجّع (raw bytes, معلومات) — أو (None, معلومات). عشان اللي عايز يقرا HTML بنفسه."""
+    return _get(url)
+
+
 def fetch(url):
     """بيرجّع (نص الصفحة, معلومات الملف) — أو (None, معلومات) لو فشلت."""
+    raw, info = _get(url)
+    if raw is None:
+        return None, info
+    return _decode(raw, info)
+
+
+def _get(url):
+    """تحميل خام. بيرجّع (raw, info) — أو (None, info)."""
     info = {'requested_url': url, 'final_url': None, 'status': None, 'content_type': None,
             'bytes': 0, 'sha256': None, 'path': None, 'error': None}
     try:
@@ -142,7 +155,7 @@ def fetch(url):
         if raw is not None:
             info2['via'] = 'curl'
             info2['urllib_error'] = 'HTTP %s' % e.code
-            return _decode(raw, info2)
+            return raw, info2
         info['status'] = e.code
         info['error'] = 'HTTP %s (curl كمان فشل)' % e.code
         return None, info
@@ -151,30 +164,12 @@ def fetch(url):
         if raw is not None:
             info2['via'] = 'curl'
             info2['urllib_error'] = '%s: %s' % (type(e).__name__, str(e)[:120])
-            return _decode(raw, info2)
+            return raw, info2
         info['error'] = '%s: %s' % (type(e).__name__, str(e)[:160])
         return None, info
 
     info['sha256'] = hashlib.sha256(raw).hexdigest()
-    ctype = (info['content_type'] or '').lower()
-    if 'pdf' in ctype or (info['final_url'] or '').lower().endswith('.pdf'):
-        info['error'] = 'المصدر PDF — الأداة بتقرا HTML/نص بس (مش هتخمّن جوه PDF)'
-        return None, info
-    charset = 'utf-8'
-    m = re.search(r'charset=([\w-]+)', ctype)
-    if m:
-        charset = m.group(1)
-    try:
-        page = raw.decode(charset, 'replace')
-    except LookupError:
-        page = raw.decode('utf-8', 'replace')
-    if 'html' in ctype or page.lstrip()[:1] == '<':
-        p = Text()
-        p.feed(page)
-        txt = p.text()
-    else:
-        txt = ' '.join(page.split())
-    return txt, info
+    return raw, info
 
 
 # توحيد شكل الأرقام **للمقارنة بس**: ٢٥٠٠٠ و25000 نفس الرقم، والفرق في الشكل مش في
