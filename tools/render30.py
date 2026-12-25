@@ -41,10 +41,20 @@ def af(s):
 
 
 # لاتيني على الشاشة: قاعدة القناة إن مفيش لاتيني في نص عربي، لأنه بيكسر ترتيب القراءة.
-# البوابة التقنية بتسمح بيه (لأنه بيترسم فعلًا)، لكن بيتسجّل تحذير محتوى منفصل
-# بيتراجع قبل النشر. أسماء الماركات تتكتب عربي أو تتحط صورة لوجو مش نص.
+# البوابة التقنية بتسمح بيه (لأنه بيترسم فعلًا)، وبعدها بوابة المحتوى **بتوقف الرندر**
+# (return 4) وبتسمّي الكارت والسطر والحقل. أسماء الماركات تتكتب عربي، والأرقام عربي-هندي.
+# مفيش allowlist: كود القطعة اللي "لازم" يظهر بيتحوّل عربي-هندي (2.3-16 ← ٢٫٣-١٦).
 LATIN_TOK = re.compile(r'[A-Za-z][A-Za-z0-9._:/\-]*')
 DOMAIN_TOK = re.compile(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+([/?#].*)?$')
+
+
+ASCII_DIGITS = re.compile(r'[0-9]+(?:[.,:\-][0-9]+)*')
+
+
+def ascii_digits(txt):
+    """أرقام لاتينية في نص الكارت. على الشاشة تتكتب عربي-هندي: ٢٣ مش 23، و٢٫٣-١٦ مش 2.3-16."""
+    rest = LATIN_TOK.sub(" ", txt or "")
+    return [t for t in ASCII_DIGITS.findall(rest) if t.strip()]
 
 
 def latin_hits(txt):
@@ -216,42 +226,46 @@ def main():
             print("  كارت %d %s: %r  حروف: %s" % (i, key, v[:60], miss), flush=True)
         return 3
 
-    # لاتيني على الشاشة: مخالفة محتوى، مش خطأ تقني — الرندر بيكمل، والتقرير بيسمّي الكروت.
+    # لاتيني على الشاشة = منع، مش تحذير. قاعدة القناة: صفر لاتيني في نص عربي على الشاشة.
+    # التحذير كان بيعدّي: `GCE / EP 103` في ركن الكارت قعد حلقات كتير لأن حد كتبه مرة
+    # و"التحذير بيتراجع قبل النشر" محدش بيراجعه. البوابة بتمنع قبل أول فريم، وبتسمّي
+    # الكارت والسطر والحقل. النطاق: حقول نص الكارت بس — مش أسماء الملفات ولا المسارات.
     latin = []
     for i, c in enumerate(cards, 1):
+        line_no = c.get("lines")
         for key in ("kicker", "title", "sub", "num", "chip"):
-            for tok, kind in latin_hits((c.get(key) or "").strip()):
-                latin.append({"card": i, "field": key, "token": tok, "kind": kind})
+            v = (c.get(key) or "").strip()
+            if not v:
+                continue
+            for tok, kind in latin_hits(v):
+                latin.append({"card": i, "line": line_no, "field": key,
+                              "token": tok, "kind": kind})
+            for tok in ascii_digits(v):
+                latin.append({"card": i, "line": line_no, "field": key,
+                              "token": tok, "kind": "digits"})
 
     if latin:
         outdir = os.environ.get("GCE_OUT", "out")
+        report_path = None
         try:
             os.makedirs(outdir, exist_ok=True)
-            with open(os.path.join(outdir, "latin_report.json"), "w", encoding="utf-8") as fh:
+            report_path = os.path.join(outdir, "latin_report.json")
+            with open(report_path, "w", encoding="utf-8") as fh:
                 json.dump({"episode": name, "count": len(latin), "hits": latin},
                           fh, ensure_ascii=False, indent=1)
-            report_path = os.path.join(outdir, "latin_report.json")
         except OSError:
             report_path = None
 
-        # الدومين منع مش تحذير: مكانه وصف اليوتيوب، مش الشاشة. على الشاشة اللوجو بس.
-        dom = [h for h in latin if h["kind"] == "domain"]
-        if dom:
-            print("BLOCK: %d دومين على كارت — ممنوع يظهر على الشاشة (مكانه وصف اليوتيوب،"
-                  " وعلى الشاشة اللوجو بس)" % len(dom), flush=True)
-            for h in dom[:10]:
-                print("  كارت %d %s: %r" % (h["card"], h["field"], h["token"]), flush=True)
-            if report_path:
-                print("  التقرير:", report_path, flush=True)
-            return 3
-
-        print("LATIN: %d موضع لاتيني على كارت — مخالفة محتوى، تتراجع قبل النشر"
-              % len(latin), flush=True)
-        for h in latin[:15]:
-            print("  كارت %d %s: %r (%s)" % (h["card"], h["field"], h["token"], h["kind"]),
-                  flush=True)
+        print("BLOCK: %d موضع لاتيني على الشاشة — الرندر واقف قبل أي فريم." % len(latin),
+              flush=True)
+        for h in latin[:20]:
+            print("  كارت %s / سطر %s / %s: %r  (%s)"
+                  % (h["card"], h["line"], h["field"], h["token"], h["kind"]), flush=True)
+        print("  الحل: اكتبه عربي أو عرّبه. أكواد القطع والأرقام بالعربي-هندي"
+              " (2.3-16 ← ٢٫٣-١٦، 23 ← ٢٣). مفيش allowlist ومفيش استثناء.", flush=True)
         if report_path:
             print("  التقرير:", report_path, flush=True)
+        return 4
 
     for i, c in enumerate(cards, 1):
         kick = (c.get("kicker") or "").strip()
