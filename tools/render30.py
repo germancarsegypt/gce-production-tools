@@ -261,6 +261,14 @@ def main():
     for f in os.listdir(vo):
         if f.endswith(".wav"):
             wav[int("".join(ch for ch in f.split("_")[-1].split(".")[0] if ch.isdigit()))] = f
+    # لو الـwav مش موجود، الخطأ اللي بيطلع هو KeyError: 1 — وده مش بيقول حاجة. الحلقة
+    # اللي بتوصل لـActions من غير صوت (مثلًا `.gitignore` فيه *.wav) لازم تقول السبب.
+    missing = sorted(set(dmap) - set(wav))
+    if missing:
+        print("GATE: مفيش صوت للسطور %s في %s" % (missing, vo), flush=True)
+        print("  كل سطر لازم يكون له vo/line_<رقم>.wav — والملفات دي لازم تكون مرفوعة "
+              "مع الحلقة (شوف .gitignore)", flush=True)
+        return 4
 
     has_words = os.path.exists(os.path.join(vo, "words.csv"))
     import card_title as CT
