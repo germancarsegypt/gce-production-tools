@@ -195,13 +195,10 @@ def find(page_text, claim):
     share = difflib.SequenceMatcher(None, cc, win_cmp, autojunk=False).ratio()
 
     if share < 0.85:
-        why = ('النص قريب (%d%%) بس مش حرفي — مفيش اقتباس' % round(100 * share)
-               if share >= 0.70 else
-               'مفيش تطابق حرفي، والتشابه في أقرب نص %d%% بس — مفيش دعم في الصفحة'
-               % round(100 * share))
         return {'verdict': 'no_support',
-                'why': why,
-                'similarity_pct': round(100 * share),
+                'why': 'مفيش تطابق حرفي، والتشابه في أقرب نص %.1f%% بس — مفيش دعم في الصفحة'
+                       % (100 * share),
+                'similarity_pct': round(100 * share, 1),
                 'nearest': win_orig, 'nearest_offset': ws}
 
     cn, wn = numbers(cc), numbers(win_cmp)
@@ -210,19 +207,45 @@ def find(page_text, claim):
                 'why': 'أقرب تطابق يختلف في الأرقام — ده رفض مش تقريب',
                 'claim_numbers': cn, 'source_numbers': wn,
                 'nearest': win_orig, 'nearest_offset': ws,
-                'similarity_pct': round(100 * share)}
+                'similarity_pct': round(100 * share, 1)}
     cu, wu = units(cc), units(win_cmp)
     if cu != wu:
         return {'verdict': 'unit_mismatch',
                 'why': 'نفس الرقم بوحدة مختلفة — ده رفض',
                 'claim_units': cu, 'source_units': wu,
                 'nearest': win_orig, 'nearest_offset': ws,
-                'longest_shared_pct': round(100 * share)}
-    return {'verdict': 'no_support',
-            'why': 'النص قريب بس مش حرفي (فرق %d%% في الكلام) — مفيش اقتباس'
-                   % round(100 * (1 - share)),
-            'nearest': win_orig, 'nearest_offset': ws,
-            'similarity_pct': round(100 * share)}
+                'similarity_pct': round(100 * share, 1)}
+
+    # ٩٩.٥٪+ = مطابقة بعد توحيد المسافات/شكل الأرقام. أقل من كده = **قريبة مش حرفية**،
+    # ومش مدعومة: جملة ٩٢٪ ممكن تكون جملة تانية خالص بنفس الكلمات الأساسية.
+    if share >= 0.995:
+        return {'verdict': 'supported', 'offset': ws, 'quote': win_orig,
+                'sentence_no': page_text[:ws].count('.') + 1,
+                'matched_after_normalizing': True,
+                'context': page_text[max(0, ws - 90):we + 90],
+                'similarity_pct': round(100 * share, 1)}
+
+    return {'verdict': 'near_match',
+            'why': 'قريبة مش حرفية — راجعها بنفسك. مش مدعومة.',
+            'source_sentence': win_orig,
+            'nearest_offset': ws,
+            'similarity_pct': round(100 * share, 1),
+            'diff': char_diff(c, win_orig)}
+
+
+def char_diff(claim, source, limit=6):
+    """الفرق بالحرف: اللي في الجملة مقابل اللي في المصدر، مقطع مقطع."""
+    sm = difflib.SequenceMatcher(None, claim, source, autojunk=False)
+    out = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            continue
+        out.append({'kind': tag,
+                    'claim': claim[i1:i2],
+                    'source': source[j1:j2]})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def main():
