@@ -150,10 +150,16 @@ def card(path, kicker, title, sub=None, num=None, chip=None):
         d.rounded_rectangle([(x0 + x1) // 2 - bw // 2, y1 - 130, (x0 + x1) // 2 + bw // 2,
                              y1 - 40], radius=24, outline=GOLD, width=4)
         d.text(((x0 + x1) // 2, y1 - 85), chip, font=af(54), fill=GOLD, anchor="mm")
-    lg = Image.open(LOGO).convert("RGBA")
-    lw = 150
-    lh = int(lg.height * lw / lg.width)
-    img.paste(lg.resize((lw, lh)), (70, 940), lg.resize((lw, lh)))
+    try:
+        lg = Image.open(LOGO).convert("RGBA")
+    except (OSError, ValueError):
+        # مفيش ملف لوجو (الريبو مفيهوش assets/) — الكارت بيتطلع من غيره بدل ما الرندر يقع
+        print("WARN: مفيش لوجو في %s — الكارت هيتطلع من غيره" % LOGO, flush=True)
+        lg = None
+    if lg is not None:
+        lw = 150
+        lh = int(lg.height * lw / lg.width)
+        img.paste(lg.resize((lw, lh)), (70, 940), lg.resize((lw, lh)))
     img.save(path)
 
 
