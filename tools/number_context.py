@@ -529,20 +529,27 @@ def sentences_of(text):
 
 
 def prose_for(value, sentences, k=3, width=140):
-    """جمل الصفحة اللي فيها الرقم بنصه. الرقم لازم يكون رقم لوحده، مش جزء من رقم أكبر."""
+    """جمل الصفحة اللي فيها الرقم بنصه — الجملة الأول، وجداول الصفحة بعدها."""
     tok = str(disp(value))
     pat = re.compile(r'(?<![0-9٠-٩.,])%s(?![0-9٠-٩.,])' % re.escape(tok))
-    out = []
+    hits = []
     for s in sentences or ():
         m = pat.search(s)
         if not m:
             continue
         a = max(0, m.start() - width // 2)
         b = min(len(s), m.end() + width)
-        out.append(('…' if a else '') + s[a:b].strip() + ('…' if b < len(s) else ''))
-        if len(out) >= k:
-            break
-    return out
+        snip = ('…' if a else '') + s[a:b].strip() + ('…' if b < len(s) else '')
+        # شيل زخرفة الويكي/الماركداون: صورة ولينك و<sup>
+        snip = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', snip)
+        snip = re.sub(r'\]\([^)]*\)', ' ', snip)          # بقايا لينك اتقطع في النافذة
+        snip = re.sub(r'https?://\S+', ' ', snip)
+        snip = re.sub(r'<[^>]{1,40}>', ' ', snip)
+        snip = ' '.join(snip.split())
+        words = len(re.findall(r'[A-Za-z\u0600-\u06FF]{2,}', snip))
+        hits.append((words, snip))
+    hits.sort(key=lambda t: -t[0])          # الجملة (كلمات كتير) قبل صفوف الجدول
+    return [h[1] for h in hits[:k]]
 
 
 def sections_for(line, value, pnums, near=3, title=None, sentences=()):
