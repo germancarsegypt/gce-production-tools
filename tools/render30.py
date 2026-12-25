@@ -316,7 +316,8 @@ def main():
                 os.replace(part, out)
             if src or (has_words and cds):
                 plan.append({"file": out, "line": line})
-    print("shots", len(plan), round(time.time() - t0, 1), "s", flush=True)
+    t_shots = round(time.time() - t0, 1)
+    print("shots", len(plan), t_shots, "s", flush=True)
 
     n = len(plan)
     vid = os.path.join(tmp, "video.mp4")
@@ -384,7 +385,24 @@ def main():
     run(["-i", vid, "-i", aud, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
          out + ".part.mp4"])
     os.replace(out + ".part.mp4", out)
-    print("out", round(dur(out), 2), "total", round(time.time() - t0, 1), "s", flush=True)
+    total = round(time.time() - t0, 1)
+    print("out", round(dur(out), 2), "total", total, "s", flush=True)
+
+    # إيصال التوقيت: الرقم اللي بيتقاس كل مرة، عشان أي بطء يبان قبل ما يبقى عادة.
+    try:
+        rec = {"episode": name, "cards": len(cards), "shots": len(plan),
+               "out_seconds": round(dur(out), 2), "total_seconds": total,
+               "seconds_per_out_second": round(total / max(0.1, dur(out)), 2),
+               "stages": {"cards_and_shots": t_shots,
+                          "rest": round(total - t_shots, 1)},
+               "fps": FPS}
+        rp = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_timing.json" % name)
+        os.makedirs(os.path.dirname(rp) or ".", exist_ok=True)
+        with open(rp, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, ensure_ascii=False, indent=1)
+        print("timing", rp, flush=True)
+    except Exception as e:
+        print("timing skipped:", e, flush=True)
 
 
 if __name__ == "__main__":
