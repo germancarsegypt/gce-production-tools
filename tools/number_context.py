@@ -1,37 +1,268 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""سياق الأرقام: لكل رقم في السطر، كل صف في المصدر فيه الرقم ده — والعنوان بتاعه.
+"""سياق الأرقام — ملف واحد، من غير أي اعتماد على الريبو.
 
-    python3 tools/number_context.py --url https://.../600.xhtml?oid=5054 \
-        --line "العزم كان ألفين وتمانية لفة." --line "الارتفاع كان ألف وأربعمية وتمانية وتمانين مللى."
+    python3 number_context.py --lines lines.txt --sources sources.csv --out ep97_numbers.md
+    python3 number_context.py --url https://... --line "العزم كان ألفين وتمانية لفة."
+    python3 number_context.py --file page.html --find "2677,2190"
+    python3 number_context.py --self-test
 
-**الأداة مش بتحكم.** مش بتقول «مدعوم» ولا «غلط». بتعرض: الرقم ده ظهر في المصدر فين،
-وكل مرة جنبه إيه — والبني آدم يبص ويقرر في ثواني.
+**الأداة مش بتحكم.** مش بتقول «مدعوم» ولا «غلط». لكل رقم: الصف اللي في المصدر فيه الرقم
+ده، بنصه ومداه — والبني آدم يقرا ويقرر.
 
-**وكل صف بيتطبع بمداه:** `600 — Units produced: 2190`. من غير العنوان، «٢١٩٠» بتتقري
-إجمالي، وهي النسخة القصيرة بس (الإجمالي ٢٦٧٧ = ٢١٩٠ + ٤٢٨ + ٥٩ لاندوليه). الرقم يمشي مع
-مدى المصدر، والمدى يبان — وإلا الغلطة بتبقى مستخبية جوه صف صحيح.
+**MATCHED قسم · NEAREST قسم.** ممنوع يخرجوا في عمود واحد: صف فيه ٢٨٠٠ جانب رقم ٢٠٠٨ بيبان
+«صف مطابق» لو مفيش فاصل. ولو مفيش مطابق، `MATCHED: none` مكتوبة صريحة.
 
-**ليه:** الغلط الحقيقي مش «رقم مش موجود في المصدر». الغلط إن الرقم **موجود في خانة
-تانية**: «2,190» بتاع النسخة القصيرة مش الإجمالي، و«2800» لفة/دقيقة مش عزم. أي أداة
-بتسأل «الرقم ده في الصفحة؟» بتعدّي الغلطين دول وبتقول «مدعوم» — وده أسوأ من الرفض.
+**وكل صف بيتطبع بمداه:** `600 — Units produced: 2190`. من غير العنوان، «٢١٩٠» بتتقري إجمالي،
+وهي النسخة القصيرة بس (الإجمالي ٢٦٧٧ = ٢١٩٠ + ٤٢٨ + ٥٩ لاندوليه).
 
-الأرقام في السطر بتتقري **كلام** كمان («ألف وأربعمية وخمسة وتمانين» = 1485) عن طريق
-`arabic_numbers.py`، واللي في الصفحة بيتقري أرقام (عربي-هندي أو لاتيني، بفاصلة آلاف أو
-من غيرها).
+الأرقام في السطور بتتقري **كلام** كمان («ألف وأربعمية وخمسة وتمانين» = 1485) — الكود تحت
+من `arabic_numbers.py` زي ما هو.
 """
 import argparse
+import csv
+import hashlib
 import io
 import json
-from html.parser import HTMLParser
 import os
 import re
+import subprocess
 import sys
+import urllib.error
+import urllib.request
+from datetime import datetime
+from html.parser import HTMLParser
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import arabic_numbers as AN      # noqa: E402
-import claim_check as CC         # noqa: E402
+UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) '
+      'Chrome/124.0 Safari/537.36')
+MAX_BYTES = 4 * 1024 * 1024
+SKIP_TAGS = {'script', 'style', 'noscript', 'svg', 'template'}
+
+
+# ---------------------------------------------------------------- أرقام الكلام
+# من `arabic_numbers.py` — منطق زي ما هو، من غير أي تعديل.
+ONES = {
+    'واحد': 1, 'واحدة': 1, 'اتنين': 2, 'اثنين': 2, 'إتنين': 2, 'تون': 2,
+    'تلاتة': 3, 'ثلاثة': 3, 'تلات': 3, 'اربعة': 4, 'أربعة': 4, 'اربعه': 4,
+    'خمسة': 5, 'خمس': 5, 'ستة': 6, 'ست': 6, 'سبعة': 7, 'سبع': 7,
+    'تمانية': 8, 'ثمانية': 8, 'تمانيه': 8, 'تسعة': 9, 'تسع': 9,
+}
+TENS = {
+    'عشرة': 10, 'عشر': 10, 'عشرين': 20, 'تلاتين': 30, 'ثلاثين': 30, 'تلاتيين': 30,
+    'اربعين': 40, 'أربعين': 40, 'خمسين': 50, 'ستين': 60, 'سبعين': 70,
+    'تمانين': 80, 'ثمانين': 80, 'تسعين': 90,
+}
+HUNDREDS = {
+    'مية': 100, 'مئة': 100, 'مائة': 100, 'ميتين': 200, 'مئتين': 200,
+    'تلاتمية': 300, 'ثلاثمائة': 300, 'ربعمية': 400, 'أربعمية': 400, 'اربعمية': 400,
+    'خمسمية': 500, 'خمسمائة': 500, 'ستمية': 600, 'ستمائة': 600,
+    'سبعمية': 700, 'سبعمائة': 700, 'تمانيةمية': 800, 'ثمانمائة': 800,
+    'تسعمية': 900, 'تسعمائة': 900,
+}
+SCALES = {
+    'ألف': 1000, 'الف': 1000, 'آلاف': 1000, 'الاف': 1000,
+    'ألفين': 2000, 'الفين': 2000,
+    'مليون': 1000000, 'مليونين': 2000000, 'ملايين': 1000000, 'مليونات': 1000000,
+}
+ALL_WORDS = {}
+for d in (ONES, TENS, HUNDREDS, SCALES):
+    ALL_WORDS.update(d)
+
+DECIMAL_WORDS = {'فاصلة', 'فاصله', 'نقطة', 'نقطه'}
+AR_UNIT_WORDS = {
+    'مللى': 'مم', 'مللي': 'مم', 'مم': 'مم', 'سم': 'سم', 'متر': 'م', 'م': 'م',
+    'كيلو': 'كجم', 'كجم': 'كجم', 'كيلوجرام': 'كجم', 'لتر': 'لتر',
+    'حصان': 'حصان', 'نيوتن': 'نيوتن', 'ثانية': 'ث', 'ثواني': 'ث', 'ث': 'ث',
+    'لفة': 'لفة', 'سي': 'سي سي', 'سي سي': 'سي سي', 'كم': 'كم',
+}
+CONNECT = {'و', 'ثم', 'كام', 'كام؟'}
+
+NUMWORD = re.compile(r'[^\s،.؛:!؟()\[\]]+')
+
+
+def _clean(tok):
+    return tok.strip('«»"\'.,،؛:!؟؟')
+
+
+def _lookup(w):
+    """الكلمة في أي جدول — ومعاها احتمال إنها متصلة بـ«و» (وأربعمية · وخمسة)."""
+    if w in ALL_WORDS:
+        return ALL_WORDS[w], 'num'
+    if w in DECIMAL_WORDS:
+        return None, 'dec'
+    if w.startswith('و') and len(w) > 2:
+        rest = w[1:]
+        if rest in ALL_WORDS:
+            return ALL_WORDS[rest], 'num'
+    return None, None
+
+
+def words_to_number(tokens):
+    """قايمة كلمات → (القيمة أو None, عدد الكلمات اللي اتاكلت).
+
+    «ألف وأربعمية وخمسة وتمانية» = 1488 · «ألفين ومية وتسعين» = 2190 ·
+    «ستة آلاف وتلاتمية واتنين وتلاتين» = 6332.
+    """
+    total, current, used, seen_any = 0, 0, 0, False
+    for tok in tokens:
+        w = _clean(tok)
+        if not w or w in CONNECT:
+            used += 1
+            continue
+        if w in DECIMAL_WORDS:
+            break
+        val, kind = _lookup(w)
+        if kind == 'dec':
+            break
+        # مصري: الوحدة قبل العشرة («خمسة وتمانين» = 85 · «اتنين وتلاتين» = 32)
+        if w.startswith('و') and w[1:] in TENS and 0 < current <= 9:
+            current += TENS[w[1:]]
+            seen_any = True
+            used += 1
+            continue
+        if kind is None:
+            if re.fullmatch(r'[0-9٠-٩]+', w):
+                current += int(w.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+                seen_any = True
+                used += 1
+                continue
+            break
+        if val >= 1000:                     # مقياس: ألف · ألفين · آلاف · مليون
+            if val == 2000:
+                total += (current or 1) * 1000 if current else 2000
+            elif val == 2000000:
+                total += (current or 1) * 1000000 if current else 2000000
+            else:
+                total += (current or 1) * val
+            current = 0
+        else:
+            current += val
+        seen_any = True
+        used += 1
+    if not seen_any:
+        return None, 0
+    return total + current, used
+
+
+def parse_numbers(text):
+    """كل الأرقام في النص — أرقام صريحة أو مكتوبة بالكلام — بالوحدة اللي بعدها لو موجودة."""
+    toks = text.split()
+    out, i = [], 0
+    while i < len(toks):
+        w = _clean(toks[i])
+        # رقم صريح (عربي-هندي أو لاتيني) — ممكن يكون عشري
+        m = re.fullmatch(r'([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)', w)
+        if m:
+            val = float(m.group(1).translate(str.maketrans('٠١٢٣٤٥٦٧٨٩٫', '0123456789.')))
+            unit = _unit_after(toks, i + 1)
+            out.append({'text': w, 'value': val, 'kind': 'digits', 'unit': unit})
+            i += 1
+            continue
+        if w in ALL_WORDS:
+            # نجمع أطول سلسلة أرقام بالكلام متصلة بـ«و»
+            j, value = i, None
+            span = []
+            while j < len(toks):
+                v, used = words_to_number(toks[j:])
+                if v is None:
+                    break
+                span = toks[j:j + used]
+                value = v
+                j += used
+                if j < len(toks) and _clean(toks[j]) in DECIMAL_WORDS:
+                    dec_v, dec_used = words_to_number(toks[j + 1:])
+                    if dec_v is not None:
+                        digits = len(str(dec_v))
+                        value = value + dec_v / (10 ** digits)
+                        span += toks[j:j + 1 + dec_used]
+                        j += 1 + dec_used
+                break
+            if value is not None:
+                unit = _unit_after(toks, j)
+                out.append({'text': ' '.join(span), 'value': value,
+                            'kind': 'words', 'unit': unit})
+                i = j
+                continue
+        i += 1
+    return out
+
+
+def _unit_after(toks, i):
+    while i < len(toks):
+        w = _clean(toks[i])
+        if not w or w in CONNECT:
+            i += 1
+            continue
+        return AR_UNIT_WORDS.get(w)
+    return None
+
+
+# ---------------------------------------------------------------- تحميل الصفحة
+
+def _curl(url):
+    """محاولة تانية بـcurl لما urllib يترفض (بصمة TLS/HTTP)."""
+    info = {'requested_url': url, 'final_url': url, 'status': None, 'content_type': None,
+            'bytes': 0, 'sha256': None, 'error': None, 'via': 'curl'}
+    if not subprocess.run(['sh', '-c', 'command -v curl'], capture_output=True).stdout:
+        info['error'] = 'curl مش موجود'
+        return None, info
+    p = subprocess.run(['curl', '-sSL', '--max-time', '25', '--compressed',
+                        '-A', UA, '-w', '\n%{http_code} %{content_type}', url],
+                       capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        info['error'] = 'curl فشل (%d)' % p.returncode
+        return None, info
+    body, _, meta = p.stdout.rpartition(b'\n')
+    try:
+        code, ctype = meta.decode('utf-8', 'replace').split(' ', 1)
+        info['status'] = int(code)
+        info['content_type'] = ctype.strip()
+    except ValueError:
+        pass
+    if info['status'] and info['status'] >= 400:
+        info['error'] = 'HTTP %s' % info['status']
+        return None, info
+    info['bytes'] = len(body)
+    info['sha256'] = hashlib.sha256(body).hexdigest()
+    return body, info
+
+
+def fetch_raw(url):
+    """(raw bytes, معلومات) — أو (None, معلومات)."""
+    info = {'requested_url': url, 'final_url': None, 'status': None, 'content_type': None,
+            'bytes': 0, 'sha256': None, 'error': None, 'via': 'urllib'}
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': UA,
+                                                   'Accept-Language': 'ar,en;q=0.8'})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            raw = r.read(MAX_BYTES + 1)
+            info['final_url'] = r.geturl()
+            info['status'] = getattr(r, 'status', None) or r.getcode()
+            info['content_type'] = r.headers.get('Content-Type', '')
+            info['bytes'] = len(raw)
+            if len(raw) > MAX_BYTES:
+                info['error'] = 'الصفحة أكبر من %d بايت' % MAX_BYTES
+                return None, info
+    except urllib.error.HTTPError as e:
+        raw, info2 = _curl(url)
+        if raw is not None:
+            info2['urllib_error'] = 'HTTP %s' % e.code
+            return raw, info2
+        info['status'] = e.code
+        info['error'] = 'HTTP %s (curl كمان فشل)' % e.code
+        return None, info
+    except Exception as e:
+        raw, info2 = _curl(url)
+        if raw is not None:
+            info2['urllib_error'] = '%s: %s' % (type(e).__name__, str(e)[:120])
+            return raw, info2
+        info['error'] = '%s: %s' % (type(e).__name__, str(e)[:160])
+        return None, info
+    info['sha256'] = hashlib.sha256(raw).hexdigest()
+    return raw, info
+
+
+# ---------------------------------------------------------------- الصفحة
 
 DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')
 NUMRE = re.compile(r'[0-9٠-٩][0-9٠-٩,٬.]*')
@@ -69,7 +300,7 @@ class Scope(HTMLParser):
         self._head, self._hbuf = None, []
 
     def handle_starttag(self, tag, attrs):
-        if tag in CC.SKIP_TAGS:
+        if tag in SKIP_TAGS:
             self._skip += 1
         elif tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
             self._head, self._hbuf = tag, []
@@ -79,7 +310,7 @@ class Scope(HTMLParser):
             self.parts.append(' ')
 
     def handle_endtag(self, tag):
-        if tag in CC.SKIP_TAGS and self._skip:
+        if tag in SKIP_TAGS and self._skip:
             self._skip -= 1
         elif tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and self._head:
             sec = ' '.join(''.join(self._hbuf).split())
@@ -353,7 +584,7 @@ def self_test():
         print('FAIL  رقم موجود طلع NEAREST كمان')
         bad += 1
     # الرقم اللي في السطر بكلام عربي لازم يتقري صح
-    words = AN.parse('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى')
+    words = parse_numbers('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى')
     got = [f['value'] for f in words]
     if 1485.0 in got:
         print('PASS  كلام عربي → 1485')
@@ -378,7 +609,10 @@ def self_test():
 # بيفشل، ومفيش «مدعوم». البني آدم بيقرا التقرير قبل ما يوافق، وده اللي بيخلي ٢٥ فيديو
 # في اليوم ممكنين: مش هيفتح صفحة أرشيف لكل رقم، بس هيقرا تقرير.
 
-def read_lines(ep):
+def read_lines(ep=None, path=None):
+    if path:
+        return [l.strip() for l in io.open(path, encoding='utf-8') if l.strip()], \
+            os.path.basename(path)
     for name in ('lines.txt', 'script.txt', 'lines_vo.txt'):
         p = os.path.join(ep, name)
         if os.path.exists(p):
@@ -386,9 +620,9 @@ def read_lines(ep):
     return [], None
 
 
-def read_sources(ep):
+def read_sources(ep=None, path=None):
     """sources.csv: line,kind,text,url — نفس عقد publish_pack."""
-    p = os.path.join(ep, 'sources.csv')
+    p = path or os.path.join(ep, 'sources.csv')
     if not os.path.exists(p):
         return [], None
     import csv
@@ -417,7 +651,7 @@ def load_page(url, cache_dir):
         raw = open(path, 'rb').read()
         text, title, marks = scope_text(raw)
         return text, title, marks, 'cache'
-    raw, info = CC.fetch_raw(url)
+    raw, info = fetch_raw(url)
     if raw is None:
         return None, None, None, info.get('error') or 'مش بتحمّل'
     with open(path, 'wb') as fh:
@@ -426,19 +660,20 @@ def load_page(url, cache_dir):
     return text, title, marks, 'fetched'
 
 
-def episode_report(ep, out_md=None, near=3):
+def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, near=3):
     """تقرير الأرقام لكل حلقة: كل رقم منطوق، وتحت كل واحد MATCHED أو MATCHED: none."""
-    ep = os.path.abspath(ep)
-    lines, lines_name = read_lines(ep)
-    sources, src_name = read_sources(ep)
+    ep = os.path.abspath(ep) if ep else None
+    lines, lines_name = read_lines(ep, lines_path)
+    sources, src_name = read_sources(ep, sources_path)
     if not lines:
-        print(json.dumps({'error': 'مفيش lines.txt في %s' % ep}, ensure_ascii=False))
+        print(json.dumps({'error': 'مفيش سطور — محتاج --lines'}, ensure_ascii=False))
         return 2
     if not sources:
-        print(json.dumps({'error': 'مفيش sources.csv بروابط في %s' % ep}, ensure_ascii=False))
+        print(json.dumps({'error': 'مفيش مصادر بروابط — محتاج --sources'}, ensure_ascii=False))
         return 2
 
-    cache = os.path.join(ep, 'sources_cache')
+    base_dir = os.path.dirname(os.path.abspath(out_md)) if out_md else (ep or '.')
+    cache = os.path.join(base_dir, 'sources_cache')
     pages = []
     for src in sources:
         text, title, marks, how = load_page(src['url'], cache)
@@ -462,7 +697,7 @@ def episode_report(ep, out_md=None, near=3):
 
     body, stats = [], {'numbers': 0, 'matched': 0, 'none': 0}
     for i, line in enumerate(lines, 1):
-        found = AN.parse(line)
+        found = parse_numbers(line)
         body.append('')
         body.append('### سطر %d — %s' % (i, line))
         if not found:
@@ -485,7 +720,9 @@ def episode_report(ep, out_md=None, near=3):
             body += render_sections(matched, near_rows)
             stats['matched' if matched else 'none'] += 1
 
-    head = ['# %s — الأرقام في السطور' % os.path.basename(ep),
+    tag = (os.path.basename(out_md).replace('_numbers.md', '') if out_md
+           else os.path.basename(ep or 'episode'))
+    head = ['# %s — الأرقام في السطور' % tag,
             '',
             '**الأداة بتعرض، مش بتحكم.** تحت كل رقم: الصف اللي في المصدر بنصه ومداه.',
             'MATCHED = الصف فيه الرقم بنصه · MATCHED: none = مفيش صف فيه الرقم، واللي تحت',
@@ -495,7 +732,7 @@ def episode_report(ep, out_md=None, near=3):
             % (lines_name, len(lines), src_name, len(sources)),
             '- أرقام: %d · مطابق: %d · مفيش مطابق: %d'
             % (stats['numbers'], stats['matched'], stats['none']),
-            '- اتولد: %s' % __import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M')]
+            '- اتولد: %s' % datetime.now().strftime('%Y-%m-%d %H:%M')]
     for p in uniq_url(pages):
         head.append('- مصدر: %s — %s%s' % (p['domain'], p['url'],
                                            ' (كاش)' if p['how'] == 'cache' else ''))
@@ -520,13 +757,14 @@ def main():
     ap.add_argument('--near', type=int, default=3, help='لما الرقم مش موجود: كام أقرب رقم نعرضه')
     ap.add_argument('--find', help='أرقام مفصولة بفاصلة: طلّع كل صف في المصدر فيهم الرقم ده')
     ap.add_argument('--episode', help='مجلد الحلقة: lines.txt + sources.csv → epNN_numbers.md')
+    ap.add_argument('--sources', help='sources.csv (line,kind,text,url) — مع --lines و--out')
     ap.add_argument('--out-md', help='مكان تقرير الحلقة (افتراضي: جانب الحلقة)')
     ap.add_argument('--self-test', action='store_true', help='اختبار سريع من غير نت')
     a = ap.parse_args()
     if a.self_test:
         return self_test()
-    if a.episode:
-        return episode_report(a.episode, a.out_md, a.near)
+    if a.episode or a.sources:
+        return episode_report(a.episode, a.lines, a.sources, a.out_md or a.out, a.near)
 
     lines = list(a.line)
     if a.lines:
@@ -544,7 +782,7 @@ def main():
                 'status': 200}
         text, title, marks = scope_text(raw)
     else:
-        raw, info = CC.fetch_raw(a.url)
+        raw, info = fetch_raw(a.url)
         if raw is None:
             print(json.dumps({'source': info, 'error': 'الصفحة مش بتحمّل'},
                              ensure_ascii=False, indent=1))
@@ -577,7 +815,7 @@ def main():
               % ((title + ' · ') if title else '', info.get('final_url') or ''))
         print('')
         for tok in [t.strip() for t in a.find.split(',') if t.strip()]:
-            v = AN.parse(tok)
+            v = parse_numbers(tok)
             val = v[0]['value'] if v else to_float(tok)
             rows = rows_for(val, pnums) if val is not None else []
             print('## %s' % tok)
@@ -596,7 +834,7 @@ def main():
     print('')
     for line in lines:
         print('## %s' % line)
-        found = AN.parse(line)
+        found = parse_numbers(line)
         entry = {'line': line, 'numbers': []}
         if not found:
             print('مفيش أرقام في السطر')
