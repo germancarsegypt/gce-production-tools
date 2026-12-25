@@ -39,7 +39,12 @@ LUFS_MIN, LUFS_MAX, TP_MAX = -15.0, -13.0, -1.0
 MOTION_VF = ('scale=160:284,format=gray,tblend=all_mode=difference,signalstats,'
              'metadata=print:key=lavfi.signalstats.YAVG:file=-')
 STUTTER_MIN_MOVING = 25.0   # percent of frames that move; below this there is nothing to judder
-STUTTER_MIN_DUP = 5.0       # percent of frames that repeat the one before them inside motion
+STUTTER_MIN_DUP = 5.0
+# نفس تعريف fix_all للمحتوى الواقف: لو الحركة أقل من كده والفريمات الميتة أطول من كده،
+# المشكلة في المشهد مش في الـfps. الـhint لازم يقول كده، وإلا حد يعيد رندر ٩ ملفات
+# مش محتاجة — ونضيف فريمات مش موجودة، وده ممنوع.
+STATIC_MOVING = 10.0
+STATIC_DEAD_RUN = 45       # percent of frames that repeat the one before them inside motion
 STUTTER_MIN_ISOLATED = 0.85 # of the dead frames, the share arriving alone. Holds arrive in runs.
 
 
@@ -190,6 +195,14 @@ def check(path, captions=False):
                 and cad['isolated_share'] >= STUTTER_MIN_ISOLATED):
             r['flags'].append('stutter')
             r['fix_with'].add('re-render from the source at 30 fps - do not interpolate frames')
+
+    if 'low_fps' in r['flags'] and cad and cad['moving_pct'] < STATIC_MOVING \
+            and cad['dead_run_max'] >= STATIC_DEAD_RUN:
+        r['near_static'] = True
+        r['fix_with'].discard('re-render at 30 fps')
+        r['fix_with'].add('المحتوى واقف (mv %.1f%% · dead %d) — الـfps مش العيب: المشهد محتاج '
+                          'إعادة بناء، مش رندر بـ٣٠ (ممنوع نضيف فريمات مش موجودة)'
+                          % (cad['moving_pct'], cad['dead_run_max']))
 
     if not a:
         r['flags'].append('silent')

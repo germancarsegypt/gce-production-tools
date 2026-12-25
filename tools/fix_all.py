@@ -96,17 +96,18 @@ def one(args, dry=False):
     if audio_block:
         rec['audio_block'] = sorted(audio_block)
 
-    # صوت بره الهدف بـ٠.١ dB مش عيب: بنسمّيه «داخل السماحية» بدل ما نعيد ترميزه.
-    tol_ok = False
+    # صوت بره الهدف بـ٠.١ dB: بنسجّله «داخل السماحية» — **بس لسه بنصلّحه**.
+    # كان بيتخطى، والنتيجة إن video_qc يفضل شايفه «محتاج انتباه» للأبد: ملف بيتقال
+    # عليه «نضيف» في إيصال fix_all و«مش نضيف» في الفحص. والإصلاح نفسه رخيص (نسخ
+    # الفيديو + ترميز الصوت بس: ٠.٧ ثانية على ملف ٣.٥ ميجا)، فالتخطي كان بيوفر
+    # أقل من ثانية ويسب ملف معلّق في كل سبر.
     if rec['flags_before'] == ['loudness'] and rec['lufs_qc'] is not None:
         lo = QC.LUFS_MIN - LOUD_TOL
         hi = QC.LUFS_MAX + LOUD_TOL
         tp_ok = rec['true_peak'] is None or rec['true_peak'] <= QC.TP_MAX + LOUD_TOL
-        tol_ok = lo <= rec['lufs_qc'] <= hi and tp_ok
-        if tol_ok:
+        if lo <= rec['lufs_qc'] <= hi and tp_ok:
             rec['within_tolerance'] = {'lufs': rec['lufs_qc'], 'tp': rec['true_peak'],
-                                       'tol_db': LOUD_TOL}
-            rec['flags_before'] = []
+                                       'tol_db': LOUD_TOL, 'fixed_anyway': True}
 
     if not rec['flags_before'] and not (AUDIO_AUTO | AUDIO_BLOCK) & set(rec['audio_before']):
         rec['verdict'] = 'clean'
