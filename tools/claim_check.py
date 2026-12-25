@@ -27,6 +27,8 @@ import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -67,6 +69,56 @@ class Text(HTMLParser):
         return ' '.join(''.join(self.parts).split())
 
 
+
+def _curl(url):
+    """محاولة تانية بـcurl. بترجّع (bytes أو None, معلومات)."""
+    info = {'requested_url': url, 'final_url': url, 'status': None, 'content_type': None,
+            'bytes': 0, 'sha256': None, 'path': None, 'error': None, 'via': 'curl'}
+    if not shutil.which('curl'):
+        info['error'] = 'curl مش موجود'
+        return None, info
+    p = subprocess.run(['curl', '-sSL', '--max-time', '25', '--compressed',
+                        '-A', UA, '-w', '\n%{http_code} %{content_type}', url],
+                       capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        info['error'] = 'curl فشل (%d)' % p.returncode
+        return None, info
+    body, _, meta = p.stdout.rpartition(b'\n')
+    try:
+        code, ctype = meta.decode('utf-8', 'replace').split(' ', 1)
+        info['status'] = int(code)
+        info['content_type'] = ctype.strip()
+    except ValueError:
+        pass
+    if info['status'] and info['status'] >= 400:
+        info['error'] = 'HTTP %s' % info['status']
+        return None, info
+    info['bytes'] = len(body)
+    info['sha256'] = hashlib.sha256(body).hexdigest()
+    return body, info
+
+
+def _decode(raw, info):
+    """bytes → نص. نفس منطق fetch بالظبط."""
+    ctype = (info['content_type'] or '').lower()
+    if 'pdf' in ctype or (info.get('final_url') or '').lower().endswith('.pdf'):
+        info['error'] = 'المصدر PDF — الأداة بتقرا HTML/نص بس (مش هتخمّن جوه PDF)'
+        return None, info
+    charset = 'utf-8'
+    m = re.search(r'charset=([\w-]+)', ctype)
+    if m:
+        charset = m.group(1)
+    try:
+        page = raw.decode(charset, 'replace')
+    except LookupError:
+        page = raw.decode('utf-8', 'replace')
+    if 'html' in ctype or page.lstrip()[:1] == '<':
+        p = Text()
+        p.feed(page)
+        return p.text(), info
+    return ' '.join(page.split()), info
+
+
 def fetch(url):
     """بيرجّع (نص الصفحة, معلومات الملف) — أو (None, معلومات) لو فشلت."""
     info = {'requested_url': url, 'final_url': None, 'status': None, 'content_type': None,
@@ -84,10 +136,22 @@ def fetch(url):
                 info['error'] = 'الصفحة أكبر من %d بايت — مش هقراها كلها' % MAX_BYTES
                 return None, info
     except urllib.error.HTTPError as e:
+        # بعض المواقع بترفض urllib (بصمة TLS/HTTP) وبتقبل curl عادي. بنجرّب curl قبل
+        # ما نقول إن الصفحة مش بتحمّل — وإحنا بنقول بأي طريقة اتقرت.
+        raw, info2 = _curl(url)
+        if raw is not None:
+            info2['via'] = 'curl'
+            info2['urllib_error'] = 'HTTP %s' % e.code
+            return _decode(raw, info2)
         info['status'] = e.code
-        info['error'] = 'HTTP %s' % e.code
+        info['error'] = 'HTTP %s (curl كمان فشل)' % e.code
         return None, info
     except Exception as e:                                  # DNS، timeout، شهادة، إلخ
+        raw, info2 = _curl(url)
+        if raw is not None:
+            info2['via'] = 'curl'
+            info2['urllib_error'] = '%s: %s' % (type(e).__name__, str(e)[:120])
+            return _decode(raw, info2)
         info['error'] = '%s: %s' % (type(e).__name__, str(e)[:160])
         return None, info
 
