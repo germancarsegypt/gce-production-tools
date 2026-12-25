@@ -59,13 +59,19 @@ HUNDREDS = {
     'سبعمية': 700, 'سبعمائة': 700, 'تمانيةمية': 800, 'ثمانمائة': 800,
     'تسعمية': 900, 'تسعمائة': 900,
 }
+TEENS = {
+    'حداشر': 11, 'اتناشر': 12, 'إتناشر': 12, 'تلاتاشر': 13, 'ثلاثتاشر': 13,
+    'اربعتاشر': 14, 'أربعتاشر': 14, 'خمستاشر': 15, 'ستاشر': 16, 'سبعتاشر': 17,
+    'تمانتاشر': 18, 'تسعتاشر': 19,
+    'احدعشر': 11, 'اثناعشر': 12, 'ثلاثةعشر': 13,
+}
 SCALES = {
     'ألف': 1000, 'الف': 1000, 'آلاف': 1000, 'الاف': 1000,
     'ألفين': 2000, 'الفين': 2000,
     'مليون': 1000000, 'مليونين': 2000000, 'ملايين': 1000000, 'مليونات': 1000000,
 }
 ALL_WORDS = {}
-for d in (ONES, TENS, HUNDREDS, SCALES):
+for d in (ONES, TENS, TEENS, HUNDREDS, SCALES):
     ALL_WORDS.update(d)
 
 DECIMAL_WORDS = {'فاصلة', 'فاصله', 'نقطة', 'نقطه'}
@@ -76,11 +82,15 @@ AR_UNIT_WORDS = {
     'لفة': 'لفة', 'سي': 'سي سي', 'سي سي': 'سي سي', 'كم': 'كم',
 }
 CONNECT = {'و', 'ثم', 'كام', 'كام؟'}
+# «بـسبع سنين» · «ولحداشر» · «فخمسة» — الحرف بيلزق في الكلمة في السكربت.
+PREFIX = ('و', 'ب', 'ل', 'ف', 'ك')
 
 NUMWORD = re.compile(r'[^\s،.؛:!؟()\[\]]+')
 
 
 def _clean(tok):
+    # التطويل (ـ) بيتكتب في الكابشنات للتمديد: «بـسبع» — لو مااتشالش، «سبع» بتضيع.
+    tok = tok.replace('\u0640', '').replace('\u200c', '')
     return tok.strip('«»"\'.,،؛:!؟؟')
 
 
@@ -90,10 +100,8 @@ def _lookup(w):
         return ALL_WORDS[w], 'num'
     if w in DECIMAL_WORDS:
         return None, 'dec'
-    if w.startswith('و') and len(w) > 2:
-        rest = w[1:]
-        if rest in ALL_WORDS:
-            return ALL_WORDS[rest], 'num'
+    if len(w) > 2 and w[0] in PREFIX and w[1:] in ALL_WORDS:
+        return ALL_WORDS[w[1:]], 'num'
     return None, None
 
 
@@ -101,10 +109,12 @@ def words_to_number(tokens):
     """قايمة كلمات → (القيمة أو None, عدد الكلمات اللي اتاكلت).
 
     «ألف وأربعمية وخمسة وتمانية» = 1488 · «ألفين ومية وتسعين» = 2190 ·
-    «ستة آلاف وتلاتمية واتنين وتلاتين» = 6332.
+    «ستة آلاف وتلاتمية واتنين وتلاتين» = 6332 · «ألف وتسعمية وستاشر» = 1916 ·
+    «ألف وتمانية وتلاتين» = 1830 (تمانية = ٨٠٠ مضمرة، لأن بعدها عشرات).
     """
     total, current, used, seen_any = 0, 0, 0, False
-    for tok in tokens:
+    toks = list(tokens)
+    for idx, tok in enumerate(toks):
         w = _clean(tok)
         if not w or w in CONNECT:
             used += 1
@@ -114,12 +124,6 @@ def words_to_number(tokens):
         val, kind = _lookup(w)
         if kind == 'dec':
             break
-        # مصري: الوحدة قبل العشرة («خمسة وتمانين» = 85 · «اتنين وتلاتين» = 32)
-        if w.startswith('و') and w[1:] in TENS and 0 < current <= 9:
-            current += TENS[w[1:]]
-            seen_any = True
-            used += 1
-            continue
         if kind is None:
             if re.fullmatch(r'[0-9٠-٩]+', w):
                 current += int(w.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
@@ -127,6 +131,10 @@ def words_to_number(tokens):
                 used += 1
                 continue
             break
+        base = w[1:] if (len(w) > 2 and w[0] in PREFIX and w[1:] in ALL_WORDS) else w
+        nxt = _clean(toks[idx + 1]) if idx + 1 < len(toks) else ''
+        nxt_base = (nxt[1:] if (len(nxt) > 2 and nxt[0] in PREFIX and nxt[1:] in ALL_WORDS)
+                    else nxt)
         if val >= 1000:                     # مقياس: ألف · ألفين · آلاف · مليون
             if val == 2000:
                 total += (current or 1) * 1000 if current else 2000
@@ -135,8 +143,11 @@ def words_to_number(tokens):
             else:
                 total += (current or 1) * val
             current = 0
+        elif base in ONES and current == 0 and total >= 1000 and nxt_base in TENS:
+            # «ألف وتمانية وتلاتين» = ١٨٣٠: تمانية هنا ٨٠٠ مضمرة، مش ٨
+            current += val * 100
         else:
-            current += val
+            current += val                     # تراكمي: تسعمية + ستاشر = ٩١٦
         seen_any = True
         used += 1
     if not seen_any:
@@ -158,7 +169,7 @@ def parse_numbers(text):
             out.append({'text': w, 'value': val, 'kind': 'digits', 'unit': unit})
             i += 1
             continue
-        if w in ALL_WORDS:
+        if w in ALL_WORDS or (len(w) > 2 and w[0] in PREFIX and w[1:] in ALL_WORDS):
             # نجمع أطول سلسلة أرقام بالكلام متصلة بـ«و»
             j, value = i, None
             span = []
@@ -510,7 +521,14 @@ def sections_for(line, value, pnums, near=3, title=None):
     """
     rows = rows_for(value, pnums)
     if rows:
-        return (['%s → %s' % (disp(value), show(r, title)) for r in rows[:4]], [])
+        # الصفوف اللي في نفس الخانة الأول: «100» في «W 100» صف مطابق بنصه، بس اللي
+        # البني آدم داير عليه هو صف «Acceleration 0-100 km/h». الترتيب مش حكم.
+        def score(r):
+            lab = (r.get('label') or '').lower()
+            hit = sum(1 for k, vals in AR_LABEL.items() if k in line for v in vals if v in lab)
+            return -hit
+        return (['%s → %s' % (disp(value), show(r, title))
+                 for r in sorted(rows, key=score)[:4]], [])
     slot = same_slot(line, pnums, near) or nearest(value, pnums, near)
     return ([], ['%s → %s' % (disp(value), show(r, title)) for r in slot])
 
@@ -583,21 +601,35 @@ def self_test():
     else:
         print('FAIL  رقم موجود طلع NEAREST كمان')
         bad += 1
-    # الرقم اللي في السطر بكلام عربي لازم يتقري صح
-    words = parse_numbers('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى')
-    got = [f['value'] for f in words]
-    if 1485.0 in got:
-        print('PASS  كلام عربي → 1485')
-    else:
-        print('FAIL  كلام عربي → %r' % got)
-        bad += 1
+    # كلام عربي → رقم. الحالات دي من تشغيل حقيقي على سطور ep29: التركيب المركب كان بيقف
+    # عند «ألف وتسعمية» = ١٩٠٠ ويرمي «وستاشر»، فالأداة كانت بتخترع رقم وتلاقيله صف.
+    word_cases = [
+        ('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى', 1485),
+        ('ألف وتسعمية وستاشر', 1916),
+        ('ألف وتسعمية وتسعة', 1909),
+        ('ألف وتسعمية وتمانية وتلاتين', 1938),
+        ('ألف وتمانية وتلاتين', 1830),
+        ('سبع سنين', 7),
+        ('تلاتة', 3),
+        ('خمستاشر', 15),
+        ('ستة آلاف وتلاتمية واتنين وتلاتين', 6332),
+        ('الدايرة اللي حواليها جت سنة ألف وتسعمية وستاشر، يعني بعدها بـسبع سنين', 7),
+    ]
+    for text, want in word_cases:
+        got = [f['value'] for f in parse_numbers(text)]
+        if any(abs(v - want) < 1e-6 for v in got):
+            print('PASS  «%s» → %s' % (text[:40], want))
+        else:
+            print('FAIL  «%s» → %r (متوقع %s)' % (text[:40], got, want))
+            bad += 1
     if title:
         print('PASS  عنوان الصفحة اتقرا: %s' % title)
     else:
         print('FAIL  عنوان الصفحة مش موجود')
         bad += 1
     print('—' * 40)
-    print('%d/%d' % (len(cases) + 4 - bad, len(cases) + 4))
+    print('%d/%d' % (len(cases) + 4 + len(word_cases) - bad,
+                     len(cases) + 4 + len(word_cases)))
     return 1 if bad else 0
 
 
@@ -716,7 +748,8 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
                     near_rows = ['%s (%s)' % (x, p['domain']) for x in n]
                     from_src = p['domain']
             body.append('')
-            body.append('**%s**%s' % (disp(v), (' · من %s' % from_src) if from_src else ''))
+            body.append('**%s** ← «%s»%s' % (disp(v), f.get('text') or '',
+                                             (' · من %s' % from_src) if from_src else ''))
             body += render_sections(matched, near_rows)
             stats['matched' if matched else 'none'] += 1
 
@@ -845,6 +878,7 @@ def main():
         for f in found:
             v = f['value']
             matched, nr = sections_for(line, v, pnums, a.near, title)
+            print('**%s** ← «%s»' % (disp(v), f.get('text') or ''))
             print('\n'.join(render_sections(matched, nr)))
             print('')
             entry['numbers'].append({'value': disp(v), 'text': f['text'], 'unit': f['unit'],
