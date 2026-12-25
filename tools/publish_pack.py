@@ -33,7 +33,8 @@ BANNED = ['الأصلي', 'الأصلية', 'أفضل', 'أحسن', 'أرخص', 
           'مضمون', 'مضمونة', 'مجرب', 'مجربة', 'معتمد', 'معتمدة', 'أول', 'الأول']
 
 TITLE_MIN, TITLE_MAX = 15, 60
-TAG_MAX = 15
+TAG_MAX = 15          # يوتيوب بيدّي ٥٠٠ حرف لكل التاجات، و١٥ وسم طويل بيقفلها
+TAG_CHARS = 450
 STOP = set('في من على عن اللي إحنا احنا ده دي هو هي مش ما لا مع كده كدا أو و'.split())
 # وسوم من كلام الحلقة: بنستبعد الكلمات اللي بتبدأ بحرف جر/فعل شائع (بـ · و · لـ · يـ · تـ · فـ)
 # لأنها بتطلع أفعال وحروف مش وسوم. القايمة مسودة والبني آدم بيعدّلها، بس منبدأش بكلام مكسّر.
@@ -94,8 +95,13 @@ def title_candidates(cards, lines):
             if not t:
                 continue
             if banned_hits(t):
-                rejected.append({'text': t, 'why': 'صفة تسويقية: %s' % '، '.join(banned_hits(t)),
-                                 'card': c['_row']})
+                # وقفة مش تصليح صامت: «أقوى مرسيدس في وقتها» عنوان معتمد فعلًا لحلقة ep97
+                # لأن ٢٥٠ حصان كانت أعلى من أي مرسيدس إنتاج ساعتها. الأداة بتنبه، والبني
+                # آدم بيقرر — فالسطر بيتوقف ومكتوب جنبه إيه اللي بيوقفه وإيه اللي يلزم.
+                rejected.append({'text': t,
+                                 'why': 'اتوقف بسبب كلمة: %s — لو عندك مصدر يدعمها، '
+                                        'اكتبها بنفسك' % '، '.join(banned_hits(t)),
+                                 'card': c['_row'], 'blocked_by': banned_hits(t)})
                 continue
             if not (TITLE_MIN <= len(t) <= TITLE_MAX):
                 rejected.append({'text': t, 'why': 'طول %d حرف (المسموح %d-%d)'
@@ -130,7 +136,17 @@ def tags_from(cards, lines):
                     continue
                 seen.add(w)
                 tags.append({'tag': w, 'card': c['_row'], 'field': field})
-    return tags[:TAG_MAX], skipped
+    out, used = [], 0
+    for t in tags:
+        if len(out) >= TAG_MAX:
+            skipped.append({'tag': t['tag'], 'why': 'فوق الـ١٥ وسم', 'card': t['card']})
+            continue
+        if used + len(t['tag']) + 2 > TAG_CHARS:
+            skipped.append({'tag': t['tag'], 'why': 'فوق %d حرف' % TAG_CHARS, 'card': t['card']})
+            continue
+        used += len(t['tag']) + 2
+        out.append(t)
+    return out, skipped
 
 
 def build(ep):
@@ -187,8 +203,10 @@ def build(ep):
     invented = sorted(digits(title + '\n' + description) - digits(source_text))
     marketing = banned_hits(title + '\n' + description)
 
+    stops = [r for r in rejected if r.get('blocked_by')]
     return {
         'episode': os.path.basename(os.path.abspath(ep)),
+        'stops': stops,
         'draft_only': True,
         'title': title,
         'title_candidates': cands[:5],
@@ -210,6 +228,11 @@ def render_md(pack):
     L.append('')
     L.append('**مسودة للمراجعة. مش منشورة، ومفيش أي كتابة على أي منصة.**')
     L.append('')
+    if pack.get('stops'):
+        L.append('## وقفات — محتاجة قرارك')
+        for st in pack['stops']:
+            L.append('- «%s» — %s' % (st['text'], st['why']))
+        L.append('')
     if pack['missing']:
         L.append('## ناقص (%d)' % len(pack['missing']))
         for m in pack['missing']:
