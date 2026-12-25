@@ -232,6 +232,7 @@ def main():
     ap.add_argument('--lines', help='ملف فيه سطر في كل سطر')
     ap.add_argument('--out', help='ملف JSON')
     ap.add_argument('--near', type=int, default=3, help='لما الرقم مش موجود: كام أقرب رقم نعرضه')
+    ap.add_argument('--find', help='أرقام مفصولة بفاصلة: طلّع كل صف في المصدر فيهم الرقم ده')
     ap.add_argument('--self-test', action='store_true', help='اختبار سريع من غير نت')
     a = ap.parse_args()
     if a.self_test:
@@ -240,8 +241,8 @@ def main():
     lines = list(a.line)
     if a.lines:
         lines += [l.strip() for l in open(a.lines, encoding='utf-8') if l.strip()]
-    if not lines:
-        print('محتاج --line أو --lines', file=sys.stderr)
+    if not lines and not a.find:
+        print('محتاج --line أو --lines أو --find', file=sys.stderr)
         return 2
     if not a.url and not a.file:
         print('محتاج --url أو --file', file=sys.stderr)
@@ -266,6 +267,24 @@ def main():
     out = {'source': {**info, 'text_chars': len(text), 'numbers_found': len(pnums)},
            'note': 'الأداة بتعرض السياق بس — مش بتقول مدعوم ولا غلط. القرار للبني آدم.',
            'lines': []}
+
+    if a.find:
+        # وضع «فين الرقم ده في المصدر»: كل صف فيه الرقم، زي ما هو. مفيد لما السؤال
+        # «الصفحة فيها ٢٦٧٧ ولا لأ» — الجواب صفوف، مش «أه/لأ».
+        print('# الأرقام دي فين في المصدر — %s' % (info.get('final_url') or ''))
+        print('')
+        print('| الرقم | الصفوف في المصدر |')
+        print('|---|---|')
+        for tok in [t.strip() for t in a.find.split(',') if t.strip()]:
+            v = AN.parse(tok)
+            val = v[0]['value'] if v else to_float(tok)
+            rows = rows_for(val, pnums) if val is not None else []
+            print('| %s | %s |' % (tok, ' · '.join('**%s**' % show(r) for r in rows)
+                                   if rows else '**مفيش صف فيه الرقم ده.**'))
+        print('')
+        print('الصفحة: %s بايت · %d رقم · %s'
+              % (info.get('bytes'), len(pnums), info.get('final_url')))
+        return 0
 
     print('# سياق الأرقام — %s' % (info.get('final_url') or ''))
     print('')

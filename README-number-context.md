@@ -8,6 +8,7 @@ python3 tools/number_context.py --url "https://…/600.xhtml?oid=5054" \
     --line "العزم كان ألفين وتمانية لفة." --line "الارتفاع كان ألف وأربعمية وتمانين مللى."
 
 python3 tools/number_context.py --file page.html --lines claims.txt --out ctx.json
+python3 tools/number_context.py --file page.html --find "2677,2190,428"
 python3 tools/number_context.py --self-test
 ```
 
@@ -24,6 +25,16 @@ python3 tools/number_context.py --self-test
 
 أداة بتسأل «الرقم ده في الصفحة؟» بتقول «أه» لـ ٢١٩٠ (موجود، بس في خانة «عدد المنتَج»)
 وبتعدّي الغلط. عشان كده الأداة بتعرض **الصف**، والبني آدم بيشوف الخانة في ثانية.
+
+## `--find`: «الصفحة فيها الرقم ده؟»
+
+بترجّع **صفوف**، مش «أه/لأ»:
+
+```
+| 2677 | مفيش صف فيه الرقم ده. |
+| 2190 | **Units produced: 2190** |
+| 428  | مفيش صف فيه الرقم ده. |
+```
 
 ## إزاي بتلاقي الصف
 
