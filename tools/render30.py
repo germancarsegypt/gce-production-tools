@@ -101,6 +101,37 @@ def latin_gate(cards):
     return hits
 
 
+AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def to_arabic_indic(tok):
+    """نفس الرقم بالأرقام العربي-هندي: 2.3-16 ← ٢٫٣-١٦ · 23 ← ٢٣."""
+    return (tok or "").translate(AR_DIGITS).replace(".", "\u066b")
+
+
+def fix_hint(tok, kind):
+    """البديل جنب كل موضع. بوابة بتقول «لأ» من غير بديل بتتعطّل — الناس بتشيل السطر."""
+    if kind == "digits":
+        return "← اكتبه '%s'" % to_arabic_indic(tok)
+    if kind == "code":
+        return "← اكتبه عربي، والرقم عربي-هندي: '%s'" % to_arabic_indic(tok)
+    if kind == "domain":
+        return "← شيله من الكارت؛ الدومين مكانه وصف اليوتيوب"
+    return "← اكتبه عربي أو شيله"
+
+
+def format_block(hits):
+    """رسالة المنع: كل موضع بالكارت والسطر والحقل، وجنبه البديل اللي يتكتب مكانه."""
+    out = ["BLOCK: %d موضع لاتيني على الشاشة — الرندر واقف قبل أي فريم." % len(hits)]
+    for h in hits[:20]:
+        out.append("  كارت %s / سطر %s / %s: %r  (%s)  %s"
+                   % (h["card"], h["line"], h["field"], h["token"], h["kind"],
+                      fix_hint(h["token"], h["kind"])))
+    out.append("  البديل مكتوب جنب كل سطر فوق: الأرقام عربي-هندي (٢٣ · ٢٫٣-١٦)، "
+               "الأسماء عربي (NGK ← إن جي كيه)، والدومين في وصف اليوتيوب. مفيش allowlist.")
+    return out
+
+
 def bad_chars(txt):
     return [c for c in txt if c not in ALLOWED_CHARS and c != "\n"
             and not any(a <= ord(c) <= b for a, b in ALLOWED_RANGES)]
@@ -271,13 +302,8 @@ def main():
         except OSError:
             report_path = None
 
-        print("BLOCK: %d موضع لاتيني على الشاشة — الرندر واقف قبل أي فريم." % len(latin),
-              flush=True)
-        for h in latin[:20]:
-            print("  كارت %s / سطر %s / %s: %r  (%s)"
-                  % (h["card"], h["line"], h["field"], h["token"], h["kind"]), flush=True)
-        print("  الحل: اكتبه عربي أو عرّبه. أكواد القطع والأرقام بالعربي-هندي"
-              " (2.3-16 ← ٢٫٣-١٦، 23 ← ٢٣). مفيش allowlist ومفيش استثناء.", flush=True)
+        for msg in format_block(latin):
+            print(msg, flush=True)
         if report_path:
             print("  التقرير:", report_path, flush=True)
         return 4

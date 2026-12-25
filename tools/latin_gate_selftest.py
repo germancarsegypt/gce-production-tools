@@ -67,6 +67,24 @@ expect_block("ماركة لاتينية في العنوان", {"lines": 8, "titl
 expect_block("دومين على الكارت", {"lines": 9, "chip": "germancars-eg.com"},
              field="chip", kind="domain")
 
+# ---- الرسالة لازم تقول البديل، مش «ممنوع» وخلاص ----
+def expect_hint(label, card, needle):
+    hits = render30.latin_gate([card])
+    msg = "\n".join(render30.format_block(hits)) if hits else ""
+    ok = needle in msg
+    print("%s %-46s %s" % ("PASS" if ok else "FAIL", label,
+                           "مكتوب" if ok else "البديل مش في الرسالة"))
+    if not ok:
+        FAIL.append(label)
+
+
+expect_hint("الرسالة بتقول ٢٫٣-١٦ بدل 2.3-16", {"lines": 10, "num": "2.3-16"}, "'٢٫٣-١٦'")
+expect_hint("الرسالة بتقول ١٠٣ بدل 103", {"lines": 11, "chip": "EP 103"}, "'١٠٣'")
+expect_hint("الرسالة بتقول الدومين مكانه الوصف",
+            {"lines": 12, "chip": "germancars-eg.com"}, "وصف اليوتيوب")
+expect_hint("الرسالة بتمنع وبسّمة الحقل والسطر",
+            {"lines": 13, "title": "البوجيه NGK"}, "سطر 13 / title")
+
 print()
 if FAIL:
     print("فشل %d حالة: %s" % (len(FAIL), " · ".join(FAIL)))
