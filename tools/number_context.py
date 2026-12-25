@@ -702,9 +702,26 @@ def self_test():
     else:
         print('FAIL  عنوان الصفحة مش موجود')
         bad += 1
+    # مصدر مش مقروء لازم يقول NOT CHECKED — مش «مفيش مطابق»
+    import tempfile
+    d = tempfile.mkdtemp()
+    io.open(os.path.join(d, 'lines.txt'), 'w', encoding='utf-8').write('الـ300 كانت 3 لتر.\n')
+    io.open(os.path.join(d, 'sources.csv'), 'w', encoding='utf-8').write(
+        'line,kind,text,url\n0,مقال,x,http://127.0.0.1:9/dead\n')
+    out_md = os.path.join(d, 'epNN_numbers.md')
+    episode_report(lines_path=os.path.join(d, 'lines.txt'),
+                   sources_path=os.path.join(d, 'sources.csv'), out_md=out_md)
+    md = io.open(out_md, encoding='utf-8').read() if os.path.exists(out_md) else ''
+    if ('NOT CHECKED — المصدر مش مقروء' in md and '⚠️ **المصدر مش مقروء' in md
+            and '\nMATCHED: none\n' not in md):
+        print('PASS  مصدر مش مقروء → NOT CHECKED (مش MATCHED: none)')
+    else:
+        print('FAIL  مصدر مش مقروء: المخرَج مش بيقول NOT CHECKED')
+        bad += 1
     print('—' * 40)
-    print('%d/%d' % (len(cases) + 4 + len(word_cases) - bad,
-                     len(cases) + 4 + len(word_cases)))
+    # ٧ فحوص ثابتة: NEAREST/none · MATCHED بس · PROSE · رقم صغير · NOT CHECKED · العنوان
+    total = len(cases) + 7 + len(word_cases)
+    print('%d/%d' % (total - bad, total))
     return 1 if bad else 0
 
 
@@ -748,23 +765,31 @@ def read_sources(ep=None, path=None):
     return rows, 'sources.csv'
 
 
-def load_page(url, cache_dir):
-    """الصفحة من الكاش لو موجودة — الأرشيف بيرفض بعد كام طلب، والكاش بيمنع التكرار."""
-    import hashlib
+def load_page(url, cache_dir, min_chars=200):
+    """الصفحة من الكاش لو موجودة، وإلا تحميل.
+
+    بترجّع (نص, عنوان, علامات, كيف, خطأ). «كيف» = cache/fetched/failed.
+    **مصدر مش مقروء ≠ مصدر مفيهوش الرقم.** التفرقة دي هي اللي بتمنع تقرير ساكت
+    بيقرا «مفيش دليل» وهو في الحقيقة «الصفحة مقروءتش».
+    """
     os.makedirs(cache_dir, exist_ok=True)
     key = hashlib.sha256(url.encode('utf-8')).hexdigest()[:16]
     path = os.path.join(cache_dir, key + '.html')
     if os.path.exists(path) and os.path.getsize(path) > 512:
         raw = open(path, 'rb').read()
         text, title, marks = scope_text(raw)
-        return text, title, marks, 'cache'
+        if len(text or '') >= min_chars:
+            return text, title, marks, 'cache', None
     raw, info = fetch_raw(url)
     if raw is None:
-        return None, None, None, info.get('error') or 'مش بتحمّل'
+        return None, None, None, 'failed', info.get('error') or 'مش بتحمّل'
+    text, title, marks = scope_text(raw)
+    if len(text or '') < min_chars:
+        return (text, title, marks, 'failed',
+                'نص أقل من %d حرف (%d)' % (min_chars, len(text or '')))
     with open(path, 'wb') as fh:
         fh.write(raw)
-    text, title, marks = scope_text(raw)
-    return text, title, marks, 'fetched'
+    return text, title, marks, 'fetched', None
 
 
 def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, near=3):
@@ -783,10 +808,12 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
     cache = os.path.join(base_dir, 'sources_cache')
     pages = []
     for src in sources:
-        text, title, marks, how = load_page(src['url'], cache)
-        pnums = page_numbers(text, marks) if text else []
+        text, title, marks, how, err = load_page(src['url'], cache)
+        ok = how in ('cache', 'fetched')
+        pnums = page_numbers(text, marks) if ok else []
         pages.append({**src, 'title': title, 'pnums': pnums, 'how': how,
-                      'sents': sentences_of(text) if text else [],
+                      'ok': ok, 'err': err,
+                      'sents': sentences_of(text) if ok else [],
                       'domain': re.sub(r'^https?://(www\.)?', '', src['url']).split('/')[0]})
 
     def uniq_url(rows):
@@ -803,7 +830,7 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
         own = uniq_url([p for p in pages if p['line'] == lineno])
         return own or uniq_url([p for p in pages if not p['line']]) or uniq_url(pages)
 
-    body, stats = [], {'numbers': 0, 'matched': 0, 'none': 0}
+    body, stats = [], {'numbers': 0, 'matched': 0, 'none': 0, 'unchecked': 0}
     for i, line in enumerate(lines, 1):
         found = parse_numbers(line)
         body.append('')
@@ -814,8 +841,20 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
         for f in found:
             stats['numbers'] += 1
             v = f['value']
+            srcs = pool(i)
+            live = [p for p in srcs if p['ok']]
+            dead = [p for p in srcs if not p['ok']]
+            body.append('')
+            body.append('**%s** ← «%s»' % (disp(v), f.get('text') or ''))
+            if not live:
+                # مفيش مصدر اتقرا للسطر ده — «معرفناش» مش «مفيش»
+                stats['unchecked'] += 1
+                body.append('NOT CHECKED — المصدر مش مقروء: %s'
+                            % ' · '.join('%s (%s)' % (d['domain'], d['err'] or 'فشل')
+                                         for d in dead))
+                continue
             matched, prose, near_rows, from_src = [], [], [], None
-            for p in pool(i):
+            for p in live:
                 m, pr, n = sections_for(line, v, p['pnums'], near, p['title'], p['sents'])
                 if m:
                     matched += ['%s (%s)' % (x, p['domain']) for x in m]
@@ -826,10 +865,13 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
                 if n and not near_rows:
                     near_rows = ['%s (%s)' % (x, p['domain']) for x in n]
                     from_src = from_src or p['domain']
-            body.append('')
-            body.append('**%s** ← «%s»%s' % (disp(v), f.get('text') or '',
-                                             (' · من %s' % from_src) if from_src else ''))
+            if from_src:
+                body[-1] = body[-1] + (' · من %s' % from_src)
             body += render_sections(matched, prose, near_rows)
+            if dead:
+                body.append('  ⚠️ ومصدر مش مقروء على السطر ده: %s'
+                            % ' · '.join('%s (%s)' % (d['domain'], d['err'] or 'فشل')
+                                         for d in dead))
             stats['matched' if matched else 'none'] += 1
 
     tag = (os.path.basename(out_md).replace('_numbers.md', '') if out_md
@@ -837,25 +879,31 @@ def episode_report(ep=None, lines_path=None, sources_path=None, out_md=None, nea
     head = ['# %s — الأرقام في السطور' % tag,
             '',
             '**الأداة بتعرض، مش بتحكم.** تحت كل رقم: الصف اللي في المصدر بنصه ومداه.',
-            'MATCHED = الصف فيه الرقم بنصه · MATCHED: none = مفيش صف فيه الرقم، واللي تحت',
-            'ده أقرب حاجة في نفس الخانة — مش دليل.',
+            'MATCHED = الصف فيه الرقم بنصه · PROSE = الرقم في نص الصفحة بجملته ·',
+            'MATCHED: none = الصفحة اتقرت والرقم مش في صف · NEAREST = أقرب حاجة، مش دليل ·',
+            'NOT CHECKED = المصدر مقروءش، فمعرفناش.',
             '',
             '- السطور: %s (%d سطر) · المصادر: %s (%d مصدر)'
             % (lines_name, len(lines), src_name, len(sources)),
-            '- أرقام: %d · مطابق: %d · مفيش مطابق: %d'
-            % (stats['numbers'], stats['matched'], stats['none']),
+            '- أرقام: %d · مطابق: %d · مفيش مطابق: %d · مش متفحص: %d'
+            % (stats['numbers'], stats['matched'], stats['none'], stats['unchecked']),
             '- اتولد: %s' % datetime.now().strftime('%Y-%m-%d %H:%M')]
     for p in uniq_url(pages):
-        head.append('- مصدر: %s — %s%s' % (p['domain'], p['url'],
-                                           ' (كاش)' if p['how'] == 'cache' else ''))
+        if p['ok']:
+            head.append('- مصدر: %s — %s%s' % (p['domain'], p['url'],
+                                               ' (كاش)' if p['how'] == 'cache' else ''))
+        else:
+            head.append('⚠️ **المصدر مش مقروء: %s — %s · مفيش أي فحص اتعمل على المصدر ده**'
+                        % (p['domain'], p['err'] or 'فشل'))
     md = '\n'.join(head + body) + '\n'
 
     out = out_md or os.path.join(ep, '%s_numbers.md' % os.path.basename(ep))
     with io.open(out, 'w', encoding='utf-8') as fh:
         fh.write(md)
     print('التقرير: %s' % out)
-    print('أرقام %d · مطابق %d · مفيش مطابق %d · سطور %d · مصادر %d'
-          % (stats['numbers'], stats['matched'], stats['none'], len(lines), len(sources)))
+    print('أرقام %d · مطابق %d · مفيش مطابق %d · مش متفحص %d · سطور %d · مصادر %d'
+          % (stats['numbers'], stats['matched'], stats['none'], stats['unchecked'],
+             len(lines), len(sources)))
     return 0
 
 
