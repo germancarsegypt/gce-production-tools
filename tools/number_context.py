@@ -266,25 +266,35 @@ def uniq(rows):
     return out
 
 
-def cell_for(line, value, pnums, near=3, title=None):
-    """خانة الجدول لرقم واحد: الصف اللي فيه الرقم، أو الصفوف اللي في نفس الخانة.
+def disp(v):
+    return int(v) if float(v).is_integer() else v
 
-    بترجّع (نص الخانة, صفوف الرقم, صفوف نفس الخانة). ومفيش أي حكم — مفيش «مدعوم» ولا «غلط».
+
+def sections_for(line, value, pnums, near=3, title=None):
+    """(المطابق, القريب) — **قسمين منفصلين، وممنوع يخرجوا في نفس العمود**.
+
+    الخلط بينهم هو غلطة ep97: صف فيه ٢٨٠٠ جانب رقم ٢٠٠٨ بيبان «صف مطابق» لو مفيش
+    فاصل. المطابق قسم، والقريب قسم تاني، و«MATCHED: none» مكتوبة صريحة.
     """
     rows = rows_for(value, pnums)
-    slot = [] if rows else same_slot(line, pnums, near)
     if rows:
-        cell = ' · '.join('**%s**' % show(r, title) for r in rows[:4])
-        if len(rows) > 4:
-            cell += ' · (+%d)' % (len(rows) - 4)
-    elif slot:
-        cell = ('**الرقم ده مش في الصفحة.** الصفوف اللي في نفس الخانة: '
-                + ' · '.join('**%s**' % show(r, title) for r in slot))
+        return (['%s → %s' % (disp(value), show(r, title)) for r in rows[:4]], [])
+    slot = same_slot(line, pnums, near) or nearest(value, pnums, near)
+    return ([], ['%s → %s' % (disp(value), show(r, title)) for r in slot])
+
+
+def render_sections(matched, near_rows):
+    """الشكل اللي العين بتقراه: MATCHED فوق، NEAREST تحت، ومفيش دمج بينهم."""
+    out = []
+    if matched:
+        out.append('MATCHED (الصف فيه الرقم بنصه):')
+        out += ['  - %s' % x for x in matched]
     else:
-        nr = nearest(value, pnums, near)
-        cell = ('**الرقم ده مش في الصفحة.** أقرب أرقام فيها: '
-                + ' · '.join(show(r, title) for r in nr)) if nr else 'الرقم ده مش في الصفحة.'
-    return cell, rows, slot
+        out.append('MATCHED: none')
+        if near_rows:
+            out.append('NEAREST (الرقم مش في الصف — الصف ده مجرد أقرب حاجة):')
+            out += ['  - %s' % x for x in near_rows]
+    return out
 
 
 SELFTEST_PAGE = """<html><head><title>600</title></head><body><h2>Technical data</h2>
@@ -301,24 +311,46 @@ def self_test():
     text, title, marks = scope_text(SELFTEST_PAGE.encode('utf-8'))
     pnums = page_numbers(text, marks)
     cases = [
-        # (السطر, الرقم, لازم الخانة تحتوي إيه)
-        ('العزم كان ألفين وتمانية لفة.', 2008, ['Rated torque', '2800']),
-        ('من صفر لمية في سبعة فاصلة سبعة ثانية.', 7.7, ['Acceleration', '9.7']),
-        ('الارتفاع كان ألف وأربعمية وتمانية وتمانين مللى.', 1488, ['Height', '1485']),
-        ('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى.', 1485, ['Height: 1485 mm']),
-        ('اتعملت منها ألفين ومية وتسعين عربية.', 2190, ['Units produced: 2190']),
+        # (السطر, الرقم, لازم القسم يحتوي إيه, القسم الصح)
+        ('العزم كان ألفين وتمانية لفة.', 2008, ['Rated torque', '2800'], 'nearest'),
+        ('من صفر لمية في سبعة فاصلة سبعة ثانية.', 7.7, ['Acceleration', '9.7'], 'nearest'),
+        ('الارتفاع كان ألف وأربعمية وتمانين مللى.', 1488, ['Height', '1485'], 'nearest'),
+        ('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى.', 1485, ['Height: 1485 mm'],
+         'matched'),
+        ('اتعملت منها ألفين ومية وتسعين عربية.', 2190, ['Units produced: 2190'], 'matched'),
     ]
     bad = 0
-    for line, value, must in cases:
-        cell, rows, slot = cell_for(line, value, pnums, title=title)
-        must = list(must) + [title]        # مدى الصف لازم يبان مع كل صف
-        missing = [m for m in must if m not in cell]
-        verdict = [w for w in ('مدعوم', 'غلط', 'صح ') if w in cell]
-        ok = not missing and not verdict
-        print('%s  %-8s %s' % ('PASS' if ok else 'FAIL', value,
-                               ('ناقص: %s' % missing) if missing else cell[:90]))
-        if not ok:
-            bad += 1
+    for line, value, must, want in cases:
+        matched, nr = sections_for(line, value, pnums, title=title)
+        mine, other = (matched, nr) if want == 'matched' else (nr, matched)
+        blob = ' '.join(mine)
+        why = []
+        if not mine:
+            why.append('القسم %s فاضي' % want)
+        if other:
+            why.append('طلع في القسم التاني كمان')
+        why += ['ناقص: %s' % m for m in must if m not in blob]
+        if title not in blob:
+            why.append('مفيش مدى')
+        why += ['حكم: %s' % w for w in ('مدعوم', 'غلط', 'صح ') if w in blob]
+        print('%s  %-8s %-6s %s' % ('PASS' if not why else 'FAIL', want, value,
+                                    ' · '.join(why) if why else mine[0][:80]))
+        bad += 1 if why else 0
+    # رقم مش موجود → لازم «MATCHED: none» صريحة + قسم NEAREST
+    _m, nr = sections_for('العزم كان ألفين وتمانية لفة.', 2008, pnums, title=title)
+    block = '\n'.join(render_sections(_m, nr))
+    if 'MATCHED: none' in block and 'NEAREST' in block:
+        print('PASS  رقم مش موجود → MATCHED: none + NEAREST')
+    else:
+        print('FAIL  رقم مش موجود مش بيقول MATCHED: none')
+        bad += 1
+    # رقم موجود → MATCHED بس، وممنوع NEAREST
+    m2, n2 = sections_for('اتعملت منها ألفين ومية وتسعين عربية.', 2190, pnums, title=title)
+    if m2 and not n2 and 'NEAREST' not in '\n'.join(render_sections(m2, n2)):
+        print('PASS  رقم موجود → MATCHED بس')
+    else:
+        print('FAIL  رقم موجود طلع NEAREST كمان')
+        bad += 1
     # الرقم اللي في السطر بكلام عربي لازم يتقري صح
     words = AN.parse('الارتفاع كان ألف وأربعمية وخمسة وتمانين مللى')
     got = [f['value'] for f in words]
@@ -333,7 +365,7 @@ def self_test():
         print('FAIL  عنوان الصفحة مش موجود')
         bad += 1
     print('—' * 40)
-    print('%d/%d' % (len(cases) + 2 - bad, len(cases) + 2))
+    print('%d/%d' % (len(cases) + 4 - bad, len(cases) + 4))
     return 1 if bad else 0
 
 
@@ -399,14 +431,14 @@ def main():
         print('# الأرقام دي فين في المصدر — %s%s'
               % ((title + ' · ') if title else '', info.get('final_url') or ''))
         print('')
-        print('| الرقم | الصفوف في المصدر |')
-        print('|---|---|')
         for tok in [t.strip() for t in a.find.split(',') if t.strip()]:
             v = AN.parse(tok)
             val = v[0]['value'] if v else to_float(tok)
             rows = rows_for(val, pnums) if val is not None else []
-            print('| %s | %s |' % (tok, ' · '.join('**%s**' % show(r, title) for r in rows)
-                                   if rows else '**مفيش صف فيه الرقم ده.**'))
+            print('## %s' % tok)
+            print('\n'.join(render_sections(
+                ['%s → %s' % (tok, show(r, title)) for r in rows[:6]], [])))
+            print('')
         print('')
         print('الصفحة: %s بايت · %d رقم · %s'
               % (info.get('bytes'), len(pnums), info.get('final_url')))
@@ -417,30 +449,23 @@ def main():
     print('')
     print('**الأداة بتعرض، مش بتحكم.** كل رقم في السطر، وكل صف في المصدر فيه نفس الرقم.')
     print('')
-    print('| السطر | الرقم | اللي في المصدر |')
-    print('|---|---|---|')
-
     for line in lines:
+        print('## %s' % line)
         found = AN.parse(line)
         entry = {'line': line, 'numbers': []}
         if not found:
-            print('| %s | — | مفيش أرقام في السطر |' % line)
+            print('مفيش أرقام في السطر')
+            print('')
             entry['numbers'] = []
             out['lines'].append(entry)
             continue
         for f in found:
             v = f['value']
-            disp = int(v) if float(v).is_integer() else v
-            cell, rows, slot = cell_for(line, v, pnums, a.near, title)
-            print('| %s | %s | %s |' % (line, disp, cell))
-            entry['numbers'].append({'value': disp, 'text': f['text'], 'unit': f['unit'],
-                                     'found': bool(rows),
-                                     'rows': [{k: r[k] for k in
-                                               ('value', 'token', 'label', 'unit', 'context')}
-                                              for r in rows[:6]],
-                                     'same_slot': [{k: r[k] for k in
-                                                    ('value', 'token', 'label', 'unit', 'context')}
-                                                   for r in slot]})
+            matched, nr = sections_for(line, v, pnums, a.near, title)
+            print('\n'.join(render_sections(matched, nr)))
+            print('')
+            entry['numbers'].append({'value': disp(v), 'text': f['text'], 'unit': f['unit'],
+                                     'matched': matched, 'nearest': nr})
         out['lines'].append(entry)
 
     print('')
