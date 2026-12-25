@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -39,8 +40,33 @@ NEAR_STATIC_MOVING = 10.0
 NEAR_STATIC_DEAD_RUN = 45
 
 # من audio_qc: اللي بيتصلّح لوحده (مستوى الصوت) واللي بيوقف النشر (عيب محتاج بني آدم)
+# سماحية الصوت: ٠.٣ dB مش مسموعة، وهي في حدود تكرار قياس ebur128 نفسه. من غيرها
+# ملف بـ-0.9 dBTP (الحد -1.0) بيتعمل له ترميز صوت + قياسين كاملين على ٠.١ dB.
+LOUD_TOL = 0.3
+
 AUDIO_AUTO = {'quiet', 'loud'}
 AUDIO_BLOCK = {'hum50', 'hum60', 'clipped', 'out_of_phase'}
+
+
+
+def video_signature(path):
+    """بصمة المسار المرئي: لو ما اتغيّرتش، مساره اتنقل زي ما هو ومفيش داعي نعيد قياسه.
+
+    الفرق بين ١٥ و٢١ ثانية للملف الواحد إننا بنعيد `video_qc` (فك ترميز كل الفريمات)
+    تلات مرات على نفس الصورة: مرة قبل، ومرة قبل الصوت، ومرة بعد. لو الصورة ما اتلمستش
+    (audio_fix بينقل المسار بـ-c:v copy)، القياس الأول هو الصحيح.
+    """
+    p = subprocess.run(
+        ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+         '-show_entries', 'stream=codec_name,width,height,nb_frames,avg_frame_rate',
+         '-of', 'json', path], capture_output=True, text=True)
+    try:
+        st = json.loads(p.stdout or '{}').get('streams') or [{}]
+        st = st[0]
+    except ValueError:
+        return None
+    return (st.get('codec_name'), st.get('width'), st.get('height'),
+            st.get('nb_frames'), st.get('avg_frame_rate'))
 
 
 def one(args, dry=False):
@@ -69,6 +95,18 @@ def one(args, dry=False):
     rec['publishable'] = not audio_block
     if audio_block:
         rec['audio_block'] = sorted(audio_block)
+
+    # صوت بره الهدف بـ٠.١ dB مش عيب: بنسمّيه «داخل السماحية» بدل ما نعيد ترميزه.
+    tol_ok = False
+    if rec['flags_before'] == ['loudness'] and rec['lufs_qc'] is not None:
+        lo = QC.LUFS_MIN - LOUD_TOL
+        hi = QC.LUFS_MAX + LOUD_TOL
+        tp_ok = rec['true_peak'] is None or rec['true_peak'] <= QC.TP_MAX + LOUD_TOL
+        tol_ok = lo <= rec['lufs_qc'] <= hi and tp_ok
+        if tol_ok:
+            rec['within_tolerance'] = {'lufs': rec['lufs_qc'], 'tp': rec['true_peak'],
+                                       'tol_db': LOUD_TOL}
+            rec['flags_before'] = []
 
     if not rec['flags_before'] and not (AUDIO_AUTO | AUDIO_BLOCK) & set(rec['audio_before']):
         rec['verdict'] = 'clean'
@@ -117,8 +155,15 @@ def one(args, dry=False):
             return rec
 
     # pass 2 - الصوت لو لسه بره المدى (أو لو الفيديو مش محتاج لمسة أصلاً)
-    q1 = QC.check(cur)
-    aq1 = AQ.analyse(cur)
+    video_touched = bool({'vfr', 'low_fps'} & todo)
+    if video_touched:
+        q1 = QC.check(cur)
+        aq1 = AQ.analyse(cur)
+    else:
+        # الصورة ما اتلمستش لحد هنا: نفس الملف، فنفس القياس. إعادة القياس هنا كانت
+        # بتاكل ~٦ ثواني لكل ملف من غير أي معلومة جديدة.
+        q1 = q0
+        aq1 = aq0
     if 'loudness' in q1.get('flags', []) or (AUDIO_AUTO & set(aq1.get('flags', []))):
         r = AF.fix_one((cur, tmp, lufs, tp, bitrate))
         rec['passes'].append({'tool': 'audio_fix', 'action': r.get('action'),
@@ -140,14 +185,32 @@ def one(args, dry=False):
         shutil.move(cur, final)
     rec['out'] = final
 
-    q2 = QC.check(final)
+    aq2 = AQ.analyse(final)
+    rec['lufs_after_qc'] = aq2.get('lufs')
+
+    # التحقق: لو بصمة المسار المرئي زي ما هي، القياس الأول هو الصح. لو اختلفت (أي أداة
+    # عادت ترميز الصورة)، بنرجع للقياس الكامل — التحقق مش بيتشال، بيتخطى لما ميبقاش له معنى.
+    same_video = (not video_touched) and video_signature(final) == video_signature(path)
+    if same_video:
+        q2 = dict(q0)
+        # أرقام الصوت لازم تيجي من قياس ما بعد الإصلاح، مش من قياس الأصل
+        q2['lufs'] = aq2.get('lufs')
+        q2['tp'] = aq2.get('true_peak_dbtp')
+        q2['flags'] = [f for f in q0.get('flags', []) if f != 'loudness']
+        if (aq2.get('lufs') is not None
+                and not (QC.LUFS_MIN <= aq2['lufs'] <= QC.LUFS_MAX)):
+            q2['flags'] = q2['flags'] + ['loudness']
+        elif aq2.get('true_peak_dbtp') is not None and aq2['true_peak_dbtp'] > QC.TP_MAX:
+            q2['flags'] = q2['flags'] + ['loudness']
+        rec['verify'] = 'video stream untouched — قياس الصورة من الأصل'
+    else:
+        q2 = QC.check(final)
+        rec['verify'] = 'full'
     rec['flags_after'] = q2.get('flags', [])
     rec['fps_after'] = q2.get('fps')
-    rec['lufs_after'] = q2.get('lufs')
-
-    aq2 = AQ.analyse(final)
+    rec['lufs_after'] = q2.get('lufs') if q2.get('lufs') is not None else aq2.get('lufs')
+    rec['tp_after'] = q2.get('tp') if q2.get('tp') is not None else aq2.get('true_peak_dbtp')
     rec['audio_after'] = aq2.get('flags', [])
-    rec['lufs_after_qc'] = aq2.get('lufs')
     block_after = AUDIO_BLOCK & set(rec['audio_after'])
     rec['publishable'] = not block_after
     if block_after:
