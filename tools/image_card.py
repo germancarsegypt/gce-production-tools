@@ -18,6 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gate_freeze import gate as gate_check
 
 FONT = 'Noto Sans Arabic'
+PANEL = (226, 211, 178)      # لوحة فاتحة (أغمق من الكريمي عشان تبان كارت) للصور العريضة
+PANEL_FONT = '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf'
+INK_ASS = '&H00272C30'       # #302C27 بصيغة ASS (BGR)
 RLM_OPEN, RLM_CLOSE = '\u202b', '\u202c'
 
 
@@ -173,6 +176,21 @@ def prescale_image(image, size, scale, bg, path, keybg=False, crop_aspect=0.0,
         canvas.paste(im2, pos, im2)
     else:
         canvas.paste(im2, pos)
+
+    # صورة عريضة: الصورة بتملأ العرض وبس، فالنص الحر تحتها بيقعد في فراغ بيبيض في نص
+    # الكادر — بيبان زي فيديو اتقطع. فالكابشن بيدخل **كارت ممتلئ** في التلت التحتاني،
+    # والفراغ اللي بعده يبقى شكل مقصود. الصورة الطويلة مش محتاجة ده.
+    img_bottom_final = (pos[1] + im2.height - win_y) / scale
+    panel = None
+    if img_bottom_final < H * 0.55:
+        top_f = max(img_bottom_final + 40, H * 0.56)
+        bot_f = H * 0.85
+        left_f, right_f = W * 0.055, W * 0.945
+        rect = (int(win_x + left_f * scale), int(win_y + top_f * scale),
+                int(win_x + right_f * scale), int(win_y + bot_f * scale))
+        from PIL import ImageDraw
+        ImageDraw.Draw(canvas).rounded_rectangle(rect, radius=int(38 * scale), fill=PANEL)
+        panel = {'top': top_f, 'bottom': bot_f, 'left': left_f, 'right': right_f}
     canvas.save(path)
 
     # إحداثيات الإطار النهائي: النافذة بتتمدد لملء الكادر، فالنسبة 1/scale
@@ -182,8 +200,26 @@ def prescale_image(image, size, scale, bg, path, keybg=False, crop_aspect=0.0,
         'img_h': im2.height / scale,
         'img_w': im2.width / scale,
         'cropped_wide': im.width != orig.width,
+        'panel': panel,
     }
     return path, layout
+
+
+
+def fit_panel_font(lines, max_w, max_h, start=170, floor=52):
+    """أكبر مقاس خط يخلي الكابشن يملأ كارت الصورة العريضة من غير ما يخرج منه."""
+    from PIL import ImageFont
+    fs = start
+    while fs > floor:
+        try:
+            f = ImageFont.truetype(PANEL_FONT, fs)
+        except OSError:
+            return fs
+        widest = max((f.getlength(l) for l in lines), default=0)
+        if widest <= max_w and fs * 1.35 * max(1, len(lines)) <= max_h:
+            return fs
+        fs -= 4
+    return floor
 
 
 def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quality, prescale=0.0, bg='#F5F1E8', preset='medium', keybg=False, gap=0, crop_wide=0.0):
@@ -206,11 +242,24 @@ def build(image, out, lines, size, duration, motion, zoom, fps, font_size, quali
     else:
         src = image
     if layout is not None:
-        # الكابشن تحت آخر بكسل من الصورة على طول — مش معلّق في نص الكادر
         # النص متثبّت بـ\an2 (أسفره عند y)، فمكانه لازم يبقى أسفل الصورة بمقدار
         # ارتفاع سطر كامل + الفاصل، وإلا أول سطر بيركب على آخر جزء من الصورة.
-        y0 = int(layout['img_bottom'] + max(gap, 40) + font_size * 1.35)
-        open(ass, 'w', encoding='utf-8').write(build_ass(lines, size, font_size, y0=y0))
+        lead = font_size * 1.35
+        if layout.get('panel'):
+            # الكابشن جوّه الكارت: النص بيكبر ليملأ اللوحة، ومتوسّط رأسيًا، وحبر غامق
+            p = layout['panel']
+            pw = (p['right'] - p['left']) * 0.88
+            ph = (p['bottom'] - p['top']) * 0.70
+            pfs = fit_panel_font(lines, pw, ph, start=int((p['bottom'] - p['top']) * 0.34))
+            lead = pfs * 1.35
+            mid = (p['top'] + p['bottom']) / 2.0
+            y0 = int(mid - lead * (len(lines) - 1) / 2.0 + lead / 2.0)
+            open(ass, 'w', encoding='utf-8').write(
+                build_ass(lines, size, pfs, color=INK_ASS, outline=0, y0=y0))
+        else:
+            # الكابشن تحت آخر بكسل من الصورة على طول — مش معلّق في نص الكادر
+            y0 = int(layout['img_bottom'] + max(gap, 40) + lead)
+            open(ass, 'w', encoding='utf-8').write(build_ass(lines, size, font_size, y0=y0))
     # upscale first so zoompan moves in sub-pixel steps instead of jumping whole pixels
     pre = f"scale={W*3}:{H*3}:force_original_aspect_ratio=increase,crop={W*3}:{H*3}"
     if motion == 'in':
