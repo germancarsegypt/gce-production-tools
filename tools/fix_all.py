@@ -271,7 +271,10 @@ def main():
     ap.add_argument('--dry-run', dest='dry_run', action='store_true')
     ap.add_argument('--resume', action='store_true')
     ap.add_argument('--jobs', type=int, default=1,
-                    help='عدد الملفات اللي بتتعالج في نفس الوقت (افتراضي 1)')
+                    help='عدد الملفات اللي بتتعالج في نفس الوقت (افتراضي 1). '
+                         'القياس على Actions (٤ معالجات، ٨ مقاطع ٦٠ ثانية): '
+                         '1 = 129 ثانية · 4 = 103 ثانية (-20%%). الفايدة أقل من '
+                         'المتوقع لأن كل ffmpeg بياخد كوراته بنفسه — مفيش 4× هنا.')
     a = ap.parse_args()
 
     files = collect(a.inp)
