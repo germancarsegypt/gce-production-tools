@@ -22,6 +22,8 @@ import shutil
 import sys
 import tempfile
 
+from PIL import Image
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ocr_check as OCR
@@ -32,6 +34,63 @@ CONTEXT_FIELDS = ('kicker', 'sub', 'chip')
 
 def have_tesseract():
     return bool(shutil.which('tesseract'))
+
+
+
+def _ink(img, band):
+    """ماسك الحبر: النص الداكن والذهبي الاتنين تحت ٢٠٠، والكريمي والأبيض فوق."""
+    import numpy as np
+    W, H = img.size
+    box = (int(W * band[0]), int(H * band[1]), int(W * band[2]), int(H * band[3]))
+    a = np.array(img.crop(box).convert('L')).astype(int)
+    return a < 200
+
+
+def title_pixels(frame_path, title, kicker='', band=(0.06, 0.28, 0.94, 0.74)):
+    """مقارنة بكسل لعنوان الكارت — مفيش OCR.
+
+    بنرسم الكارت المتوقع بنفس الستايل بكل حالات التلوين (كلمة ذهبية واحدة في كل حالة،
+    لأن الفريم بيتمسك والكلمة المضيئة بتتغير)، وبناخد أحسن تطابق.
+
+    القياس على كارت حقيقي (فريم من Actions · ١٩٢٠×١٠٨٠):
+        العنوان الصح        IoU = 0.575
+        عنوان تاني (٤ كلمات) IoU = 0.262
+        عنوان مختلف تماماً   IoU = 0.052
+    العتبة 0.45 في النص بينهم.
+
+    **ليه مش تطابق تام:** الشوت بيتعمل بزووم بسيط، فالفريم مش نسخة بكسل من الكارت.
+    عشان كده بنقارن ماسك الحبر مش البكسل نفسه — الزووم البسيط بيأثر أقل على الشكل.
+    """
+    import numpy as np
+    try:
+        import card_styles as CS
+    except Exception as e:
+        return {'ok': None, 'error': 'card_styles مش متاح: %s' % e}
+    frame = Image.open(frame_path)
+    M = _ink(frame, band)
+    if not M.any():
+        return {'ok': None, 'error': 'مفيش حبر في شريط العنوان'}
+    words = (title or '').split()
+    best = None
+    for gi in [None] + [{i} for i in range(len(words))]:
+        tmp = tempfile.mktemp(suffix='.png')
+        try:
+            CS.draw('big', kicker or '', title, '', '', '', gold_idx=gi, out=tmp)
+            img = Image.open(tmp)
+            if img.size != frame.size:
+                img = img.resize(frame.size)
+            N = _ink(img, band)
+            iou = float((M & N).sum()) / max(1, (M | N).sum())
+            if best is None or iou > best[0]:
+                best = (iou, gi)
+        except Exception as e:
+            return {'ok': None, 'error': 'رسم الكارت المتوقع فشل: %s' % e}
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return {'ok': best[0] >= 0.45, 'iou': round(best[0], 3), 'gold': str(best[1])}
 
 
 def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
@@ -55,9 +114,20 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
             imgs = OCR.frames_from_video(video, times, tmp)
             texts = [OCR.ocr_image(p) for p in imgs]
             fields = {}
+            # كارت عنوان: الحكم بالبكسل، مش بالـOCR. الـOCR بيتأثر بنسخة tesseract
+            # (نفس الفريم: 1.00 محلياً و0.27 على الـrunner) — والبكسل مايتأثرش.
+            if (c.get('title') or '').strip() and imgs:
+                px = title_pixels(imgs[len(imgs) // 2], c['title'], c.get('kicker') or '')
+                if px.get('ok') is not None:
+                    fields['title'] = {'expected': c['title'], 'score': px['iou'],
+                                       'word_recall': 1.0 if px['ok'] else 0.0,
+                                       'missing': [], 'ocr_line': 'بكسل: IoU %.3f' % px['iou'],
+                                       'gate': True, 'pass': px['ok'], 'mode': 'pixel'}
+                    if not px['ok']:
+                        ok = False
             for f in GATE_FIELDS + CONTEXT_FIELDS:
                 exp = (c.get(f) or '').strip()
-                if not exp:
+                if not exp or f in fields:
                     continue
                 s = w = 0.0
                 best, missing = '', []
@@ -115,6 +185,10 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
                              d['expected'][:34]), flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    # الحكم النهائي بيتحسب من الحقول نفسها، مش من علم بيتجمّع في اللوب — أي مسار
+    # جديد بيضيف حقل بوابة بيبقى داخل الحكم تلقائي.
+    ok = all(d.get('pass') for r in out_rows for d in r['fields'].values()
+             if d.get('gate'))
     titles = [r for r in out_rows if r.get('title_frame')]
     return {'skipped': None, 'pass': ok, 'min_score': min_score, 'cards': out_rows,
             'title_frames': [r['title_frame'] for r in titles]}
