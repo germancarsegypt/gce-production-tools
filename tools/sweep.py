@@ -161,10 +161,17 @@ def main():
             cmd.append('--resume')
         print('• السحبة: %s' % ' '.join(cmd), flush=True)
         p = subprocess.run(cmd)
-        if p.returncode != 0:
+        # 3 من fix_all معناها «فيه ملفات مش قابلة للنشر» — الإيصال كامل، والملخّص هو
+        # اللي بيقول كام وليه. اللي بيمنع الملخّص هو إن الإيصال نفسه مايتكتبش (1 أو 2).
+        # قبل كده كان أي كود غير صفر بيوقف الملخّص، فأي سحبة فيها ملف وحش كانت
+        # بترجع من غير تقرير.
+        if p.returncode not in (0, 3):
             print('fix_all خرج بـ%d — مش هكمّل ملخّص على إيصال ناقص' % p.returncode,
                   file=sys.stderr)
             return p.returncode
+        if not os.path.exists(rep_path):
+            print('fix_all خلص من غير ما يكتب الإيصال %s' % rep_path, file=sys.stderr)
+            return p.returncode or 1
         rep = json.load(open(rep_path, encoding='utf-8'))
         note = 'من `%s`' % os.path.basename(rep_path)
 

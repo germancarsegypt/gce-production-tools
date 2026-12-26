@@ -24,6 +24,12 @@ THR = 8  # فرق سطوع أقل من كده يعتبر ضجيج ترميز
 def frame(video, at, out):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(at), '-i', video,
                     '-frames:v', '1', out], check=True)
+    if not os.path.exists(out):
+        # ffmpeg بينجح وبيطلع صفر بايت لو الـseek بعد آخر الفيديو. قبل كده كان بيوصل
+        # للخطأ بعد كده على شكل FileNotFoundError على ملف مؤقت — رسالة مالهاش معنى
+        # للمستخدم. دلوقتي بتقول السبب.
+        raise SystemExit('مفيش فريم عند %ss في %s — الـseek بعد آخر الفيديو'
+                         % (at, os.path.basename(video)))
     return out
 
 
@@ -31,7 +37,12 @@ def ndiff(a, b, thr=THR):
     A = Image.open(a).convert('L')
     B = Image.open(b).convert('L')
     if A.size != B.size:
-        return None, 'size %s vs %s' % (A.size, B.size)
+        # المقاسين مختلفين يعني التخطيطين مختلفين — المقارنة بالبكسل مش معناها حاجة.
+        # الأداة دي للكروت اللي بتترسم بـcard_styles (١٩٢٠×١٠٨٠، مسار render30).
+        # كروت image_card (١٠٨٠×١٩٢٠) ليها caption_check.
+        return None, ('المقاس مختلف: الفيديو %dx%d · الكارت المتوقع %dx%d — الأداة دي '
+                      'لكروت card_styles، وكروت image_card ليها caption_check'
+                      % (B.size[0], B.size[1], A.size[0], A.size[1]))
     d = ImageChops.difference(A, B)
     return sum(1 for px in d.getdata() if px > thr), None
 
@@ -57,6 +68,8 @@ def main():
     CS.draw(a.style, a.kicker, a.title, a.sub, a.num, a.chip, out=exp)
     # لازم نرمّز الرندر المتوقع بنفس إعدادات الفيديو، وإلا المقارنة بتقيس ضجيج h264 مش النص
     exp_mp4 = os.path.join(tmp, 'expect.mp4')
+    # الرندر المتوقع ثانية واحدة. لو --at بره الثانية دي، بنقرّبه لجوه بدل ما نكسر.
+    a.at = max(0.0, min(a.at, 0.9))
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-loop', '1', '-i', exp, '-t', '1',
                     '-c:v', 'libx264', '-preset', a.preset, '-crf', str(a.crf),
                     '-pix_fmt', 'yuv420p', '-r', '30', exp_mp4], check=True)

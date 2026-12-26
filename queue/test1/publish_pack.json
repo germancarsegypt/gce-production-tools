@@ -1,0 +1,74 @@
+{
+ "episode": "test1",
+ "stops": [],
+ "draft_only": true,
+ "title": "الطلمبة بتخر زيت",
+ "title_candidates": [
+  {
+   "text": "الطلمبة بتخر زيت",
+   "card": 1,
+   "field": "title"
+  },
+  {
+   "text": "الموتور بيسخن من الزيت",
+   "card": 2,
+   "field": "title"
+  }
+ ],
+ "title_rejected": [
+  {
+   "text": "معلومة",
+   "why": "طول 6 حرف (المسموح 15-60)",
+   "card": 1
+  },
+  {
+   "text": "تحذير",
+   "why": "طول 5 حرف (المسموح 15-60)",
+   "card": 2
+  }
+ ],
+ "description": "المصادر:\n- (أرشيف) سطر 0: Mercedes-Benz 600 archive — https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/600.xhtml?oid=5054\nالموقع: germancars-eg.com\nالمحتوى تعليمي، وبيشرح خطوات الصيانة بالترتيب. الأرقام والخطوات من مصدر مذكور في الوصف.\nالوسوم: معلومة، الطلمبة، الموتور، الزيت",
+ "tags": [
+  "معلومة",
+  "الطلمبة",
+  "الموتور",
+  "الزيت"
+ ],
+ "tag_sources": [
+  {
+   "tag": "معلومة",
+   "card": 1,
+   "field": "kicker"
+  },
+  {
+   "tag": "الطلمبة",
+   "card": 1,
+   "field": "title"
+  },
+  {
+   "tag": "الموتور",
+   "card": 2,
+   "field": "title"
+  },
+  {
+   "tag": "الزيت",
+   "card": 2,
+   "field": "title"
+  }
+ ],
+ "tags_skipped": [],
+ "missing": [],
+ "self_check": {
+  "invented_numbers": [],
+  "marketing_words": [],
+  "ok": true
+ },
+ "sources_rows": [
+  {
+   "line": "0",
+   "kind": "أرشيف",
+   "text": "Mercedes-Benz 600 archive",
+   "url": "https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/600.xhtml?oid=5054"
+  }
+ ]
+}
