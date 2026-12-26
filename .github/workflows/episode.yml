@@ -45,6 +45,19 @@ jobs:
             || sudo apt-get install -y -qq ffmpeg fonts-noto-core tesseract-ocr tesseract-ocr-ara \
             || sudo apt-get install -y -qq ffmpeg fonts-noto-core
           echo "خطوط عربي متاحة:"; fc-list :lang=ar | head -5
+          # الكروت متصممة على NotoSansArabic-Bold بالاسم. لو الحزمة نزّلت وزن تاني بس،
+          # الكارت بيترسم بخط تاني والـOCR مابيقراهوش — والبوابة بتوقف الرندر على
+          # سبب مالوش علاقة بالنص. فبنتأكد من الملف نفسه، وننزّله لو ناقص (OFL).
+          FONT=/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf
+          if [ ! -f "$FONT" ]; then
+            echo "الخط الناقص: $FONT — بننزّله"
+            sudo mkdir -p "$(dirname "$FONT")"
+            sudo curl -fsSL -o "$FONT" \
+              https://github.com/notofonts/arabic/raw/main/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Bold.ttf
+            sudo fc-cache -f >/dev/null
+          fi
+          python3 -c "from PIL import ImageFont; ImageFont.truetype('$FONT', 40); print('خط الكروت موجود:', '$FONT')"
+          python3 -c "from PIL import ImageFont; ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 40); print('خط اللاتيني موجود')
           python3 -m pip install -q --upgrade pip
           python3 -m pip install -q edge-tts numpy opencv-python-headless pillow
 

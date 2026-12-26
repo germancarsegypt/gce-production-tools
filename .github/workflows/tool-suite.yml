@@ -26,6 +26,11 @@ jobs:
           python3 -m pip install -q numpy opencv-python-headless pillow videohash
 
       - name: السويت
+        env:
+          # voice_qc بيفرّغ بالراوتر. من غير التوكن بيفضل «محتاج طريقة تفريغ» — وده
+          # السطر الوحيد اللي كان واقف في السلسلة.
+          GCE_ROUTER_TOKEN: ${{ secrets.GCE_ROUTER_TOKEN }}
+          GCE_ROUTER_URL: ${{ vars.GCE_ROUTER_URL }}
         run: |
           python3 tools/suite.py --out "$RUNNER_TEMP/gce-suite" | tee suite.log
           echo "exit=${PIPESTATUS[0]}"
