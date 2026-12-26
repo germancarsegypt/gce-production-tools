@@ -43,6 +43,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 VIDEO_EXT = {'.mp4', '.mov', '.mkv', '.m4v'}
+
+# اللي بيوقف التسليم. loudness وfreeze مقصودين: صوت مش متطبع وكارت ساكن
+# هما الحالتين اللي بيوصلوا الناس. القايمة دي هي الافتراضي الوحيد — مفيش نسخة
+# تانية منها في أي سكربت، و`--self-test` بيتأكد إن الاتنين لسه موجودين.
+DEFAULT_BLOCKERS = 'loudness,low_fps,stutter,vfr,geometry,freeze,black_start,no_video'
 GATE_VF = 'freezedetect=n=0.0005:d=1.5'
 LUFS_MIN, LUFS_MAX, TP_MAX = -15.0, -13.0, -1.0
 
@@ -194,7 +199,7 @@ def cadence(path):
     return cadence_from(out)
 
 
-def check(path, captions=False):
+def check(path, captions=False, expect_size=(1080, 1920)):
     r = {'file': os.path.basename(path), 'path': path, 'flags': [], 'fix_with': set()}
     info = probe(path)
     streams = info.get('streams', [])
@@ -206,8 +211,11 @@ def check(path, captions=False):
 
     w, h = v.get('width'), v.get('height')
     r['size'] = f'{w}x{h}'
-    if (w, h) != (1080, 1920):
+    if (w, h) != expect_size:
         r['flags'].append('geometry')
+        r['fix_with'].add(
+            'المقاس اللي طلع %dx%d — المطلوب %dx%d. رندر تاني بالمقاس الصح؛ '
+            'مفيش قص ولا تمديد.' % (w, h, expect_size[0], expect_size[1]))
     rf, af = parse_rate(v.get('r_frame_rate', '0/1')), parse_rate(v.get('avg_frame_rate', '0/1'))
     r['fps'] = round(rf, 3) if rf else None
     if rf and af and abs(rf - af) > 0.01 * max(rf, af):
@@ -311,6 +319,14 @@ def self_test():
               f"isolated {cad['isolated_share']}, flagged {flagged}")
         if not good:
             bad += 1
+    # حارس: loudness وfreeze لازم يفضلوا في الافتراضي. لو حد شالهم، الفحص بيقول.
+    need = {'loudness', 'freeze'}
+    have = {x.strip() for x in DEFAULT_BLOCKERS.split(',') if x.strip()}
+    if not need <= have:
+        print('FAIL: الـblockers الافتراضية ضاع منها %s' % sorted(need - have))
+        bad += 1
+    else:
+        print('PASS: loudness وfreeze في الـblockers الافتراضية')
     print('PASS: the stutter check separates clean from padded' if not bad else f'{bad} case(s) failed')
     sys.exit(0 if not bad else 4)
 
@@ -321,12 +337,19 @@ def main():
     ap.add_argument('--file', action='append', default=[])
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--out')
-    ap.add_argument('--fail-on', default='loudness,low_fps,stutter,vfr,geometry,freeze,black_start,no_video',
+    ap.add_argument('--fail-on', default=DEFAULT_BLOCKERS,
                     help='comma list of flags that stop a publish; empty means never fail')
+    ap.add_argument('--expect-size', default='1080x1920',
+                    help='المقاس اللي التصدير المفروض يطلع بيه (افتراضي 1080x1920، عمودي)')
     ap.add_argument('--warn', action='store_true', help='report only, always exit 0')
     ap.add_argument('--self-test', action='store_true',
                     help='build a clean clip and a padded one with lavfi and check the stutter test')
     a = ap.parse_args()
+    try:
+        expect_size = tuple(int(x) for x in a.expect_size.lower().split('x'))
+        assert len(expect_size) == 2
+    except Exception:
+        ap.error('--expect-size لازم يكون زي 1080x1920')
     if a.self_test:
         self_test()
     files = list(a.file)
@@ -340,7 +363,7 @@ def main():
 
     rows = []
     with ThreadPoolExecutor(max_workers=a.workers) as ex:
-        futs = {ex.submit(check, f): f for f in files}
+        futs = {ex.submit(check, f, expect_size=expect_size): f for f in files}
         for fu in as_completed(futs):
             try:
                 rows.append(fu.result())

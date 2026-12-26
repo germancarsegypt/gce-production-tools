@@ -87,14 +87,29 @@ jobs:
           test -d "queue/$EP" || { echo "مفيش queue/$EP — تخطّي"; exit 0; }
           python3 tools/render30.py "queue/$EP"
 
+      # كود ٣ هنا = مفيش تسليم. قبل كده السطر ده كان `--warn ... || true`، يعني العلامة
+      # كانت بتطبع ومحدش بيوقف — بوابة على الورق.
       - name: بوابة الإملاء + فحص الفيديو
         if: ${{ github.event.inputs.episode != '' }}
         run: |
           python3 gates/test_gate.py
-          python3 tools/video_qc.py --dir out --workers 2 --warn --out out/qc.json || true
+          python3 tools/video_qc.py --self-test
+          # الحلقة 1920x1080 (أفقي) — الشورتس هي 1080x1920، وده افتراضي الأداة.
+          python3 tools/video_qc.py --dir out --workers 2 --expect-size 1920x1080 --out out/qc.json
 
+      # التقارير بتطلع دايمًا (حتى لو البوابة وقفت، عشان نعرف ليه) — الفيديو بس
+      # لما البوابة تعدّي. التسليم هو الآرتيفاكت، فده اللي البوابة بتحكم عليه.
       - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: episode-reports
+          path: |
+            out/*.json
+            out/*.md
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: episode-out
           path: out/

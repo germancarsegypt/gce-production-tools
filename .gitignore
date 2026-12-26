@@ -24,3 +24,6 @@ credentials*
 secrets*
 *secret*
 .githooks/private-patterns.txt
+
+# sidecars مولّدة جانب الحلقة (بتتولّد كل رندر)
+queue/*/*_numbers.md

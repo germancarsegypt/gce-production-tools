@@ -241,6 +241,31 @@ def dur(p):
     return float(o.stdout.strip())
 
 
+def delivery_gate(path, qc_out):
+    """بوابة التسليم: بتشغّل video_qc على المخرج وترجّع كوده.
+
+    قرار واحد بس، ومكان واحد: video_qc. مفيش نسخة تانية من نفس الحكم هنا، عشان
+    الأداة والبوابة ما يقدروش يتفقوا على حاجة ويختلفوا على التانية.
+
+    قبل كده الوركفلو كان بينادي `video_qc --warn ... || true` — يعني العلامة كانت
+    بتطبع ومحدش بيوقف. أداة موجودة ومحدش بيفتكرها = مش موجودة.
+    """
+    # الحلقة مقاسها 1920x1080 (أفقي) — ده مش تخمين: `ep97_final.mp4` اللي اتنشر فعلاً
+    # 1920x1080 · 25fps · 123.6 ثانية، والبوابة عدّته clean. الشورتس هي اللي 1080x1920
+    # (افتراضي video_qc). لو المقاس اتغيّر هنا، البوابة هتقول — وده المطلوب منها.
+    here = os.path.dirname(os.path.abspath(__file__))
+    cmd = [sys.executable, os.path.join(here, "video_qc.py"),
+           "--file", path, "--workers", "1", "--expect-size", "%dx%d" % (W, H),
+           "--out", qc_out]
+    print("gate:", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd).returncode
+    if rc == 0:
+        print("gate: passed", flush=True)
+    else:
+        print("gate: STOP (exit %d) — %s مش هيتسلّم" % (rc, os.path.basename(path)), flush=True)
+    return rc
+
+
 def main():
     t0 = time.time()
     ep = sys.argv[1].rstrip("/")
@@ -502,6 +527,10 @@ def main():
                 print("numbers skipped: مفيش lines.txt أو sources.csv في %s" % ep, flush=True)
         except Exception as e:
             print("numbers skipped:", e, flush=True)
+
+    # آخر خطوة: البوابة على الملف اللي بيتسلّم بالظبط. كود ٣ من هنا = مفيش تسليم.
+    return delivery_gate(out, os.path.join(os.environ.get("GCE_OUT", "out"),
+                                           "%s_qc.json" % name))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ skipped.
 |---|---|---|
 | `low_fps` | under 24 fps. A vertical short at 20 fps judders on every phone. | re-render at 30 fps |
 | `vfr` | frame rate is variable | `repair_batch.py` |
-| `geometry` | not 1080x1920 | re-render |
+| `geometry` | not the export's own size (`--expect-size`, default 1080x1920) | re-render at the right size |
 | `loudness` | outside -15..-13 LUFS, or true peak above -1 dBTP | `audio_fix.py` |
 | `silent` | no audio stream | - |
 | `freeze` | a frozen run of 1.5 s or more, using the publish gate's own command | rebuild the scene, never decorate it |
@@ -83,3 +83,24 @@ frames that were never rendered.
 
 **الحصيلة التراكمية على السحبة:** ١٨.٠ ث/ملف → **٧.٠ ث/ملف (-٦١٪)**. على ١٠٠+ ملف:
 ~٣٠ دقيقة تبقى **~١٢ دقيقة**.
+
+## Two export sizes, one rule
+
+The channel ships two things, and they are not the same shape:
+
+| line | size | evidence |
+|---|---|---|
+| episode (long-form) | **1920x1080** | `ep97_final.mp4` as published: 1920x1080, 25 fps, 123.6 s — passes this gate clean (-14.5 LUFS, tp -1.9) |
+| short | **1080x1920** | the vertical library: 1,567 of 3,264 files are 1080x1920 |
+
+So `geometry` is not "vertical or nothing" — it is "the size this export declared". `--expect-size`
+defaults to the short's 1080x1920; `render30.py` passes its own `WxH` because an episode is
+horizontal. Before that knob existed, the gate called every real episode wrong (1920x1080 vs a
+hard-coded 1080x1920) — which is how a gate gets switched off with `--warn || true`.
+
+## Delivery gate
+
+`render30.py` runs this tool as its last step on the file it is about to hand over. Exit 3 there
+means the export does not ship. `.github/workflows/episode.yml` runs it on `out/` and only uploads
+the video artifact when it passes; the JSON/MD reports upload either way so a blocked build still
+says why.
