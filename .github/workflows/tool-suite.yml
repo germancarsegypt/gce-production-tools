@@ -23,7 +23,10 @@ jobs:
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra \
             tesseract-ocr tesseract-ocr-ara
           python3 -m pip install -q --upgrade pip
-          python3 -m pip install -q numpy opencv-python-headless pillow videohash
+          python3 -m pip install -q numpy opencv-python-headless pillow videohash edge-tts faster-whisper
+          # ٤ سكربتات قاموس بتقرا من /downloads بالمسار الثابت. على الـrunner المجلد
+          # مش موجود، والسويت بيكتب فيه المدخلات التجريبية — فلازم يكون موجود وقابل للكتابة.
+          sudo mkdir -p /downloads && sudo chmod 777 /downloads
 
       - name: السويت
         env:
