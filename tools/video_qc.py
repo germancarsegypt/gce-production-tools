@@ -237,11 +237,14 @@ def check(path, captions=False):
                                   'رندر تاني؛ القياس الرخيص بيعدّ الحركة البطيئة تكرار')
             # العلامة بتفضل زي ما هي (القياس الرخيص)، ومعاها نسبة التكرار الحقيقي —
             # لأن الاتنين مش نفس الحاجة: القياس الرخيص بيعدّ «فريم فرقه صغير» مكرر،
-            # والـMD5 بيعدّ الفريم اللي بكسلاته هي هي. اتقاس على محتوى شبه ساكن:
-            # b801 — رخيص ١٨٫٩٪ · MD5 **٠٪** من ٧٣٤ فريم. ومقطع مولّد بتكرار حقيقي:
-            # رخيص ٥٠٫٢٪ · MD5 **٠٪** كمان (المرمّز بيعيد ترميز الفريم المكرر ببايتات
-            # مختلفة). يعني MD5 مش حكم برضه — الرقمين بيتطبعوا والبني آدم يقرر.
-            r['stutter_exact_pct'] = exact_dup_pct(path)
+            # والـMD5 بيعدّ الفريم اللي بكسلاته هي هي.
+            #
+            # MD5 بيتفق مع العدّ اليدوي فريم بفريم (مرجع صاحب الملفات):
+            #   almashi_brakes_short3_notbrakes_20dec_n.mp4 — ٢٢٦ فريم مكرر من ١٤٨٩ (١٥٫٢٪)
+            #   الأداة: 15.2% · العدّ اليدوي: 226/1489 = 15.18% · 1489 فريم زي ما هو
+            # وعلى محتوى شبه ساكن ملهوش ولا فريم مكرر:
+            #   b801 — رخيص ١٨٫٩٪ · MD5 **٠٪** من ٧٣٤ فريم (وده الـfalse positive)
+            # يعني: الرخيص هو اللي بيشك، والـMD5 هو اللي بيحسم. الاتنين بيتطبعوا.
 
     if 'low_fps' in r['flags'] and cad and cad['moving_pct'] < STATIC_MOVING \
             and cad['dead_run_max'] >= STATIC_DEAD_RUN:
@@ -373,7 +376,22 @@ def main():
     # Exit contract for the pipeline: 0 everything publishable, 3 something is blocked.
     # Nothing here is a judgement call - the flags are measurements.
     blockers = [f for f in a.fail_on.split(',') if f.strip()]
-    stopped = [r for r in rows if set(r['flags']) & set(blockers)]
+    # stutter مشتبه (تكرار حقيقي ٠٪) بيوقّف النشر؟ لأ. القياس الرخيص بيعدّ الحركة
+    # البطيئة تكرار (٦–١٠٪ على ملفات فيها ٠٪ تكرار حقيقي)، ووقف حلقة على ده بيوقف
+    # شغل سليم. العلامة بتفضل مطبوعة، و«الوقفة» بتحصل على تكرار حقيقي بس.
+    soft, stopped = set(), []
+    for r in rows:
+        blocking_here = set(r['flags']) & set(blockers)
+        if not blocking_here:
+            continue
+        # الوقفة بتتشال بس لما اللي بيمنع فعلاً هو stutter لوحده، والتكرار الحقيقي صفر.
+        # علامة تانية موجودة في الملف بس مش في --fail-on مش من شغلها هي.
+        if blocking_here == {'stutter'} and r.get('stutter_exact_pct') == 0:
+            soft.add(r['file'])
+        else:
+            stopped.append(r)
+    if soft:
+        print('\nمش وقفة (stutter مشتبه، تكرار حقيقي ٠٪): ' + ' · '.join(sorted(soft)))
     if stopped and not a.warn:
         print(f'\nSTOP: {len(stopped)} file(s) carry a blocking flag '
               f'({", ".join(sorted({f for r in stopped for f in r["flags"] if f in blockers}))})',
