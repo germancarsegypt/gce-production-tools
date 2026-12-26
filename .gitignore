@@ -27,3 +27,8 @@ secrets*
 
 # sidecars مولّدة جانب الحلقة (بتتولّد كل رندر)
 queue/*/*_numbers.md
+
+# مخرجات مولّدة (أدوات بيكتبها جانب مدخلاتها)
+tashkeel.csv
+queue/*/publish_pack.md
+queue/*/publish_pack.json
