@@ -31,7 +31,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ubuntu-22.04 مش latest: بوابة النص اتظبطت على tesseract 4.1.1. على 24.04
+# النسخة 5.x بتقرا نفس الفريم غلط (الكيكر بس، 0.27 مقابل 1.00).
+    # تثبيت النسخة بيشيل متغير مش تحت إيدينا من المعادلة.
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
