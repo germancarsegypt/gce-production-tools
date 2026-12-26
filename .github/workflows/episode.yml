@@ -62,6 +62,15 @@ jobs:
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf && echo "خط اللاتيني موجود"
           python3 -m pip install -q --upgrade pip
           python3 -m pip install -q edge-tts numpy opencv-python-headless pillow
+          # نفس موديل الـOCR اللي البوابة اتظبطت عليه: tessdata_fast. موديل حزمة
+          # apt مختلف — على الـrunner قري كارت سليم «معلومه» بس (0.27) بينما نفس
+          # الفريم محلياً 1.00. الفريم اتشاف بعين والرسم سليم، فالعيب في الموديل.
+          sudo mkdir -p /workspace/tessdata && sudo chmod 777 /workspace/tessdata
+          for L in ara eng; do
+            sudo curl -fsSL -o "/workspace/tessdata/$L.traineddata" \
+              "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$L.traineddata"
+          done
+          ls -l /workspace/tessdata
 
       - name: صوت الحلقة — Edge وإلا الـworker
         # الرندر مش لازمه يولّد صوت. لو الحلقة عندها vo/ جاهز (زي اللي بيطلع من
