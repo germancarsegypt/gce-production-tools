@@ -139,6 +139,24 @@ def motion_and_freezes(path):
     return parse_freezes(out), cadence_from(out)
 
 
+def exact_dup_pct(path):
+    """نسبة الفريمات المكررة **بالضبط** (نفس البكسلات) — مفيش تقدير.
+
+    `dup_pct` من قياس الحركة بيقيس «فريم فرقه صغير»، مش «فريم مكرر». على محتوى شبه
+    ساكن (motion_median ٠٫٠٤) أي فريم بيفرق ٠٫١ بيتحسب «ميت» — وده اللي خلّى الأداة
+    تقول stutter على ملفات ملهاش فريم واحد مكرر (اتأكد بالـMD5: ٠ من ٧٣٤ في b801).
+    القرار هنا على التكرار الحقيقي، زي اللي صاحب الملفات عمله فريم بفريم.
+    """
+    out = run(['ffmpeg', '-nostats', '-v', 'error', '-i', path, '-an', '-sn',
+               '-map', '0:v:0', '-f', 'framehash', '-hash', 'md5', '-'])
+    hs = [l.split(',')[-1].strip() for l in out.splitlines()
+          if l.strip() and not l.startswith('#')]
+    if len(hs) < 10:
+        return None
+    dup = sum(1 for a, b in zip(hs, hs[1:]) if a == b)
+    return round(100.0 * dup / len(hs), 1)
+
+
 def first_frame_dark(path):
     out = subprocess.run(['ffmpeg', '-v', 'error', '-ss', '0.2', '-i', path, '-frames:v', '1',
                           '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True)
@@ -191,10 +209,27 @@ def check(path, captions=False):
     segs, cad = motion_and_freezes(path)
     if cad:
         r['motion'] = cad
-        if (cad['moving_pct'] >= STUTTER_MIN_MOVING and cad['dup_pct'] >= STUTTER_MIN_DUP
-                and cad['isolated_share'] >= STUTTER_MIN_ISOLATED):
+        suspected = (cad['moving_pct'] >= STUTTER_MIN_MOVING
+                     and cad['dup_pct'] >= STUTTER_MIN_DUP
+                     and cad['isolated_share'] >= STUTTER_MIN_ISOLATED)
+        if suspected:
             r['flags'].append('stutter')
-            r['fix_with'].add('re-render from the source at 30 fps - do not interpolate frames')
+            ed = exact_dup_pct(path)
+            r['stutter_exact_pct'] = ed
+            if ed is None or ed > 0:
+                r['fix_with'].add('re-render from the source at 30 fps - do not interpolate frames')
+            else:
+                # القياس الرخيص شاكك، والتكرار الحقيقي صفر. إعادة الرندر هنا بتكلّف
+                # دقايق ومابتصلّحش حاجة — الرسالة بتقول «راجع» مش «اعمل».
+                r['fix_with'].add('stutter مشتبه (تكرار حقيقي ٠٪) — راجع الفريمات قبل أي '
+                                  'رندر تاني؛ القياس الرخيص بيعدّ الحركة البطيئة تكرار')
+            # العلامة بتفضل زي ما هي (القياس الرخيص)، ومعاها نسبة التكرار الحقيقي —
+            # لأن الاتنين مش نفس الحاجة: القياس الرخيص بيعدّ «فريم فرقه صغير» مكرر،
+            # والـMD5 بيعدّ الفريم اللي بكسلاته هي هي. اتقاس على محتوى شبه ساكن:
+            # b801 — رخيص ١٨٫٩٪ · MD5 **٠٪** من ٧٣٤ فريم. ومقطع مولّد بتكرار حقيقي:
+            # رخيص ٥٠٫٢٪ · MD5 **٠٪** كمان (المرمّز بيعيد ترميز الفريم المكرر ببايتات
+            # مختلفة). يعني MD5 مش حكم برضه — الرقمين بيتطبعوا والبني آدم يقرر.
+            r['stutter_exact_pct'] = exact_dup_pct(path)
 
     if 'low_fps' in r['flags'] and cad and cad['moving_pct'] < STATIC_MOVING \
             and cad['dead_run_max'] >= STATIC_DEAD_RUN:
@@ -309,6 +344,8 @@ def main():
             extra = f" {r['lufs']:6.1f} LUFS tp {r['tp'] if r['tp'] is not None else '-':>5}"
         if r.get('motion'):
             extra += f" dup {r['motion']['dup_pct']:4.1f}% mv {r['motion']['moving_pct']:4.1f}%"
+            if r.get('stutter_exact_pct') is not None:
+                extra += f" (MD5 {r['stutter_exact_pct']:.1f}%)"
         print(f"{mark}{r['file'][:44]:46s}{','.join(r['flags'])[:34]:36s}{extra}", flush=True)
         if r['fix_with']:
             print(f'      -> {"; ".join(r["fix_with"])}')
