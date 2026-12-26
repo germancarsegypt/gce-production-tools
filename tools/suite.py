@@ -124,8 +124,8 @@ def chain(d, clip, png, lines, src):
         ('vo_shard', t('vo_shard.py', '--lines', lines, '--out', vo, '--shard', '1', '--shards', '2'),
          lines, vo),
         ('vo_durations', t('vo_durations.py', '--vo', vo), vo, None),
-        ('voice_qc', t('voice_qc.py', '--lines', lines, '--vo-dir', vo,
-                       '--pattern', 'line_{nnn}.wav'), vo, None),
+        # vo_shard بيكتب ep{ep}_l{nn}.wav — نفس الافتراضي بتاع voice_qc، فمابنمررش نمط.
+        ('voice_qc', t('voice_qc.py', '--lines', lines, '--vo-dir', vo), vo, None),
         ('render30', t('render30.py', ep), ep, final),
         ('text_gate', t('text_gate.py', '--video', final, '--cards',
                         o + '/test1_cards.json', '--quiet'), final, None),
