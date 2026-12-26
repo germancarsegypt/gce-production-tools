@@ -37,6 +37,14 @@ jobs:
             sudo curl -fsSL -o "/workspace/tessdata/$L.traineddata" \
               "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$L.traineddata"
           done
+          # tesseract 5 بيفسّر TESSDATA_PREFIX كـ**أب** مجلد tessdata (و4.x كان بيقبل
+          # المجلد نفسه). عشان مانعتمدش على النسخة، بنحط نفس الموديل في مكان النظام
+          # اللي النسختين بيدوّروا فيه.
+          SYS=$(dirname "$(find /usr/share -name 'eng.traineddata' 2>/dev/null | head -1)")
+          if [ -n "$SYS" ] && [ -d "$SYS" ]; then
+            sudo cp /workspace/tessdata/*.traineddata "$SYS"/
+            echo "موديل النظام اتحدّث: $SYS"
+          fi
           ls -l /workspace/tessdata
 
       - name: السويت
