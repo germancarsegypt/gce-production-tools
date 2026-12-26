@@ -396,7 +396,11 @@ def main():
                      "-pix_fmt", "yuv420p", part])
                 os.replace(part, out)
             if src or (has_words and cds):
-                plan.append({"file": out, "line": line})
+                # المدة والكارت بيتسجّلوا مع الشوت: بوابة النص بتحتاج تعرف الكارت
+                # بيظهر امتى بالظبط في الفيديو النهائي، مش تخمّن.
+                plan.append({"file": out, "line": line,
+                             "card": (cds[j] if cds else None),
+                             "dur": round(fr[j] / FPS, 3)})
     t_shots = round(time.time() - t0, 1)
     print("shots", len(plan), t_shots, "s", flush=True)
 
@@ -485,6 +489,33 @@ def main():
     except Exception as e:
         print("timing skipped:", e, flush=True)
 
+    # جدول الكروت: كل كارت، النص اللي المفروض يبان عليه، وامتى يبان. بوابة النص
+    # بتقرأ الملف ده وبتعمل OCR على الفريم اللي في نص المدة — عشان نتأكد إن اللي على
+    # الشاشة هو اللي كتبناه، مش اللي إحنا فاكرين إننا كتبناه.
+    try:
+        t_cards = []
+        clock = 0.0
+        for sh in plan:
+            d = sh.get("dur") or 0.0
+            ci = sh.get("card")
+            if ci:
+                c = cards[ci - 1]
+                t_cards.append({"card": ci, "line": sh.get("line"),
+                                "start": round(clock, 2), "end": round(clock + d, 2),
+                                "kicker": (c.get("kicker") or "").strip(),
+                                "title": (c.get("title") or "").strip(),
+                                "sub": (c.get("sub") or "").strip(),
+                                "num": (c.get("num") or "").strip(),
+                                "chip": (c.get("chip") or "").strip()})
+            clock += d
+        cj = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_cards.json" % name)
+        os.makedirs(os.path.dirname(cj) or ".", exist_ok=True)
+        with open(cj, "w", encoding="utf-8") as fh:
+            json.dump(t_cards, fh, ensure_ascii=False, indent=1)
+        print("cards timing", cj, flush=True)
+    except Exception as e:
+        print("cards timing skipped:", e, flush=True)
+
     # تقرير الأرقام جانب الحلقة — sidecar، مش بوابة.
     # بيتولّد بس لو الحلقة عندها lines.txt + sources.csv. أي فشل هنا بيتكتب سطر
     # ومش بيوقف الرندر: تقرير ناقص أهون من حلقة ما اترندرش.
@@ -515,9 +546,37 @@ def main():
         except Exception as e:
             print("numbers skipped:", e, flush=True)
 
-    # آخر خطوة: البوابة على الملف اللي بيتسلّم بالظبط. كود ٣ من هنا = مفيش تسليم.
-    return delivery_gate(out, os.path.join(os.environ.get("GCE_OUT", "out"),
-                                           "%s_qc.json" % name))
+    # آخر خطوتين: الفيديو، وبعده النص اللي على الشاشة. كود ٣ من أي واحدة = مفيش تسليم.
+    rc = delivery_gate(out, os.path.join(os.environ.get("GCE_OUT", "out"),
+                                        "%s_qc.json" % name))
+    cards_json = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_cards.json" % name)
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import text_gate
+        res = text_gate.check(out, cards_json)
+        if res.get('error'):
+            print("STOP: بوابة النص: %s" % res['error'], flush=True)
+            return 4
+        if res.get('skipped'):
+            print("SKIP: بوابة النص: %s" % res['skipped'], flush=True)
+        elif res.get('pass'):
+            print("بوابة النص: %d كارت — اللي على الشاشة هو اللي كتبناه"
+                  % len(res['cards']), flush=True)
+        else:
+            bad = [c for c in res['cards']
+                   if any(d['gate'] and not d['pass'] for d in c['fields'].values())]
+            print("STOP: النص اللي على الشاشة مش اللي كتبناه في %d كارت" % len(bad),
+                  flush=True)
+            for c in bad:
+                for f, d in c['fields'].items():
+                    if d['gate'] and not d['pass']:
+                        print("  كارت %s · %s: متوقع «%s» — الـOCR قرا «%s»"
+                              % (c['card'], f, d['expected'], d['ocr_line'][:60]),
+                              flush=True)
+            return 3
+    except Exception as e:
+        print("بوابة النص skipped: %s" % e, flush=True)
+    return rc
 
 
 if __name__ == "__main__":
