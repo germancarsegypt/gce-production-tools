@@ -34,7 +34,7 @@ def have_tesseract():
     return bool(shutil.which('tesseract'))
 
 
-def check(video, cards, min_score=0.60, verbose=True):
+def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
     if not have_tesseract():
         return {'skipped': 'مفيش tesseract — النص مش متفحص', 'pass': None, 'cards': []}
     # الفيديو والcards.json بيتكتبوا في نفس الرندر. لو واحد فيهم مش موجود، دي مش
@@ -79,6 +79,17 @@ def check(video, cards, min_score=0.60, verbose=True):
                     ok = False
             row = {'card': c.get('card'), 'line': c.get('line'), 'at': times,
                    'fields': fields}
+            # كارت العنوان بيتحفظ فريمه — الـOCR بيقيس الحضور والوضوح، ومابيفرّقش
+            # بين «غلطة إملائية» و«غلطة قراية» (حرف واحد في كلمة عربية). الفريم
+            # المحفوظ ده اللي حد يبصّ عليه بعينه قبل النشر.
+            if frames_dir and (c.get('title') or '').strip() and len(imgs) >= 2:
+                try:
+                    os.makedirs(frames_dir, exist_ok=True)
+                    dst = os.path.join(frames_dir, 'title_card%02d.png' % int(c.get('card') or 0))
+                    shutil.copyfile(imgs[1], dst)   # فريم النص (٥٠٪ من المدة)
+                    row['title_frame'] = dst
+                except Exception as e:
+                    row['title_frame_error'] = str(e)
             out_rows.append(row)
             if verbose:
                 for f, d in fields.items():
@@ -88,7 +99,9 @@ def check(video, cards, min_score=0.60, verbose=True):
                              d['expected'][:34]), flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return {'skipped': None, 'pass': ok, 'min_score': min_score, 'cards': out_rows}
+    titles = [r for r in out_rows if r.get('title_frame')]
+    return {'skipped': None, 'pass': ok, 'min_score': min_score, 'cards': out_rows,
+            'title_frames': [r['title_frame'] for r in titles]}
 
 
 def main():
@@ -99,9 +112,12 @@ def main():
     ap.add_argument('--min', type=float, default=0.60,
                     help='أقل تشابه مقبول لسطر العنوان (0.60 بيمسك النص البايظ '
                          'وبيسيب ضوضاء الضغط)')
+    ap.add_argument('--frames-dir', default=None,
+                    help='مجلد فريمات كروت العنوان — اللي حد يبصّ عليه بعينه')
     ap.add_argument('--quiet', action='store_true')
     a = ap.parse_args()
-    r = check(a.video, a.cards, a.min, verbose=not a.quiet)
+    r = check(a.video, a.cards, a.min, verbose=not a.quiet,
+              frames_dir=a.frames_dir)
     if a.out:
         json.dump(r, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     if r.get('error'):
@@ -111,6 +127,10 @@ def main():
         print('SKIP: %s' % r['skipped'], flush=True)
         return 0
     n = len(r['cards'])
+    nf = len(r.get('title_frames') or [])
+    if nf:
+        print('كروت العنوان: %d — راجعهم بالعين قبل النشر (الـOCR مش بيفرّق بين غلطة '
+              'إملائية وغلطة قراية)' % nf, flush=True)
     if r['pass']:
         print('بوابة النص: %d كارت — اللي على الشاشة هو اللي كتبناه' % n, flush=True)
         return 0

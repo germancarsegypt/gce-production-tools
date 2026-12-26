@@ -553,7 +553,8 @@ def main():
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import text_gate
-        res = text_gate.check(out, cards_json)
+        frames_dir = os.path.join(os.environ.get("GCE_OUT", "out"), "title_frames")
+        res = text_gate.check(out, cards_json, frames_dir=frames_dir)
         if res.get('error'):
             print("STOP: بوابة النص: %s" % res['error'], flush=True)
             return 4
@@ -562,6 +563,10 @@ def main():
         elif res.get('pass'):
             print("بوابة النص: %d كارت — اللي على الشاشة هو اللي كتبناه"
                   % len(res['cards']), flush=True)
+            nf = len(res.get('title_frames') or [])
+            if nf:
+                print("كروت العنوان: %d — راجعهم بالعين: %s (الـOCR مش بيفرّق بين غلطة "
+                      "إملائية وغلطة قراية)" % (nf, frames_dir), flush=True)
         else:
             bad = [c for c in res['cards']
                    if any(d['gate'] and not d['pass'] for d in c['fields'].values())]
