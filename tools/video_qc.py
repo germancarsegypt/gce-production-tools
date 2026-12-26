@@ -331,6 +331,49 @@ def self_test():
     sys.exit(0 if not bad else 4)
 
 
+def gate_decision(rows, blockers=None):
+    """قرار البوابة الوحيد: (stopped, soft) من صفوف فيها 'flags'.
+
+    مكان واحد بس بيعرف يعني إيه «واقف»: الـCLI، وrender30، وfix_all كلهم بينادوا هنا.
+    لو كل واحد حسبها بنفسه، ملف واحد بياخد حكمين — وده اللي بيخلّي ملف يفضل معلّق.
+
+    soft = stutter لوحده والتكرار الحقيقي صفر: العلامة بتطبع، والنشر مايتوقفش عليها.
+    """
+    blockers = [f.strip() for f in (blockers if blockers is not None else DEFAULT_BLOCKERS).split(',') if f.strip()]
+    soft, stopped = set(), []
+    for r in rows:
+        blocking_here = set(r.get('flags') or []) & set(blockers)
+        if not blocking_here:
+            continue
+        if blocking_here == {'stutter'} and r.get('stutter_exact_pct') == 0:
+            soft.add(r.get('file') or '?')
+        else:
+            stopped.append(r)
+    return stopped, soft
+
+
+def delivery_gate(paths, qc_out=None, expect_size=(1080, 1920)):
+    """بوابة التسليم لأي سكربت بيرندر: بتشغّل الأداة على المخرج وترجّع كودها.
+
+    كود ٣ = الملف مش هيتسلّم. السكربت اللي بيناديها لازم يرجّع الكود ده.
+    """
+    if isinstance(paths, str):
+        paths = [paths]
+    cmd = [sys.executable, os.path.abspath(__file__), "--workers", "1",
+           "--expect-size", "%dx%d" % expect_size]
+    for p in paths:
+        cmd += ["--file", p]
+    if qc_out:
+        cmd += ["--out", qc_out]
+    print("gate:", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd).returncode
+    if rc == 0:
+        print("gate: passed", flush=True)
+    else:
+        print("gate: STOP (exit %d) — مفيش تسليم" % rc, flush=True)
+    return rc
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dir')
@@ -402,17 +445,7 @@ def main():
     # stutter مشتبه (تكرار حقيقي ٠٪) بيوقّف النشر؟ لأ. القياس الرخيص بيعدّ الحركة
     # البطيئة تكرار (٦–١٠٪ على ملفات فيها ٠٪ تكرار حقيقي)، ووقف حلقة على ده بيوقف
     # شغل سليم. العلامة بتفضل مطبوعة، و«الوقفة» بتحصل على تكرار حقيقي بس.
-    soft, stopped = set(), []
-    for r in rows:
-        blocking_here = set(r['flags']) & set(blockers)
-        if not blocking_here:
-            continue
-        # الوقفة بتتشال بس لما اللي بيمنع فعلاً هو stutter لوحده، والتكرار الحقيقي صفر.
-        # علامة تانية موجودة في الملف بس مش في --fail-on مش من شغلها هي.
-        if blocking_here == {'stutter'} and r.get('stutter_exact_pct') == 0:
-            soft.add(r['file'])
-        else:
-            stopped.append(r)
+    stopped, soft = gate_decision(rows, a.fail_on)
     if soft:
         print('\nمش وقفة (stutter مشتبه، تكرار حقيقي ٠٪): ' + ' · '.join(sorted(soft)))
     if stopped and not a.warn:

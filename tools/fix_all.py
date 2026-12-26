@@ -217,6 +217,14 @@ def one(args, dry=False):
     if block_after:
         rec['audio_block'] = sorted(block_after)
 
+    # قرار البوابة — نفس الدالة اللي الـCLI وrender30 بيستخدموها، على نفس القياس
+    # اللي فوق. مفيش قياس تاني ومفيش حكم تاني: ملف واحد ما ياخدش حكمين.
+    q2.setdefault('file', os.path.basename(final))
+    g_stopped, g_soft = QC.gate_decision([q2])
+    rec['gate'] = 'stopped' if g_stopped else ('soft' if g_soft else 'pass')
+    rec['gate_flags'] = sorted(set(q2.get('flags') or [])
+                               & {x.strip() for x in QC.DEFAULT_BLOCKERS.split(',')})
+
     left = AUTO & set(rec['flags_after'])
     if block_after:
         rec['verdict'] = 'not_publishable'
@@ -225,6 +233,9 @@ def one(args, dry=False):
         rec['verdict'] = 'fixed'
     elif rec['near_static'] and set(rec['flags_after']) <= {'low_fps', 'freeze'}:
         rec['verdict'] = 'fixed_but_static'
+    elif g_stopped:
+        rec['verdict'] = 'not_publishable'
+        rec['left'] = rec['gate_flags']
     elif not left:
         rec['verdict'] = 'fixed_but_manual_left'
     else:
@@ -407,7 +418,11 @@ def main():
     if a.dry_run:
         return 0
     print('الإيصال:', rp)
-    bad = counts.get('still_bad', 0) + counts.get('error', 0)
+    bad = counts.get('still_bad', 0) + counts.get('error', 0) + counts.get('not_publishable', 0)
+    if bad:
+        gated = [r['file'] for r in recs if r.get('gate') == 'stopped']
+        if gated:
+            print('بوابة التسليم وقفت %d ملف: %s' % (len(gated), ' · '.join(gated[:5])), flush=True)
     return 3 if bad else 0
 
 

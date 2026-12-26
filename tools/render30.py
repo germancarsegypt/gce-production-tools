@@ -242,28 +242,15 @@ def dur(p):
 
 
 def delivery_gate(path, qc_out):
-    """بوابة التسليم: بتشغّل video_qc على المخرج وترجّع كوده.
+    """بوابة التسليم — التنفيذ في video_qc بس، مش نسخة تانية هنا.
 
-    قرار واحد بس، ومكان واحد: video_qc. مفيش نسخة تانية من نفس الحكم هنا، عشان
-    الأداة والبوابة ما يقدروش يتفقوا على حاجة ويختلفوا على التانية.
-
-    قبل كده الوركفلو كان بينادي `video_qc --warn ... || true` — يعني العلامة كانت
-    بتطبع ومحدش بيوقف. أداة موجودة ومحدش بيفتكرها = مش موجودة.
+    الحلقة 1920x1080 (أفقي): `ep97_final.mp4` اللي اتنشر فعلاً 1920x1080 · 25fps ·
+    123.6 ثانية، والبوابة عدّته clean. الشورتس هي 1080x1920 (افتراضي video_qc).
+    كود ٣ من هنا = الحلقة مش هتتسلّم.
     """
-    # الحلقة مقاسها 1920x1080 (أفقي) — ده مش تخمين: `ep97_final.mp4` اللي اتنشر فعلاً
-    # 1920x1080 · 25fps · 123.6 ثانية، والبوابة عدّته clean. الشورتس هي اللي 1080x1920
-    # (افتراضي video_qc). لو المقاس اتغيّر هنا، البوابة هتقول — وده المطلوب منها.
-    here = os.path.dirname(os.path.abspath(__file__))
-    cmd = [sys.executable, os.path.join(here, "video_qc.py"),
-           "--file", path, "--workers", "1", "--expect-size", "%dx%d" % (W, H),
-           "--out", qc_out]
-    print("gate:", " ".join(cmd), flush=True)
-    rc = subprocess.run(cmd).returncode
-    if rc == 0:
-        print("gate: passed", flush=True)
-    else:
-        print("gate: STOP (exit %d) — %s مش هيتسلّم" % (rc, os.path.basename(path)), flush=True)
-    return rc
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import video_qc
+    return video_qc.delivery_gate([path], qc_out=qc_out, expect_size=(W, H))
 
 
 def main():
