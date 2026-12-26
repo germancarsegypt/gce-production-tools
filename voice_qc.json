@@ -1,0 +1,48 @@
+{
+  "summary": {
+    "lines": 1,
+    "checked": 1,
+    "pass": 0,
+    "retried": 0,
+    "manual_review": 1,
+    "hallucination_suspect": 0,
+    "missing": 0,
+    "threshold": 0.81,
+    "model": "whisper-large-v3",
+    "via": "router",
+    "seconds": 3.4
+  },
+  "lines": [
+    {
+      "n": 1,
+      "file": "line_001.wav",
+      "text": "العزم كان ألفين وتمانية لفة.",
+      "tiebreak": {
+        "model": "whisper-large-v3-turbo",
+        "similarity": 0.3043,
+        "pass": false,
+        "heard": " اشتركوا في القناة"
+      },
+      "verdict": "manual_review",
+      "reason": "similarity_below_threshold",
+      "attempts": 1,
+      "heard": " اشتركوا في القناة",
+      "similarity": 0.3043,
+      "codes": {
+        "codes": [],
+        "missing": [],
+        "unverified": [],
+        "pass": true
+      },
+      "words_missing": [
+        "العزم",
+        "كان",
+        "ألفين",
+        "وتمانية",
+        "لفة."
+      ],
+      "diff": "العزمكانالفينوتماني ⟷ اشتركوافيالقناه",
+      "cached": false
+    }
+  ]
+}
