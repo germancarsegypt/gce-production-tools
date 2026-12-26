@@ -77,6 +77,22 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
                              'gate': f in GATE_FIELDS, 'pass': passed}
                 if f in GATE_FIELDS and not passed:
                     ok = False
+            # لو العنوان ضاع، جرّب psm 6 (بلوك نص واحد) على نفس الفريمات. نسخة
+            # tesseract على السيرفرات بتختلف في تجزئة الصفحة الافتراضية: نفس الفريم
+            # بالظبط قري محلياً 1.00 وعلى الـrunner 0.27 — نفس الصورة ونفس الموديل.
+            tf = fields.get('title')
+            if tf and not tf['pass']:
+                retry = [OCR.ocr_image(p, psm=6) for p in imgs]
+                s2 = w2 = 0.0
+                best2, miss2 = '', []
+                for text in retry:
+                    s_i, best_i = OCR.score(tf['expected'], text.splitlines())
+                    w_i, miss_i = OCR.words(tf['expected'], text)
+                    if (s_i, w_i) > (s2, w2):
+                        s2, w2, best2, miss2 = s_i, w_i, best_i, miss_i
+                if s2 > tf['score']:
+                    tf.update({'score': s2, 'word_recall': w2, 'ocr_line': best2,
+                               'missing': miss2, 'pass': s2 >= min_score, 'psm': 6})
             row = {'card': c.get('card'), 'line': c.get('line'), 'at': times,
                    'fields': fields}
             # كارت العنوان بيتحفظ فريمه — الـOCR بيقيس الحضور والوضوح، ومابيفرّقش

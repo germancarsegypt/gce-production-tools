@@ -24,15 +24,17 @@ def norm_ar(s):
     return re.sub(r'\s+', ' ', s).strip().lower()
 
 
-def ocr_image(path, lang='ara+eng'):
+def ocr_image(path, lang='ara+eng', psm=None):
     # TESSDATA_PREFIX بيتظبط بس لو المجلد موجود. على Actions الـtraineddata بييجي من
     # حزمة tesseract-ocr-ara في مكانه الافتراضي، ولو فرضنا /workspace/tessdata هدر
     # هيفشل هناك من غير سبب.
     env = dict(os.environ)
     if os.path.isdir(TESSDATA):
         env['TESSDATA_PREFIX'] = TESSDATA
-    p = subprocess.run(['tesseract', path, '-', '-l', lang],
-                       capture_output=True, text=True, env=env, timeout=300)
+    cmd = ['tesseract', path, '-', '-l', lang]
+    if psm is not None:
+        cmd += ['--psm', str(psm)]
+    p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
     return p.stdout
 
 
