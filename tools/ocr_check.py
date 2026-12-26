@@ -31,7 +31,10 @@ def ocr_image(path, lang='ara+eng', psm=None):
     env = dict(os.environ)
     if os.path.isdir(TESSDATA):
         env['TESSDATA_PREFIX'] = TESSDATA
-    cmd = ['tesseract', path, '-', '-l', lang]
+    # --oem 1 = محرك LSTM بس. الافتراضي بيختلف بين نسخ tesseract: 4.1.1 عندي بتقرا
+    # الكارت صح، و5.x على الـrunner قريت الكيكر بس (0.27 على نفس الفريم بالظبط).
+    # تثبيت المحرك بيشيل افتراضي النسخة من المعادلة.
+    cmd = ['tesseract', path, '-', '-l', lang, '--oem', '1']
     if psm is not None:
         cmd += ['--psm', str(psm)]
     p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
