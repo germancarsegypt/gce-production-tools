@@ -27,6 +27,8 @@ import json
 import math
 import os
 import subprocess
+
+import measure_cache as MC
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -65,27 +67,8 @@ def probe(path):
 
 
 def ebur128(path):
-    rc, _, err = run(['ffmpeg', '-v', 'info', '-nostats', '-i', path,
-                      '-af', 'ebur128=peak=true', '-f', 'null', '-'])
-    I = TP = LRA = None
-    for line in err.splitlines():
-        s = line.strip()
-        if s.startswith('I:') and 'LUFS' in s and I is None:
-            try:
-                I = float(s.split()[1])
-            except Exception:
-                pass
-        if s.startswith('LRA:') and LRA is None:
-            try:
-                LRA = float(s.split()[1])
-            except Exception:
-                pass
-        if s.startswith('Peak:') and 'dBFS' in s:
-            try:
-                TP = float(s.split()[1])
-            except Exception:
-                pass
-    return I, TP, LRA
+    """(I, TP, LRA) — التنفيذ في measure_cache، عشان نفس الملف مايتقاسش مرتين."""
+    return MC.ebur128(path)
 
 
 def pcm(path, channels=1):

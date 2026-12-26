@@ -9,6 +9,8 @@ Usage:
   python3 audio_fix.py fix  --in DIR --out OUTDIR [--workers 4] [--lufs -14] [--tp -1.5]
 """
 import argparse, json, os, re, subprocess, time
+
+import measure_cache as MC
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 VIDEO_EXT = {'.mp4', '.mov', '.mkv', '.m4v', '.webm'}
@@ -28,18 +30,8 @@ def has_audio(path):
 
 
 def measure(path):
-    """Integrated LUFS + true peak (dBTP) via ebur128."""
-    rc, out, err = run(['ffmpeg', '-v', 'info', '-nostats', '-i', path,
-                        '-af', 'ebur128=peak=true', '-f', 'null', '-'], timeout=3600)
-    I = TP = None
-    for line in err.splitlines():
-        s = line.strip()
-        if s.startswith('I:') and 'LUFS' in s:
-            m = re.search(r'I:\s*(-?\d+(?:\.\d+)?)', s)
-            if m: I = float(m.group(1))
-        if s.startswith('Peak:') and 'dBFS' in s:
-            m = re.search(r'Peak:\s*(-?\d+(?:\.\d+)?)', s)
-            if m: TP = float(m.group(1))
+    """Integrated LUFS + true peak — نفس قياس audio_qc، ومن نفس الذاكرة."""
+    I, TP, _ = MC.ebur128(path)
     return I, TP
 
 
