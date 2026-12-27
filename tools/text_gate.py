@@ -104,15 +104,49 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
     rows = json.load(open(cards, encoding='utf-8'))
     tmp = tempfile.mkdtemp(prefix='textgate_')
     out_rows, ok = [], True
+
+    # الـOCR هو أبطأ حاجة في البوابة (٦٢٪ من وقتها على حلقة حقيقية). كل نداء مستقل
+    # تماماً — نفس الصورة، نفس الحكم، مفيش حالة مشتركة — فبنشغّلهم على كورات الجهاز
+    # بدل واحد ورا التاني. **الحكم مايتغيرش:** نفس الصور، نفس النتائج، ونفس اختيار
+    # «أحسن قراية». GCE_OCR_WORKERS=1 بيرجّعه لطريقة واحدة ورا التانية للمقارنة.
+    from concurrent.futures import ThreadPoolExecutor
     try:
+        _workers = int(os.environ.get('GCE_OCR_WORKERS') or 0)
+    except ValueError:
+        _workers = 0
+    if not _workers:
+        _workers = min(4, os.cpu_count() or 1)
+
+    def _ocr_job(job):
+        path, psm = job
+        return OCR.ocr_image(path, psm=psm) if psm else OCR.ocr_image(path)
+
+    def _ocr_many(jobs):
+        if not jobs:
+            return {}
+        if _workers <= 1:
+            return {j: _ocr_job(j) for j in jobs}
+        with ThreadPoolExecutor(max_workers=_workers) as ex:
+            return dict(zip(jobs, ex.map(_ocr_job, jobs)))
+
+    try:
+        # كل الفريمات الأول، وبعدين كل الـOCR مع بعض — بدل كارت كارت.
+        prep = []
         for c in rows:
             # تلات فريمات مش فريم واحد: الكارت بيتحرك والكلمة المضيئة بتتغير، وفريم واحد
             # ممكن يقع في لحظة انتقال. بناخد أحسن قراية لكل حقل — القرار على أحسن
             # لحظة، مش على حظ اللحظة اللي وقعت.
             t0, t1 = float(c['start']), float(c['end'])
             times = [round(t0 + (t1 - t0) * f, 2) for f in (0.25, 0.5, 0.75)]
-            imgs = OCR.frames_from_video(video, times, tmp)
-            texts = [OCR.ocr_image(p) for p in imgs]
+            # مجلد لكل كارت: frames_from_video بيكتب أسماء فريمات متكررة، ومن غير
+            # كده الكارت التاني بيدهس فريمات الأول (الـOCR بقى بيتنادى بعدين).
+            sub = os.path.join(tmp, 'c%03d' % (len(prep) + 1))
+            os.makedirs(sub, exist_ok=True)
+            prep.append((c, times, OCR.frames_from_video(video, times, sub)))
+        cache = _ocr_many([(p, None) for (_c, _t, imgs) in prep for p in imgs])
+
+        for c, times, imgs in prep:
+            texts = [cache[(p, None)] for p in imgs]
             fields = {}
             # كارت عنوان: الحكم بالبكسل **لما البكسل يبقى دليل**، وبالـOCR لما لأ.
             # البكسل اتحط أصلاً عشان الـOCR بيتأثر بنسخة tesseract (نفس الفريم: 1.00
@@ -157,7 +191,9 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
             # بالظبط قري محلياً 1.00 وعلى الـrunner 0.27 — نفس الصورة ونفس الموديل.
             tf = fields.get('title')
             if tf and not tf['pass']:
-                retry = [OCR.ocr_image(p, psm=6) for p in imgs]
+                _jobs6 = [(p, 6) for p in imgs]
+                cache.update(_ocr_many(_jobs6))
+                retry = [cache[j] for j in _jobs6]
                 s2 = w2 = 0.0
                 best2, miss2 = '', []
                 for text in retry:
