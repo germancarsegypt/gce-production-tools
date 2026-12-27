@@ -39,6 +39,9 @@ import hashlib
 import json
 import os
 import re
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lines_io  # noqa: E402
 import shlex
 import subprocess
 import sys
@@ -385,8 +388,8 @@ def main() -> int:
     if not via:
         raise SystemExit("مفيش طريقة تفريغ: حط GROQ_API_KEY أو GCE_ROUTER_URL+GCE_ROUTER_TOKEN")
 
-    with open(args.lines, encoding="utf-8") as f:
-        lines = [l.strip() for l in f if l.strip()]
+    # نفس مصدر الترقيم بتاع vo_shard بالظبط — العناوين مش سطور.
+    lines = lines_io.read_lines(args.lines)
     only = {int(x) for x in re.findall(r"\d+", args.only)} if args.only else None
     code_dict = load_code_dict(args.codes)
     tr = Transcriber(via, args.model, DEFAULT_LANG, args.min_interval, args.cache)

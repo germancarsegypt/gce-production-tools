@@ -25,6 +25,9 @@ import argparse
 import asyncio
 import os
 import re
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lines_io  # noqa: E402
 import subprocess
 import sys
 import time
@@ -100,10 +103,17 @@ def main():
                     help="وقفة بعد كل سطر داخل الشريحة (الافتراضي ٢ بدل ٥.٥)")
     ap.add_argument("--conc", type=int, default=3,
                     help="أسطر متوازية في نفس العملية. ٨ بتحظر، ٣ آمنة (اتقاس)")
+    ap.add_argument("--renumber", action="store_true",
+                    help="اسمح بالترقيم الجديد حتى لو فيه wav بأرقام قديمة (بيزح الصوت)")
     a = ap.parse_args()
 
     ep = a.ep or re.sub(r"\D", "", os.path.dirname(os.path.abspath(a.lines))) or "0"
-    lines = [l.strip() for l in open(a.lines, encoding="utf-8") if l.strip()]
+    # العناوين (`== s166 ...`) مش سطور كلام: بتتشال قبل الترقيم من مكان واحد
+    # (lines_io). قبل كده كانت بتتصوّر صوت وبتزح ترقيم السطور.
+    lines = lines_io.read_lines(a.lines)
+    warn = lines_io.guard_renumber(a.lines, a.out, ep, force=a.renumber)
+    if warn:
+        raise SystemExit(warn)
     mine = [(i, t) for i, t in enumerate(lines, 1) if (i - 1) % a.shards == a.shard]
     os.makedirs(a.out, exist_ok=True)
 
