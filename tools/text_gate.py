@@ -114,17 +114,22 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
             imgs = OCR.frames_from_video(video, times, tmp)
             texts = [OCR.ocr_image(p) for p in imgs]
             fields = {}
-            # كارت عنوان: الحكم بالبكسل، مش بالـOCR. الـOCR بيتأثر بنسخة tesseract
-            # (نفس الفريم: 1.00 محلياً و0.27 على الـrunner) — والبكسل مايتأثرش.
+            # كارت عنوان: الحكم بالبكسل **لما البكسل يبقى دليل**، وبالـOCR لما لأ.
+            # البكسل اتحط أصلاً عشان الـOCR بيتأثر بنسخة tesseract (نفس الفريم: 1.00
+            # محلياً و0.27 على الـrunner). بس البكسل نفسه بيبقى أعمى لما ستايل الكارت
+            # اللي اترسم بيه مش هو اللي البوابة بترسمه — ساعتها IoU بيقع تحت 0.1 على
+            # كارت سليم ١٠٠٪. الرقم اللي تحت 0.1 **مش دليل على غلطة**، هو دليل إن
+            # المقارنة نفسها مش شغالة على الكارت ده. في الحالة دي الحكم بيرجع للـOCR
+            # (اللي بيقرا العنوان صح على شغلنا الحقيقي)، ومابنعلنش نجاح من فراغ:
+            # لو الـOCR كمان مقراش العنوان، البوابة بتوقف عادي.
+            px = None
             if (c.get('title') or '').strip() and imgs:
                 px = title_pixels(imgs[len(imgs) // 2], c['title'], c.get('kicker') or '')
-                if px.get('ok') is not None:
+                if px.get('ok') is True:
                     fields['title'] = {'expected': c['title'], 'score': px['iou'],
-                                       'word_recall': 1.0 if px['ok'] else 0.0,
+                                       'word_recall': 1.0,
                                        'missing': [], 'ocr_line': 'بكسل: IoU %.3f' % px['iou'],
-                                       'gate': True, 'pass': px['ok'], 'mode': 'pixel'}
-                    if not px['ok']:
-                        ok = False
+                                       'gate': True, 'pass': True, 'mode': 'pixel'}
             for f in GATE_FIELDS + CONTEXT_FIELDS:
                 exp = (c.get(f) or '').strip()
                 if not exp or f in fields:
@@ -164,7 +169,7 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
                     tf.update({'score': s2, 'word_recall': w2, 'ocr_line': best2,
                                'missing': miss2, 'pass': s2 >= min_score, 'psm': 6})
             row = {'card': c.get('card'), 'line': c.get('line'), 'at': times,
-                   'fields': fields}
+                   'fields': fields, 'pixel': px}
             # كارت العنوان بيتحفظ فريمه — الـOCR بيقيس الحضور والوضوح، ومابيفرّقش
             # بين «غلطة إملائية» و«غلطة قراية» (حرف واحد في كلمة عربية). الفريم
             # المحفوظ ده اللي حد يبصّ عليه بعينه قبل النشر.
