@@ -137,6 +137,9 @@ def chain(d, clip, png, lines, src):
                              '--out', o + '/nc.md'), lines, o + '/nc.md'),
         ('claim_check', t('claim_check.py', '--file', lines, '--claims', lines), lines, None),
         ('publish_pack', t('publish_pack.py', '--episode', ep), ep, None),
+        # أوركسترا الموارد: نداء حقيقي لكل مورد. اللي مفتاحه مش موجود بيقول
+        # «مش متسجل» مش «واقع»، والبدائل المحلية (edge-tts) بتفضل شغالة دايماً.
+        ('providers', t('providers.py', '--health'), None, None),
         ('latin_gate_selftest', t('latin_gate_selftest.py'), None, None),
         ('test_gate', [py, os.path.join(REPO, 'gates', 'test_gate.py')], None, None),
         ('caption_spellcheck', [py, os.path.join(REPO, 'gates', 'caption_spellcheck.py'),

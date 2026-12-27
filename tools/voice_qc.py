@@ -42,6 +42,7 @@ import re
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lines_io  # noqa: E402
+import providers  # noqa: E402
 import shlex
 import subprocess
 import sys
@@ -385,6 +386,22 @@ def main() -> int:
         raise SystemExit("GROQ_API_KEY مش موجود")
     if via == "router" and not (os.environ.get("GCE_ROUTER_URL") and os.environ.get("GCE_ROUTER_TOKEN")):
         raise SystemExit("GCE_ROUTER_URL / GCE_ROUTER_TOKEN مش موجودين")
+    # مفاتيح المشروع في مكان واحد: لو البيئة فاضية، خدها من providers (الخزنة).
+    # على Actions مفيش خزنة، فالسلوك زي ما هو بالظبط.
+    if not via:
+        try:
+            _g = providers.key('groq')
+            _r = providers.key('quota-router-router-token')
+            if _g:
+                os.environ['GROQ_API_KEY'] = _g
+                via = 'groq'
+            elif _r:
+                os.environ.setdefault('GCE_ROUTER_TOKEN', _r)
+                os.environ.setdefault('GCE_ROUTER_URL',
+                                      'https://quota-router.g2512benz.workers.dev')
+                via = 'router'
+        except Exception:
+            pass
     if not via:
         raise SystemExit("مفيش طريقة تفريغ: حط GROQ_API_KEY أو GCE_ROUTER_URL+GCE_ROUTER_TOKEN")
 

@@ -9,8 +9,8 @@
     "missing": 0,
     "threshold": 0.81,
     "model": "whisper-large-v3",
-    "via": "router",
-    "seconds": 3.4
+    "via": "groq",
+    "seconds": 3.2
   },
   "lines": [
     {
