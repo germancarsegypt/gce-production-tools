@@ -69,15 +69,23 @@ def video_signature(path):
             st.get('nb_frames'), st.get('avg_frame_rate'))
 
 
+def _finish(rec):
+    """حكم واحد للسجل الواحد. قبل كده `publishable` كان بيتحسب من الصوت بس و
+    `verdict` من كل حاجة — فسجل واحد كان بيقول «قابل للنشر» و«مش قابل للنشر» في
+    نفس الوقت، واللي بيقرا الإيصال بيلاقي إجابتين."""
+    rec['publishable'] = rec.get('verdict') in ('clean', 'fixed', 'fixed_but_static')
+    return rec
+
+
 def one(args, dry=False):
-    path, outdir, force_fps, crf, lufs, tp, bitrate = args
+    path, outdir, force_fps, crf, lufs, tp, bitrate, expect_size = args
     name = os.path.basename(path)
     base = os.path.splitext(name)[0]
     t0 = time.time()
     rec = {'file': name, 'src': path, 'flags_before': [], 'flags_after': [],
            'passes': [], 'verdict': None, 'out': None}
 
-    q0 = QC.check(path)
+    q0 = QC.check(path, expect_size=expect_size)
     rec['flags_before'] = q0.get('flags', [])
     rec['fps_before'] = q0.get('fps')
     rec['lufs_before'] = q0.get('lufs')
@@ -95,7 +103,6 @@ def one(args, dry=False):
     rec['true_peak'] = aq0.get('true_peak_dbtp')
 
     audio_block = AUDIO_BLOCK & set(rec['audio_before'])
-    rec['publishable'] = not audio_block
     if audio_block:
         rec['audio_block'] = sorted(audio_block)
 
@@ -115,7 +122,7 @@ def one(args, dry=False):
     if not rec['flags_before'] and not (AUDIO_AUTO | AUDIO_BLOCK) & set(rec['audio_before']):
         rec['verdict'] = 'clean'
         rec['seconds'] = round(time.time() - t0, 1)
-        return rec
+        return _finish(rec)
 
     todo = AUTO & set(rec['flags_before'])
     manual = MANUAL & set(rec['flags_before'])
@@ -130,16 +137,25 @@ def one(args, dry=False):
             # إصلاح" ولا هنعدّيه كـ"نضيف" — بنسميه باسمه عشان التقرير يوجه للي محتاج رندر.
             rec['verdict'] = 'near_static'
             rec['manual'] = sorted(manual | {'static_content'})
+        elif manual == {'stutter'} and rec.get('stutter_exact_pct') == 0.0:
+            # نفس القاعدة اللي في المسار التاني، في نفس المكان من الحكم: القياس
+            # الرخيص شاكك والتكرار الحقيقي (MD5 فريم بفريم) صفر. مفيش شغل لبني آدم،
+            # والفلاج بيفضل مكتوب للشفافية. من غير كده نفس الملف كان بيطلع
+            # «manual_only» هنا و«fixed» في المسار التاني — حكمين لملف واحد.
+            rec['verdict'] = 'clean'
+            rec['stutter_false_positive'] = True
+            rec['note'] = ('stutter من القياس الرخيص، والتكرار الحقيقي ٠٪ — مش محتاج '
+                           'مراجعة ولا رندر')
         else:
             rec['verdict'] = 'manual_only'
         rec['seconds'] = round(time.time() - t0, 1)
-        return rec
+        return _finish(rec)
 
     # وضع المعاينة: الحكم من التحليل بس من غير أي تعديل أو كتابة
     if dry:
         rec['verdict'] = 'would_fix'
         rec['seconds'] = round(time.time() - t0, 1)
-        return rec
+        return _finish(rec)
 
     tmp = os.path.join(outdir, '_pass')
     os.makedirs(tmp, exist_ok=True)
@@ -156,12 +172,12 @@ def one(args, dry=False):
             rec['verdict'] = 'error'
             rec['error'] = r.get('error') or 'repair_batch produced no file'
             rec['seconds'] = round(time.time() - t0, 1)
-            return rec
+            return _finish(rec)
 
     # pass 2 - الصوت لو لسه بره المدى (أو لو الفيديو مش محتاج لمسة أصلاً)
     video_touched = bool({'vfr', 'low_fps'} & todo)
     if video_touched:
-        q1 = QC.check(cur)
+        q1 = QC.check(cur, expect_size=expect_size)
         aq1 = AQ.analyse(cur)
     else:
         # الصورة ما اتلمستش لحد هنا: نفس الملف، فنفس القياس. إعادة القياس هنا كانت
@@ -210,7 +226,7 @@ def one(args, dry=False):
             q2['flags'] = q2['flags'] + ['loudness']
         rec['verify'] = 'video stream untouched — قياس الصورة من الأصل'
     else:
-        q2 = QC.check(final)
+        q2 = QC.check(final, expect_size=expect_size)
         rec['verify'] = 'full'
     rec['flags_after'] = q2.get('flags', [])
     rec['fps_after'] = q2.get('fps')
@@ -218,7 +234,6 @@ def one(args, dry=False):
     rec['tp_after'] = q2.get('tp') if q2.get('tp') is not None else aq2.get('true_peak_dbtp')
     rec['audio_after'] = aq2.get('flags', [])
     block_after = AUDIO_BLOCK & set(rec['audio_after'])
-    rec['publishable'] = not block_after
     if block_after:
         rec['audio_block'] = sorted(block_after)
 
@@ -255,7 +270,7 @@ def one(args, dry=False):
         rec['verdict'] = 'still_bad'
         rec['left'] = sorted(left)
     rec['seconds'] = round(time.time() - t0, 1)
-    return rec
+    return _finish(rec)
 
 
 def collect(inp):
@@ -369,6 +384,9 @@ def main():
     ap.add_argument('--lufs', type=float, default=-14.0)
     ap.add_argument('--tp', type=float, default=-1.5)
     ap.add_argument('--bitrate', type=int, default=192)
+    ap.add_argument('--expect-size', dest='expect_size', default='1080x1920',
+                    help='المقاس المتوقع: 1080x1920 للشورتس (افتراضي) · 1920x1080 للطويل. '
+                         'من غيره كل حلقة طويلة بتتعلّم «geometry» وتتحسب مش قابلة للنشر')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--skip', type=int, default=0)
     ap.add_argument('--report', default=None)
@@ -489,7 +507,9 @@ def main():
         else:
             todo.append((i, f))
 
-    payload = [(f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate) for _, f in todo]
+    _w, _h = (int(x) for x in a.expect_size.lower().split('x'))
+    payload = [(f, a.out, a.force_fps, a.crf, a.lufs, a.tp, a.bitrate, (_w, _h))
+               for _, f in todo]
     jobs = max(1, a.jobs)
     if jobs == 1 or len(todo) <= 1:
         for (i, _), args in zip(todo, payload):
