@@ -121,7 +121,10 @@ def chain(d, clip, png, lines, src):
          clip, o + '/cap.mp4'),
         ('silence_cut', [py, os.path.join(REPO, 'pipeline', 'silence_cut.py'),
                          '--in', clip, '--out', o + '/cut.mp4'], clip, o + '/cut.mp4'),
-        ('vo_shard', t('vo_shard.py', '--lines', lines, '--out', vo, '--shard', '1', '--shards', '2',
+        # shards=1: السلسلة كلها على نفس المدخل. كان --shards 2، وvo_shard بياخد سطر
+        # واحد بس من الاتنين، وبعدين voice_qc بيسأل عن الاتنين → «ناقص ١» كل مرة.
+        # العيب في توصيل السلسلة مش في الأداة: نص الشغل بيدخل على اللي بعده.
+        ('vo_shard', t('vo_shard.py', '--lines', lines, '--out', vo, '--shard', '0', '--shards', '1',
                        '--ep', 'test1'),
          lines, vo),
         ('vo_durations', t('vo_durations.py', '--vo', vo), vo, None),
