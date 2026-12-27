@@ -133,6 +133,9 @@ def chain(d, clip, png, lines, src):
         ('render30', t('render30.py', ep), ep, final),
         ('text_gate', t('text_gate.py', '--video', final, '--cards',
                         o + '/test1_cards.json', '--quiet'), final, None),
+        # عدّ الكروت اللي كيكرها بيضيع حسب الستايل — بيقرا cards.csv بس
+        ('kicker_audit', t('kicker_audit.py', '--cards', os.path.join(ep, 'cards.csv')),
+         None, None),
         ('number_context', t('number_context.py', '--lines', lines, '--sources', src,
                              '--out', o + '/nc.md'), lines, o + '/nc.md'),
         ('claim_check', t('claim_check.py', '--file', lines, '--claims', lines), lines, None),
