@@ -80,15 +80,20 @@ def _text_router(prompt, max_tokens):
     tok = key('quota-router-router-token')
     if not tok:
         raise RuntimeError('مفيش مفتاح الراوتر')
+    # خطوات الراوتر: script | sources | voice | voice_qc | tts | stt | image |
+    # render | qc | schedule | upload. «text» مش موجودة — الاسم الصح script،
+    # والرد بيقول مين خدم (provider: gemini).
     st, body = _post(ROUTER.rstrip('/') + '/step',
-                     {'step': 'text', 'input': {'prompt': prompt,
-                                                'max_tokens': max_tokens}},
+                     {'step': 'script', 'input': {'prompt': prompt,
+                                                  'max_tokens': max_tokens}},
                      {'Authorization': 'Bearer ' + tok})
     d = json.loads(body)
+    _LAST_ROUTER[0] = d.get('provider') or d.get('model') or ''
     return d.get('text') or d.get('output') or ''
 
 
 _MODEL_CACHE = {}
+_LAST_ROUTER = ['']
 
 
 def _pick_model(provider, want, url, headers, free_only=False):
@@ -320,12 +325,17 @@ def health():
                          {'Authorization': 'Bearer ' + k})
         return str(json.loads(body).get('result'))[:20]
 
+    def router_script():
+        t = _text_router('قل: تم', 16)
+        return '%s · %s' % (t.strip()[:12], _LAST_ROUTER[0] or '?')
+
     def router_tts():
         tmp = '/tmp/_h_tts.mp3'
         _tts_router('أه', tmp)
         return '%d بايت' % os.path.getsize(tmp)
 
     check('quota-router (tts)', router_tts, 'quota-router-router-token')
+    check('quota-router (script→gemini)', router_script, 'quota-router-router-token')
     check('groq (نص)', groq_chat, 'groq')
     check('openrouter (نص)', or_chat, 'openrouter')
     check('huggingface (نص)', hf_chat, 'huggingface')
