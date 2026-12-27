@@ -83,6 +83,9 @@ def one(args, dry=False):
     rec['lufs_before'] = q0.get('lufs')
     m0 = q0.get('motion') or {}
     rec['motion'] = {k: m0.get(k) for k in ('moving_pct', 'dup_pct', 'dead_run_max')} if m0 else None
+    # القياس الغالي (MD5 فريم بفريم) بيتحسب جوه QC.check، وكان بيضيع: التقرير
+    # بيقول stutter من غير الرقم اللي بيحسم إذا كان حقيقي ولا لأ.
+    rec['stutter_exact_pct'] = q0.get('stutter_exact_pct')
     rec['near_static'] = bool(m0) and (m0.get('moving_pct', 100) < NEAR_STATIC_MOVING
                                        and m0.get('dead_run_max', 0) >= NEAR_STATIC_DEAD_RUN)
 
@@ -168,7 +171,9 @@ def one(args, dry=False):
     if 'loudness' in q1.get('flags', []) or (AUDIO_AUTO & set(aq1.get('flags', []))):
         r = AF.fix_one((cur, tmp, lufs, tp, bitrate))
         rec['passes'].append({'tool': 'audio_fix', 'action': r.get('action'),
-                              'seconds': r.get('seconds'), 'error': r.get('error')})
+                              # audio_fix بيرجّع fix_seconds مش seconds — كان بيتكتب None
+                              'seconds': r.get('seconds') or r.get('fix_seconds'),
+                              'error': r.get('error')})
         cand = r.get('out')
         if not cand or not os.path.exists(cand):
             cand = None
@@ -236,6 +241,14 @@ def one(args, dry=False):
     elif g_stopped:
         rec['verdict'] = 'not_publishable'
         rec['left'] = rec['gate_flags']
+    elif not left and set(rec['flags_after']) == {'stutter'} and rec['stutter_exact_pct'] == 0.0:
+        # القياس الرخيص شاكك، والـMD5 (فريم بفريم) قال صفر مكرر. مفيش شغل مطلوب
+        # من البني آدم هنا: الفلاج بيفضل مكتوب للشفافية، والحكم بيقول «خلص».
+        # في تقرير ١٠٠ ملف، «محتاج مراجعة» على قياس غلط بيدرّب الناس على تجاهل التقرير.
+        rec['verdict'] = 'fixed'
+        rec['stutter_false_positive'] = True
+        rec['note'] = ('stutter من القياس الرخيص، والتكرار الحقيقي ٠٪ — مفيش فريم '
+                       'مكرر، فمفيش حاجة تتعمل')
     elif not left:
         rec['verdict'] = 'fixed_but_manual_left'
     else:
