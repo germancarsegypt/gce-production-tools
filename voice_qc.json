@@ -10,7 +10,7 @@
     "threshold": 0.81,
     "model": "whisper-large-v3",
     "via": "groq",
-    "seconds": 3.4
+    "seconds": 3.2
   },
   "lines": [
     {
@@ -20,8 +20,8 @@
       "verdict": "pass",
       "reason": "",
       "attempts": 1,
-      "heard": " الطلومبة بتخر زيت لما الكوعة تبوض",
-      "similarity": 0.9286,
+      "heard": " الطلومبة بتخر زيت لما الكوع تتبوض",
+      "similarity": 0.8929,
       "codes": {
         "codes": [],
         "missing": [],
@@ -30,6 +30,7 @@
       },
       "words_missing": [
         "الطلمبة",
+        "الكوعة",
         "تبوظ"
       ],
       "diff": "",

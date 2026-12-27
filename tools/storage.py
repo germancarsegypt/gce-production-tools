@@ -70,6 +70,40 @@ def ls(repo, repo_type='dataset', tok_path=None):
     return {'ok': True, 'count': len(files), 'files': files[:50]}
 
 
+LIGHTNING_BASE = os.environ.get('LIGHTNING_STORAGE', '/home/zeus/storage')
+
+
+def lightning_put(host, path, name):
+    """هدف تاني للتخزين: ديسك ستوديو Lightning المجاني، عبر SSH."""
+    import lightning_run as LR
+    dest = LIGHTNING_BASE + '/' + os.path.dirname(name).strip('/')
+    t0 = time.time()
+    mk = LR.remote(host, 'mkdir -p %s' % dest)
+    if mk['rc'] != 0:
+        return {'ok': False, 'target': 'lightning', 'err': mk['out'] + mk['err']}
+    import subprocess
+    with open(path, 'rb') as f:
+        r = subprocess.run(LR.ssh_base(host) + ['cat > %s/%s' % (LIGHTNING_BASE, name)],
+                           stdin=f, capture_output=True, timeout=1800)
+    return {'ok': r.returncode == 0, 'target': 'lightning', 'at': LIGHTNING_BASE + '/' + name,
+            'bytes': os.path.getsize(path), 'seconds': round(time.time() - t0, 1),
+            'err': (r.stderr or b'')[:200].decode('utf8', 'replace')}
+
+
+def lightning_get(host, name, out_dir):
+    import lightning_run as LR
+    import subprocess
+    t0 = time.time()
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, os.path.basename(name))
+    with open(dst, 'wb') as f:
+        r = subprocess.run(LR.ssh_base(host) + ['cat %s/%s' % (LIGHTNING_BASE, name)],
+                           stdout=f, timeout=1800)
+    return {'ok': r.returncode == 0 and os.path.getsize(dst) > 0, 'target': 'lightning',
+            'path': dst, 'bytes': os.path.getsize(dst) if os.path.exists(dst) else 0,
+            'seconds': round(time.time() - t0, 1)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--repo', default=os.environ.get('GCE_HF_REPO', ''))
@@ -81,6 +115,9 @@ def main():
     ap.add_argument('--type', default='dataset', choices=['dataset', 'model'])
     ap.add_argument('--token-file', default=None)
     ap.add_argument('--check', action='store_true')
+    ap.add_argument('--target', default='hf', choices=['hf', 'lightning', 'both'],
+                    help='hf (مستودع خاص) · lightning (ديسك الستوديو عبر SSH) · both (نسختين)')
+    ap.add_argument('--ssh', default=os.environ.get('LIGHTNING_SSH', ''))
     a = ap.parse_args()
 
     if a.check:
@@ -89,6 +126,34 @@ def main():
         who = HfApi(token=t).whoami()
         print({'ok': True, 'user': who.get('name'), 'token': 'شغال'})
         return 0
+    if a.target == 'both':
+        if not (a.ssh and a.repo):
+            print('هدف both محتاج --repo و --ssh مع بعض')
+            return 2
+        if not a.put:
+            print('هدف both للكتابة بس (--put)')
+            return 2
+        name = a.name or os.path.basename(a.put)
+        r1 = put(a.put, a.repo, name, 'dataset', a.token_file)
+        r2 = lightning_put(a.ssh, a.put, name)
+        ok = bool(r1.get('ok')) and bool(r2.get('ok'))
+        print({'ok': ok, 'name': name,
+               'hf': {'ok': r1.get('ok'), 'seconds': r1.get('seconds')},
+               'lightning': {'ok': r2.get('ok'), 'seconds': r2.get('seconds')}})
+        return 0 if ok else 1
+    if a.target == 'lightning':
+        if not a.ssh:
+            print('محتاج --ssh أو LIGHTNING_SSH لهدف lightning')
+            return 2
+        if a.put:
+            r = lightning_put(a.ssh, a.put, a.name or os.path.basename(a.put))
+        elif a.get:
+            r = lightning_get(a.ssh, a.get, a.out)
+        else:
+            print('هدف lightning: --put أو --get بس')
+            return 2
+        print(r)
+        return 0 if r.get('ok') else 1
     if not a.repo:
         print('محتاج --repo (أو GCE_HF_REPO)')
         return 2
