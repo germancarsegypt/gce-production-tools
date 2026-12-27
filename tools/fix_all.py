@@ -312,6 +312,20 @@ def _screen(files, a):
         if r.get('near_static'):
             return (3, -(r.get('dead_run_max') or 0))
         return (2, -(r.get('moving_pct') or 0))
+    # التحقق الحقيقي: القياس الرخيص بيشك، والـMD5 بيحسم. بنشغّله على المشتبهين بس —
+    # هو ده الرقم اللي بيقول كام ملف محتاج إعادة بناء فعلاً، وكام شكّ في الهوا.
+    if a.verify_dup:
+        for r in rows:
+            if not r.get('suspect_stutter'):
+                continue
+            ed = QC.exact_dup_pct(r['src'])
+            r['exact_dup_pct'] = ed
+            r['real_judder'] = bool(ed)
+            print('  تحقق %-38s رخيص dup %4.1f%% → حقيقي %s%%  %s'
+                  % (r['file'][:38], r.get('dup_pct') or 0,
+                     '—' if ed is None else ('%.1f' % ed),
+                     'فيه فريم مكرر' if ed else 'مفيش ولا فريم'), flush=True)
+
     rows.sort(key=key)
     total = round(time.time() - t0, 1)
     counts = {}
@@ -320,6 +334,14 @@ def _screen(files, a):
              else 'freeze' if r.get('freeze_segments') else 'near_static'
              if r.get('near_static') else 'plain')
         counts[k] = counts.get(k, 0) + 1
+    if a.verify_dup:
+        checked = [r for r in rows if r.get('exact_dup_pct') is not None]
+        real = [r for r in checked if r.get('exact_dup_pct')]
+        print('\nالتحقق: %d مشتبه · فيهم فريم مكرر حقيقي %d · شك في الهوا %d'
+              % (len(checked), len(real), len(checked) - len(real)))
+        if real:
+            print('  محتاجين إعادة بناء فعلاً: %s' % ' · '.join(
+                '%s (%s%%)' % (r['file'][:24], r['exact_dup_pct']) for r in real[:8]))
     print('\n%d ملف في %ss (%.1f ثانية للملف)  |  %s' % (
         len(rows), total, total / max(len(rows), 1),
         '  '.join('%s=%d' % kv for kv in sorted(counts.items()))))
@@ -356,6 +378,9 @@ def main():
                     help='مسح سريع (٦ نوافذ ٣ ثواني) لفرز مكتبة كبيرة: يرتّب الملفات '
                          'المشتبهة الأول، ومش بيصلّح ومش بيحكم. الفحص الكامل لسه هو '
                          'الحكم — المسح بيرتّب بس.')
+    ap.add_argument('--verify-dup', dest='verify_dup', action='store_true',
+                    help='مع --screen: قيس التكرار الحقيقي (MD5 فريم بفريم) للمشتبهين. '
+                         'المسح بيقول «ابدأ بده»، والده بيقول «فيه فريم مكرر فعلاً ولا لأ».')
     ap.add_argument('--jobs', type=int, default=1,
                     help='عدد الملفات اللي بتتعالج في نفس الوقت (افتراضي 1). '
                          'القياس على Actions (٤ معالجات، ٨ مقاطع ٦٠ ثانية): '
