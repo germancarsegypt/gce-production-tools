@@ -32,3 +32,6 @@ queue/*/*_numbers.md
 tashkeel.csv
 queue/*/publish_pack.md
 queue/*/publish_pack.json
+
+# مخرجات تشغيل السويت (بتتكتب من جديد كل مرة)
+voice_qc.json
