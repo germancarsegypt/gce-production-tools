@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 from PIL import Image, ImageDraw, ImageFont
@@ -556,15 +557,45 @@ def main():
         except Exception as e:
             print("numbers skipped:", e, flush=True)
 
-    # آخر خطوتين: الفيديو، وبعده النص اللي على الشاشة. كود ٣ من أي واحدة = مفيش تسليم.
-    rc = delivery_gate(out, os.path.join(os.environ.get("GCE_OUT", "out"),
-                                        "%s_qc.json" % name))
+    # آخر خطوتين مستقلتين تماماً: فحص الفيديو، وفحص النص اللي على الشاشة. كل واحدة
+    # بتقرأ نفس الملف وبتكتب ملفاتها لوحدها، ومفيش بينهم أي حالة مشتركة. فبنشغّلهم
+    # مع بعض: الوقت بقى أطولهم مش مجموعهم. **الحكم مايتغيرش** — نفس الكود، نفس الملفات،
+    # نفس النتيجة. اللي بيتغير هو الوقت بس.
     cards_json = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_cards.json" % name)
+    qc_json = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_qc.json" % name)
+    _jobs = {}
+
+    def _run_video_gate():
+        try:
+            _jobs["rc"] = delivery_gate(out, qc_json)
+        except Exception as e:                      # نفس السلوك القديم: استثناء = فشل واضح
+            _jobs["rc_err"] = e
+
+    def _run_text_gate():
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import text_gate
+            _jobs["text"] = text_gate.check(
+                out, cards_json,
+                frames_dir=os.path.join(os.environ.get("GCE_OUT", "out"), "title_frames"))
+        except Exception as e:
+            _jobs["text_err"] = e
+
+    _t0 = time.time()
+    _th = [threading.Thread(target=_run_video_gate), threading.Thread(target=_run_text_gate)]
+    for t in _th:
+        t.start()
+    for t in _th:
+        t.join()
+    print("gates %.1f s" % (time.time() - _t0), flush=True)
+    if "rc_err" in _jobs:
+        raise _jobs["rc_err"]
+    rc = _jobs.get("rc")
+    frames_dir = os.path.join(os.environ.get("GCE_OUT", "out"), "title_frames")
     try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import text_gate
-        frames_dir = os.path.join(os.environ.get("GCE_OUT", "out"), "title_frames")
-        res = text_gate.check(out, cards_json, frames_dir=frames_dir)
+        if "text_err" in _jobs:
+            raise _jobs["text_err"]
+        res = _jobs["text"]
         if res.get('error'):
             print("STOP: بوابة النص: %s" % res['error'], flush=True)
             return 4
