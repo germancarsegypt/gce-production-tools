@@ -1,20 +1,23 @@
-"""تشغيل خطوة على Lightning عبر SSH — الرندر على مورد تاني غير الساندبوكس.
+"""تشغيل حلقة كاملة على ستوديو Lightning عبر SSH — الرندر على مورد تاني.
 
-ليه: الرندر هو أطول خطوة في الإنتاج، ولما الساندبوكس بيبقى مشغول أو واقع الخطوة
-بتقف. الستوديو المجاني على Lightning بيعمل نفس الشغل بـ**٠ كريدت**، والوصول ليه
-SSH عادي — مش API key.
+ليه: الرندر أطول خطوة في الإنتاج، ولما الساندبوكس مشغول أو واقع الخطوة بتقف.
+الستوديو المجاني على Lightning بيعمل نفس الشغل بـ**٠ كريدت**، والوصول SSH عادي.
 
-القياس على ستوديو CPU مجاني (٤ كور): render30 لعملة اختبار = **25.5 ثانية**،
-والناتج 1920×1080 · 30fps · h264+aac.
+القياس (ستوديو CPU مجاني، ٤ كور): حلقة اختبار كاملة = **19.6 ثانية** رايحة جاية
+(رفع 0.7 · رندر ~16 · تنزيل 0.6)، والناتج 1920×1080 · 30fps · h264+aac.
 
 الاستخدام:
-    python3 tools/lightning_run.py --pack /path/pack --out /path/out
-    python3 tools/lightning_run.py --cmd 'nvidia-smi || nproc'
+    python3 tools/lightning_run.py --ssh s_xxx@ssh.lightning.ai --pack ~/episodes/ep97 --out ~/rendered
+    python3 tools/lightning_run.py --ssh ... --pack ~/ep97 --check        # فحص قبل الرفع
+    python3 tools/lightning_run.py --ssh ... --cmd 'nproc; df -h /tmp'
 
-العنوان بياخده من --ssh أو من LIGHTNING_SSH. الستوديو بيرجع لنفس العنوان طول ما
-هو شغال؛ لو اتعمل من الأول العنوان بيتغير.
+الحلقة = مجلد فيه: cards.csv · lines.txt · vo/ (wav + durations.csv).
+اللي بيتنزّل: mp4 + كل الـsidecars اللي render30 بيكتبها (cards.json · qc.json · timing).
+
+المفتاح في ~/.ssh/gce_lightning (أو LIGHTNING_SSH_KEY) — **مفيش مفتاح في الريبو**.
 """
 import argparse
+import json
 import os
 import shlex
 import subprocess
@@ -24,10 +27,10 @@ import time
 DEFAULT_SSH = os.environ.get('LIGHTNING_SSH', '')
 SSH_KEY = os.environ.get('LIGHTNING_SSH_KEY', os.path.expanduser('~/.ssh/gce_lightning'))
 REPO_REMOTE = '~/gce'
-# الـpython الافتراضي في الستوديو (عبر SSH) مش فيه PIL/numpy — اللي فيه هو بيئة
-# الستوديو. من غير المسار ده كل خطوة بتقع بـModuleNotFoundError.
+# الـpython الافتراضي في الستوديو عبر SSH مش فيه PIL/numpy — اللي فيه هو بيئة الستوديو.
 REMOTE_PY = os.environ.get('LIGHTNING_PY',
                            '/home/zeus/miniconda3/envs/cloudspace/bin/python3')
+REQUIRED = [('cards.csv', 'كروت الحلقة'), ('lines.txt', 'السطور'), ('vo', 'الصوت')]
 
 
 def ssh_base(host):
@@ -36,22 +39,15 @@ def ssh_base(host):
             '-o', 'ServerAliveInterval=15', host]
 
 
-def remote(host, cmd, timeout=1800):
+def remote(host, cmd, timeout=3600):
     t0 = time.time()
-    r = subprocess.run(ssh_base(host) + [cmd], capture_output=True, text=True,
-                       timeout=timeout)
+    r = subprocess.run(ssh_base(host) + [cmd], capture_output=True, text=True, timeout=timeout)
     return {'rc': r.returncode, 'out': r.stdout, 'err': r.stderr,
             'seconds': round(time.time() - t0, 1)}
 
 
-def _ssh_e(host):
-    """سطر ssh واحد لـrsync -e. قبل كده كان بيتجمّع غلط وrsync بيرجع 12."""
-    return 'ssh -i %s -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ' \
-           '-o ConnectTimeout=20' % shlex.quote(SSH_KEY)
-
-
 def push(host, local, dest, timeout=1800):
-    """tar فوق ssh — rsync مش مسطب على الستوديو (rc=12)."""
+    """tar فوق ssh — rsync مش مسطب على الستوديو (بيرجع 12)."""
     t0 = time.time()
     tar = subprocess.run(['tar', 'cz', '-C', local, '.'], capture_output=True, timeout=timeout)
     r = subprocess.run(ssh_base(host) + ['mkdir -p %s && tar xz -C %s' % (dest, dest)],
@@ -60,73 +56,131 @@ def push(host, local, dest, timeout=1800):
             'seconds': round(time.time() - t0, 1)}
 
 
-def pull(host, remote_path, local_dir, timeout=1800):
+def pull_dir(host, remote_dir, local_dir, timeout=1800):
     t0 = time.time()
-    r = subprocess.run(ssh_base(host) + ['tar cz -C %s %s' % (os.path.dirname(remote_path),
-                                                             os.path.basename(remote_path))],
+    r = subprocess.run(ssh_base(host) + ['tar cz -C %s .' % remote_dir],
                        capture_output=True, timeout=timeout)
     if r.returncode != 0:
         return {'rc': r.returncode, 'err': (r.stderr or b'')[:300].decode('utf8', 'replace'),
                 'seconds': round(time.time() - t0, 1)}
+    os.makedirs(local_dir, exist_ok=True)
     x = subprocess.run(['tar', 'xz', '-C', local_dir], input=r.stdout, capture_output=True)
     return {'rc': x.returncode, 'seconds': round(time.time() - t0, 1)}
 
 
-def render(host, pack, out, remote_dir='/tmp/gce_render'):
-    """ارفع الباك → ارندر على Lightning → نزّل الفيديو. بيرجّع أرقام كل مرحلة."""
+def check_pack(pack):
+    """إيه اللي ناقص في مجلد الحلقة قبل ما نرفع أي حاجة."""
+    missing = []
+    for name, label in REQUIRED:
+        p = os.path.join(pack, name)
+        if not os.path.exists(p):
+            missing.append({'item': name, 'label': label})
+    vo = os.path.join(pack, 'vo')
+    wavs = []
+    if os.path.isdir(vo):
+        wavs = [f for f in os.listdir(vo) if f.endswith('.wav')]
+        if not wavs:
+            missing.append({'item': 'vo/*.wav', 'label': 'مفيش صوت في المجلد'})
+        if not os.path.exists(os.path.join(vo, 'durations.csv')):
+            missing.append({'item': 'vo/durations.csv',
+                            'label': 'مفيش مدد — شغّل vo_durations.py'})
+    return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': len(wavs)}
+
+
+def render(host, pack, out, base='/tmp/gce_render', keep=False):
+    """ارفع الحلقة → ارندر على Lightning → نزّل mp4 + الـsidecars. بيرجّع سجل المراحل."""
     pack = os.path.abspath(pack)
     out = os.path.abspath(out)
-    os.makedirs(out, exist_ok=True)
     ep = os.path.basename(pack.rstrip('/'))
-    res = {'pack': pack, 'ep': ep}
+    remote_dir = '%s/%s' % (base.rstrip('/'), ep)
+    log = {'ep': ep, 'pack': pack, 'out': out, 'ssh': host, 'remote_dir': remote_dir,
+           'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'stages': {}}
 
-    res['mkdir'] = remote(host, 'mkdir -p %s' % remote_dir)
-    res['push'] = push(host, pack, remote_dir + '/')
-    res['render'] = remote(host, 'cd %s && %s %s/tools/render30.py %s 2>&1 | tail -5'
-                           % (REPO_REMOTE, REMOTE_PY, REPO_REMOTE, remote_dir), timeout=3600)
-    # render30 بيكتب <اسم المجلد>_final.mp4 — مش اسم الباك المحلي
-    # render30 بيكتب في out/ جوه الريبو (مش جوه مجلد الحلقة) — اتأكدت على الستوديو
-    final = '%s/out/%s_final.mp4' % (REPO_REMOTE, os.path.basename(remote_dir.rstrip('/')))
-    res['size'] = remote(host, 'ls -l %s 2>/dev/null | awk "{print \\$5}"' % final)
-    if res['size']['out'].strip():
-        res['pull'] = pull(host, final, out)
-        res['local'] = os.path.join(out, os.path.basename(final))
-    res['total_seconds'] = round(sum(v.get('seconds', 0) for v in res.values()
-                                     if isinstance(v, dict)), 1)
-    return res
+    chk = check_pack(pack)
+    log['check'] = chk
+    if not chk['ok']:
+        log['ok'] = False
+        log['why'] = 'الحلقة ناقصة حاجات — مش هرفعها'
+        return log
+
+    t0 = time.time()
+    log['stages']['clean'] = remote(host, 'rm -rf %s && mkdir -p %s' % (remote_dir, remote_dir))
+    log['stages']['push'] = push(host, pack, remote_dir)
+    log['stages']['render'] = remote(
+        host, 'cd %s && %s %s/tools/render30.py %s 2>&1 | tail -6'
+        % (REPO_REMOTE, REMOTE_PY, REPO_REMOTE, remote_dir), timeout=5400)
+    # render30 بيكتب في out/ جوه الريبو (مش جوه مجلد الحلقة)
+    out_remote = '%s/out' % REPO_REMOTE
+    pull_remote = '%s/out_pull' % remote_dir
+    cmd = ('mkdir -p {pd} && cp -f {o}/{ep}_final.mp4 {o}/{ep}_cards.json {o}/{ep}_qc.json '
+           '{o}/{ep}_timing.json {pd}/ 2>/dev/null; '
+           'cp -rf {o}/title_frames {pd}/ 2>/dev/null; ls {pd}').format(
+        pd=pull_remote, o=out_remote, ep=ep)
+    log['stages']['collect'] = remote(host, cmd)
+    log['stages']['pull'] = pull_dir(host, remote_dir + '/out_pull', out)
+    log['seconds'] = round(time.time() - t0, 1)
+
+    local_mp4 = os.path.join(out, '%s_final.mp4' % ep)
+    log['video'] = local_mp4 if os.path.exists(local_mp4) else None
+    if log['video']:
+        log['video_bytes'] = os.path.getsize(log['video'])
+        probe = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                'stream=codec_name,width,height,r_frame_rate', '-of',
+                                'csv=p=0', local_mp4], capture_output=True, text=True)
+        log['probe'] = probe.stdout.strip()
+    log['ok'] = bool(log['video'])
+    if not keep:
+        remote(host, 'rm -rf %s' % remote_dir)
+        log['cleaned'] = True
+    log['files'] = sorted(os.listdir(out)) if os.path.isdir(out) else []
+    return log
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ssh', default=DEFAULT_SSH, help='user@host للستوديو')
     ap.add_argument('--cmd', default=None, help='أمر يتنفذ على الستوديو')
-    ap.add_argument('--pack', default=None, help='مجلد حلقة (cards.csv + lines.txt + vo)')
-    ap.add_argument('--out', default=None, help='مجلد تنزيل الفيديو')
-    ap.add_argument('--remote-dir', default='/tmp/gce_render')
+    ap.add_argument('--pack', default=None, help='مجلد الحلقة الكامل')
+    ap.add_argument('--out', default=None, help='مجلد تنزيل الناتج')
+    ap.add_argument('--check', action='store_true', help='افحص الحلقة بس، من غير رفع')
+    ap.add_argument('--keep', action='store_true', help='سيب ملفات الحلقة على الستوديو')
+    ap.add_argument('--base', default='/tmp/gce_render', help='مجلد الشغل على الستوديو')
+    ap.add_argument('--log', default=None, help='اكتب سجل المراحل JSON هنا')
     a = ap.parse_args()
+
+    if a.pack and a.check:
+        c = check_pack(os.path.abspath(a.pack))
+        print(json.dumps(c, ensure_ascii=False, indent=1))
+        return 0 if c['ok'] else 1
     if not a.ssh:
         print('محتاج --ssh أو LIGHTNING_SSH (زي s_xxxx@ssh.lightning.ai)')
         return 2
-
     if a.cmd:
         r = remote(a.ssh, a.cmd)
         print(r['out'] or r['err'])
         return r['rc']
-
     if not a.pack or not a.out:
-        print('محتاج --pack و--out للرندر')
+        print('محتاج --pack و--out (أو --check للفحص بس)')
         return 2
 
-    r = render(a.ssh, a.pack, a.out, a.remote_dir)
-    for k in ('mkdir', 'push', 'render', 'size', 'pull'):
-        if k in r:
-            print('%-7s rc=%s %ss' % (k, r[k].get('rc'), r[k].get('seconds')))
-    if 'render' in r:
-        print(r['render']['out'].strip()[-300:])
-    if r.get('local'):
-        print('الفيديو: %s (%d بايت)' % (r['local'], os.path.getsize(r['local'])))
-    print('المجموع: %ss' % r['total_seconds'])
-    return 0 if r.get('local') else 1
+    log = render(a.ssh, a.pack, a.out, a.base, a.keep)
+    for name, st in log.get('stages', {}).items():
+        print('%-8s rc=%s %ss' % (name, st.get('rc'), st.get('seconds')))
+    r = log.get('stages', {}).get('render', {})
+    if r.get('out'):
+        print(r['out'].strip()[-400:])
+    if log.get('video'):
+        print('الفيديو: %s (%s بايت) · %s' % (log['video'], log.get('video_bytes'),
+                                              log.get('probe')))
+        print('ملفات نزلت: %s' % ', '.join(log.get('files') or []))
+    else:
+        print('مفيش فيديو. السبب: %s' % (log.get('why') or 'راجع سجل المراحل'))
+    print('المجموع: %ss' % log.get('seconds'))
+    if a.log:
+        with open(a.log, 'w', encoding='utf-8') as f:
+            json.dump(log, f, ensure_ascii=False, indent=1)
+        print('السجل:', a.log)
+    return 0 if log.get('ok') else 1
 
 
 if __name__ == '__main__':
