@@ -109,13 +109,15 @@ def check(video, cards, min_score=0.60, verbose=True, frames_dir=None):
     # تماماً — نفس الصورة، نفس الحكم، مفيش حالة مشتركة — فبنشغّلهم على كورات الجهاز
     # بدل واحد ورا التاني. **الحكم مايتغيرش:** نفس الصور، نفس النتائج، ونفس اختيار
     # «أحسن قراية». GCE_OCR_WORKERS=1 بيرجّعه لطريقة واحدة ورا التانية للمقارنة.
+    # **الافتراضي عامل واحد**، لأن القياس على الستوديو قال العكس: ١٤٤ ث بعامل واحد
+    # مقابل ٢٠٤ ث بأربعة عمال على نفس الملف (load average ١٥ على ٤ كور). الستوديو
+    # مشغول من غيره، فزيادة العمال بتزوّد التزاحم بدل ما تقسّمه. على جهاز فاضي:
+    # GCE_OCR_WORKERS=4.
     from concurrent.futures import ThreadPoolExecutor
     try:
-        _workers = int(os.environ.get('GCE_OCR_WORKERS') or 0)
+        _workers = int(os.environ.get('GCE_OCR_WORKERS') or 1)
     except ValueError:
-        _workers = 0
-    if not _workers:
-        _workers = min(4, os.cpu_count() or 1)
+        _workers = 1
 
     def _ocr_job(job):
         path, psm = job
