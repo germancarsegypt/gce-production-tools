@@ -151,6 +151,14 @@ LIB_TESTS = [
     ('lib_card_fonts', 'card_fonts', "import card_fonts as m; print(m.path_for('اختبار'), m.path_for('test'))"),
     ('lib_card_title', 'card_title', "import card_title as m; print(m.layout('الطلمبة بتخر زيت لما الكوعة تبوظ', True))"),
     ('lib_card_styles', 'card_styles', "import card_styles as m; print(m.draw('big','معلومة','الطلمبة بتخر زيت','','','',out='/tmp/_cs.png'))"),
+    # الكارت اللي ليه كيكر ماياخدش ستايل بيسيبه: كان بيتحط keyword والكيكر يختفي
+    # من الفيديو من غير ما حد يعرف، والبوابة تقول «OCR ضعيف».
+    ('lib_card_kicker_kept', 'render30',
+     "import render30 as m;"
+     "cs=[{'kicker':'تحذير','title':'الموتور بيسخن','visual':'keyword'},"
+     "{'kicker':'معلومة','title':'الطلمبة بتخر زيت','visual':'keyword'}];"
+     "st=m.pick_styles(cs);"
+     "assert all(s not in m.DROPS_KICKER for s in st), st; print(st)"),
     ('lib_card_words', 'card_words', "import card_words as m; print(m.draw_card('معلومة','الطلمبة بتخر زيت','','','',out='/tmp/_cw.png'))"),
     ('lib_measure_cache', 'measure_cache', "import measure_cache as m; print(m.stats())"),
     ('lib_ar_lex', 'pipeline', "import ar_lex as m; print(m.fix_word('الطلمبه', {}))"),

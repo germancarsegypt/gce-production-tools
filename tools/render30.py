@@ -156,29 +156,39 @@ def wrap(d, text, font, maxw):
 STYLES = ["big", "keyword", "quote", "car", "badge"]
 
 
+# ستايلات مابتكتبش الكيكر. الكارت اللي ليه كيكر ماياخدهاش: الكيكر محتوى، ومش
+# مقبول يختفي عشان الستايل. اتكشف على كارت حقيقي (test1 كارت ٢): الستايل keyword
+# والقيكر «تحذير» مش موجود على الشاشة خالص — والبوابة كانت بتقول «OCR ضعيف».
+DROPS_KICKER = {"keyword"}
+
+
 def pick_styles(cards):
     """الستايل من العمود visual، مع قاعدة التبديل: مفيش ٣ كروت ورا بعض بنفس الستايل."""
     out = []
     for c in cards:
+        has_kicker = bool((c.get("kicker") or "").strip())
+        allowed = [s for s in STYLES if not (has_kicker and s in DROPS_KICKER)]
         want = (c.get("visual") or "").strip().lower()
-        if want not in STYLES:
+        if want in DROPS_KICKER and has_kicker:
+            want = None          # مطلوب صريح، بس الكارت ليه كيكر → مينفعش
+        if want not in allowed:
             want = None
         if want is None:
             if len(out) >= 2 and out[-1] == out[-2]:
-                cand = [s for s in STYLES if s != out[-1]]
+                cand = [s for s in allowed if s != out[-1]]
             elif out:
-                i = STYLES.index(out[-1])
-                cand = STYLES[i + 1:] + STYLES[:i + 1]
+                i = allowed.index(out[-1]) if out[-1] in allowed else 0
+                cand = allowed[i + 1:] + allowed[:i + 1]
             else:
                 cand = STYLES[:]
             want = cand[0]
         if len(out) >= 2 and out[-1] == want and out[-2] == want:
-            alt = [s for s in STYLES if s != want]
+            alt = [s for s in allowed if s != want]
             want = alt[len(out) % len(alt)]
         # تنويع: لو الستايل اتكرر في اتنين من آخر تلاتة، ناخد الأقل استخدامًا
         if out.count(want) >= 3 and out[-3:].count(want) >= 2:
-            alt = [s for s in STYLES if s not in out[-2:]]
-            alt.sort(key=lambda s: (out.count(s), STYLES.index(s)))
+            alt = [s for s in allowed if s not in out[-2:]]
+            alt.sort(key=lambda s: (out.count(s), allowed.index(s) if s in allowed else 99))
             if alt:
                 want = alt[0]
         out.append(want)

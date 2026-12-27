@@ -10,7 +10,7 @@
     "threshold": 0.81,
     "model": "whisper-large-v3",
     "via": "groq",
-    "seconds": 3.2
+    "seconds": 3.3
   },
   "lines": [
     {
