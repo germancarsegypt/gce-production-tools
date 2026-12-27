@@ -284,30 +284,41 @@ def health():
         try:
             detail = fn() or ''
             rows.append((name, 'شغال', round(time.time() - t0, 1), str(detail)[:60]))
+        except urllib.error.HTTPError as e:
+            state = 'مش مسموح' if e.code in (401, 403) else 'واقع'
+            try:
+                why = e.read().decode()[:70]
+            except Exception:
+                why = str(e)
+            rows.append((name, state, round(time.time() - t0, 1), why))
         except Exception as e:  # noqa: BLE001
             rows.append((name, 'واقع', round(time.time() - t0, 1), str(e)[:60]))
 
-    def groq_models():
-        st, body = _get('https://api.groq.com/openai/v1/models',
-                        {'Authorization': 'Bearer ' + key('groq')})
-        return '%d موديل' % len(json.loads(body).get('data', []))
+    def groq_chat():
+        return _text_groq('قول: تم', 16).strip()[:20]
 
-    def or_key():
-        st, body = _get('https://openrouter.ai/api/v1/key',
-                        {'Authorization': 'Bearer ' + key('openrouter')})
-        d = json.loads(body).get('data', {})
-        return 'رصيد %s' % (d.get('limit_remaining') if d.get('limit_remaining') is not None
-                            else 'مفتوح')
+    def or_chat():
+        return _text_openrouter('قول: تم', 16).strip()[:20]
 
-    def hf_who():
-        st, body = _get('https://huggingface.co/api/whoami-v2',
-                        {'Authorization': 'Bearer ' + key('huggingface')})
-        return json.loads(body).get('name', '')
+    def hf_chat():
+        # whoami بيعدّي بتوكن مالهوش صلاحية استدلال — الحالة لازم تقيس القدرة
+        k = key('huggingface')
+        st, body = _post('https://router.huggingface.co/v1/chat/completions',
+                         {'model': 'Qwen/Qwen2.5-7B-Instruct',
+                          'messages': [{'role': 'user', 'content': 'قل تم'}],
+                          'max_tokens': 8}, {'Authorization': 'Bearer ' + k})
+        return json.loads(body)['choices'][0]['message']['content'][:20]
 
-    def cf_verify():
-        st, body = _get('https://api.cloudflare.com/client/v4/user/tokens/verify',
-                        {'Authorization': 'Bearer ' + key('cloudflare')})
-        return json.loads(body).get('result', {}).get('status', '')
+    def cf_ai():
+        k = key('cloudflare')
+        st, body = _get('https://api.cloudflare.com/client/v4/accounts',
+                        {'Authorization': 'Bearer ' + k})
+        acc = (json.loads(body).get('result') or [{}])[0].get('id')
+        st, body = _post('https://api.cloudflare.com/client/v4/accounts/%s/ai/run/'
+                         '@cf/meta/llama-3.1-8b-instruct' % acc,
+                         {'messages': [{'role': 'user', 'content': 'قل تم'}]},
+                         {'Authorization': 'Bearer ' + k})
+        return str(json.loads(body).get('result'))[:20]
 
     def router_tts():
         tmp = '/tmp/_h_tts.mp3'
@@ -315,10 +326,10 @@ def health():
         return '%d بايت' % os.path.getsize(tmp)
 
     check('quota-router (tts)', router_tts, 'quota-router-router-token')
-    check('groq', groq_models, 'groq')
-    check('openrouter', or_key, 'openrouter')
-    check('huggingface', hf_who, 'huggingface')
-    check('cloudflare', cf_verify, 'cloudflare')
+    check('groq (نص)', groq_chat, 'groq')
+    check('openrouter (نص)', or_chat, 'openrouter')
+    check('huggingface (نص)', hf_chat, 'huggingface')
+    check('cloudflare workers-ai', cf_ai, 'cloudflare')
     # المحليين مش محتاجين نت ولا مفتاح — بنتأكد إنهم موجودين فعلاً
     t0 = time.time()
     try:
@@ -362,6 +373,9 @@ def main():
         for p, s, t, d in rows:
             print('%-*s  %-10s %6.1f  %s' % (w, p, s, t, d))
         up = sum(1 for _, s, *_ in rows if s in ('شغال', 'متسطب'))
+        blocked = sum(1 for _, s, *_ in rows if s == 'مش مسموح')
+        if blocked:
+            print('%d مورد مسجل بس مش مسموح بالاستدلال — المفتاح موجود والقدرة لأ' % blocked)
         print('\n%d من %d شغال' % (up, len(rows)))
         return 0 if up else 1
 
