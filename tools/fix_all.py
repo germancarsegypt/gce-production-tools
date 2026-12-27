@@ -7,8 +7,11 @@
 القاعدة: الملف الأصلي مش بيتلمس. كل مخرج بيروح لـ--out، وكل ملف بيتقاس تاني بعد الإصلاح
 عشان الإيصال يقول اتحل ولا لسه محتاج حد.
 
-الأعلام اللي بتتحل لوحدها: vfr · low_fps · loudness
-الأعلام اللي محتاجة بني آدم: geometry · freeze · black_start · silent · no_video
+الأعلام اللي بتتحل لوحدها: vfr · loudness
+الأعلام اللي محتاجة بني آدم: geometry · freeze · black_start · silent · no_video · low_fps
+
+**ليه low_fps مش بيتصلح لوحده:** رفع الـfps بالتكرار بيحط فريمات مش موجودة في الأصل
+عشان الفحص يعدّي — والمشاهد مش هيكسب حاجة. الحل الصح رندر تاني من المصدر بـ30.
 """
 import argparse
 import json
@@ -161,8 +164,10 @@ def one(args, dry=False):
     os.makedirs(tmp, exist_ok=True)
     cur = path
 
-    # pass 1 - الفيديو الأول لو محتاج، لأنه هو اللي بيعيد ترميز الصورة (والصوت معاه)
-    if {'vfr', 'low_fps'} & todo:
+    # pass 1 - الفيديو الأول لو محتاج، لأنه هو اللي بيعيد ترميز الصورة (والصوت معاه).
+    # vfr بس: معدل متغيّر بيبقى غلط تقني، وترميز بـfps ثابت بيصلحه من غير ما يضيف
+    # محتوى. low_fps مش هنا بقصد — اللي بيحلّه رندر من المصدر، مش تكرار فريمات.
+    if 'vfr' in todo:
         r = RB.fix_one((cur, tmp, crf, lufs, force_fps))
         rec['passes'].append({'tool': 'repair_batch', 'action': r.get('action'),
                               'seconds': r.get('encode_seconds'), 'error': r.get('error')})
