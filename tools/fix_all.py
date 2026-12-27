@@ -256,6 +256,75 @@ def collect(inp):
     return sorted(out)
 
 
+def _screen(files, a):
+    """فرز مكتبة كبيرة بالمسح السريع. ترتيب بس — الحكم للفحص الكامل.
+
+    على ١٢٠ فيديو: الفحص الكامل بيفك ترميز كل ملف مرة للحركة ومرة للتكرار
+    (~٣٥ ثانية للملف = ٧٠ دقيقة قبل ما تبدأ تصلّح). المسح بيفك ١٨ ثانية من كل
+    ملف (~٣.٥ ثانية = ٧ دقايق) وبيطلع قايمة مرتّبة: المشتبه الأول.
+
+    المسح **بيغلط في اتجاه واحد**: ممكن مايشوفش عيب في نافذة مش متسحوبة (اتأكد
+    على q49 — المسح قال «مش مشتبه» والفحص الكامل لقى stutter). عشان كده المخرج
+    اسمه `screen` وفيه `verdict: full_check_required`، ومافيش ملف بيتشال من
+    الشغل بسببه.
+    """
+    t0 = time.time()
+    rows, last = [], t0
+    for i, f in enumerate(files):
+        s = QC.screen(f)
+        now = time.time()
+        per, last = now - last, now
+        if s is None:
+            rows.append({'file': os.path.basename(f), 'src': f, 'error': 'screen failed'})
+            continue
+        s['file'] = os.path.basename(f)
+        s['src'] = f
+        rows.append(s)
+        rank = ('مشتبه' if s.get('suspect_stutter') else
+                'جمود' if s.get('freeze_segments') else
+                'واقف' if s.get('near_static') else 'عادي')
+        print('%3d/%d  %-8s %-40s mv %5.1f%% dup %4.1f%% iso %.2f dead %2d freeze %d  %.1fs'
+              % (i + 1, len(files), rank, s['file'][:40], s.get('moving_pct') or 0,
+                 s.get('dup_pct') or 0, s.get('isolated_share') or 0,
+                 s.get('dead_run_max') or 0, s.get('freeze_segments') or 0,
+                 per), flush=True)
+    # الترتيب: المشتبه، ثم اللي فيه جمود، ثم الواقف (محتاج إعادة بناء مش إصلاح)، ثم الباقي
+    def key(r):
+        if r.get('error'):
+            return (9, 0)
+        if r.get('suspect_stutter'):
+            return (0, -(r.get('dup_pct') or 0))
+        if r.get('freeze_segments'):
+            return (1, -(r.get('freeze_longest') or 0))
+        if r.get('near_static'):
+            return (3, -(r.get('dead_run_max') or 0))
+        return (2, -(r.get('moving_pct') or 0))
+    rows.sort(key=key)
+    total = round(time.time() - t0, 1)
+    counts = {}
+    for r in rows:
+        k = ('error' if r.get('error') else 'suspect_stutter' if r.get('suspect_stutter')
+             else 'freeze' if r.get('freeze_segments') else 'near_static'
+             if r.get('near_static') else 'plain')
+        counts[k] = counts.get(k, 0) + 1
+    print('\n%d ملف في %ss (%.1f ثانية للملف)  |  %s' % (
+        len(rows), total, total / max(len(rows), 1),
+        '  '.join('%s=%d' % kv for kv in sorted(counts.items()))))
+    print('الترتيب: مشتبه ← جمود ← عادي ← واقف. الحكم النهائي للفحص الكامل.')
+    out = a.report or os.path.join(a.out, 'screen.json')
+    try:
+        os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+        with open(out, 'w', encoding='utf-8') as fh:
+            json.dump({'in': a.inp, 'files': len(rows), 'seconds': total,
+                       'counts': counts, 'verdict': 'full_check_required',
+                       'order': [r['src'] for r in rows], 'results': rows},
+                      fh, ensure_ascii=False, indent=1)
+        print('قايمة الترتيب:', out)
+    except OSError as e:
+        print('مش قادر أكتب القايمة:', e)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--in', dest='inp', required=True)
@@ -270,6 +339,10 @@ def main():
     ap.add_argument('--report', default=None)
     ap.add_argument('--dry-run', dest='dry_run', action='store_true')
     ap.add_argument('--resume', action='store_true')
+    ap.add_argument('--screen', action='store_true',
+                    help='مسح سريع (٦ نوافذ ٣ ثواني) لفرز مكتبة كبيرة: يرتّب الملفات '
+                         'المشتبهة الأول، ومش بيصلّح ومش بيحكم. الفحص الكامل لسه هو '
+                         'الحكم — المسح بيرتّب بس.')
     ap.add_argument('--jobs', type=int, default=1,
                     help='عدد الملفات اللي بتتعالج في نفس الوقت (افتراضي 1). '
                          'القياس على Actions (٤ معالجات، ٨ مقاطع ٦٠ ثانية): '
@@ -285,6 +358,9 @@ def main():
     if not files:
         print('مفيش فيديو في', a.inp)
         return 0 if a.dry_run else 2
+
+    if a.screen:
+        return _screen(files, a)
 
     # استكمال: اقرأ التقرير القديم واعتبر الملفات اللي خلصت
     done_src = set()

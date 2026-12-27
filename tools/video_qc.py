@@ -156,6 +156,51 @@ def motion_and_freezes(path):
     return parse_freezes(out), cadence_from(out)
 
 
+def screen(path, windows=6, win=3.0):
+    """مسح سريع لفرز مكتبة كبيرة — **ترتيب بس، مش حكم**.
+
+    المشكلة: الفحص الكامل بيفك ترميز الملف كله مرة للحركة ومرة تانية للتكرار
+    الحقيقي. على ١٢٠ فيديو ده ٥٠+ دقيقة قبل ما تبدأ تصلّح حاجة.
+    الحل: ٦ نوافذ ٣ ثواني موزّعة على الملف — نفس فلتر الحركة بالظبط، بس على ١٨
+    ثانية مش على الملف كله. الرقم بيقول «ابدأ بده» مش «ده نضيف».
+
+    ماينفعش تحل محل الفحص الكامل: عيب موجود في نافذة مش متسحوبة مش هيظهر هنا.
+    ولذلك المخرَج اسمه `screen` وبيفضل معاه `verdict: 'full_check_required'`.
+    """
+    info = probe(path)
+    dur = float((info.get('format') or {}).get('duration') or 0)
+    if dur <= 0:
+        return None
+    win = min(win, max(dur / windows, 0.5))
+    starts = [max(0.0, dur * (i + 0.5) / windows - win / 2) for i in range(windows)]
+    rows, segs = [], []
+    for st in starts:
+        out = run(['ffmpeg', '-nostats', '-ss', '%.3f' % st, '-t', '%.3f' % win, '-i', path,
+                   '-an', '-sn', '-map', '0:v:0', '-vf', COMBINED_VF, '-f', 'null', '-'])
+        segs += parse_freezes(out)
+        c = cadence_from(out)
+        if c:
+            rows.append(c)
+    if not rows:
+        return None
+    mean = lambda k: round(sum((r.get(k) or 0) for r in rows) / len(rows), 2)
+    med = sorted((r.get('motion_median') or 0) for r in rows)[len(rows) // 2]
+    res = {'sampled_seconds': round(win * len(rows), 1), 'windows': len(rows),
+           'duration': round(dur, 1),
+           'moving_pct': mean('moving_pct'), 'dup_pct': mean('dup_pct'),
+           'isolated_share': mean('isolated_share'),
+           'dead_run_max': max((r.get('dead_run_max') or 0) for r in rows),
+           'motion_median': med,
+           'freeze_segments': len(segs), 'freeze_longest': max(segs) if segs else 0.0}
+    res['suspect_stutter'] = (res['moving_pct'] >= STUTTER_MIN_MOVING
+                              and res['dup_pct'] >= STUTTER_MIN_DUP
+                              and res['isolated_share'] >= STUTTER_MIN_ISOLATED)
+    res['near_static'] = (res['moving_pct'] < STATIC_MOVING
+                          and res['dead_run_max'] >= STATIC_DEAD_RUN)
+    res['verdict'] = 'full_check_required'
+    return res
+
+
 def exact_dup_pct(path):
     """نسبة الفريمات المكررة **بالضبط** (نفس البكسلات) — مفيش تقدير.
 
