@@ -35,6 +35,48 @@ sys.path.insert(0, HERE)
 import voice_qc  # noqa: E402
 
 
+def asr_backend():
+    """مين بيفرّغ: مفتاح Groq مباشرة، ولا الراوتر (لمكنة مفيهاش مفتاح المزوّد).
+
+    الراوتر بياخد توكن بتاعه هو، مش مفتاح Groq — فجهاز تاني يقدر يفرّغ من غير ما
+    مفتاح المزوّد يطلع من الخزنة. الترتيب: GROQ_API_KEY في البيئة → الخزنة →
+    GCE_ROUTER_URL + GCE_ROUTER_TOKEN (أو توكن الراوتر من الخزنة).
+    """
+    forced = (os.environ.get("GCE_ASR") or "").strip().lower()
+    key = os.environ.get("GROQ_API_KEY")
+    if forced == "router":
+        key = None
+    elif forced == "groq" and not key:
+        pass
+    if not key:
+        try:
+            import providers
+            key = providers.key("groq")
+        except Exception:
+            key = None
+    if key:
+        return {"kind": "groq", "key": key}
+    url = os.environ.get("GCE_ROUTER_URL")
+    tok = os.environ.get("GCE_ROUTER_TOKEN")
+    if not (url and tok):
+        try:
+            import providers
+            tok = tok or providers.key("quota-router-router-token")
+            url = url or "https://quota-router.g2512benz.workers.dev"
+        except Exception:
+            pass
+    if url and tok:
+        return {"kind": "router", "url": url, "token": tok}
+    raise SystemExit("مفيش طريقة تفريغ: مفيش مفتاح Groq ومفيش GCE_ROUTER_URL/TOKEN. "
+                     "حط GROQ_API_KEY، أو GCE_ROUTER_URL + GCE_ROUTER_TOKEN (توكن الراوتر مش مفتاح المزوّد).")
+
+
+def transcribe_via(backend, path, model, lang):
+    if backend["kind"] == "groq":
+        return voice_qc.transcribe_direct(path, backend["key"], model, lang)
+    return voice_qc.transcribe_router(path, backend["url"], backend["token"], model, lang)
+
+
 def transcribe(path, key, model, lang, tries=3, min_interval=0.0):
     """تفريغ مع احترام حد المعدل. Groq على whisper-large-v3 بيدي ١٠ طلبات/دقيقة،
     و429 مش عيب في الصوت — لازم نستنى ونعيد، مش نوقف الريندر ونقول «الفحص واقع».
@@ -52,6 +94,120 @@ def transcribe(path, key, model, lang, tries=3, min_interval=0.0):
             wait = float(m.group(1)) + 1.5 if m else (10 * (attempt + 1))
             time.sleep(min(wait, 90))
     raise last
+
+
+def transcribe_words(path, backend, model, lang, tries=3):
+    """تفريغ بمواعيد الكلمات في نداء واحد — بدل نداء لكل سطر.
+
+    حد المعدل على Groq هو ١٠ طلبات/دقيقة **لكل المؤسسة**، وقيسته: turbo وlarge-v3
+    الاتنين بيقفوا عند نفس السقف. يعني ٦٠ سطر = ٦٠ طلب = ~٦٫٥ دقيقة مهما عملت.
+    نداء واحد على الحلقة كلها + مواعيد الكلمات بيرجّع نفس التقسيم في ثواني.
+    """
+    if backend["kind"] == "router":
+        return transcribe_words_router(path, backend, model, lang, tries)
+    key = backend["key"]
+    body, ctype = voice_qc._multipart(
+        {"model": model, "language": lang, "response_format": "verbose_json",
+         "timestamp_granularities[]": "word", "temperature": 0},
+        "file", path, "audio/wav" if path.endswith(".wav") else "audio/mpeg")
+    last = None
+    for attempt in range(tries):
+        try:
+            status, raw, _ = voice_qc._post(voice_qc.GROQ_URL, body,
+                                            {"authorization": "Bearer " + key,
+                                             "content-type": ctype})
+            text = raw.decode("utf-8", "replace")
+            j = json.loads(text or "{}")
+            if status == 200 and j.get("words"):
+                return j["words"]
+            if status == 429:
+                m = re.search(r'try again in (\d+(?:\.\d+)?)s', text)
+                time.sleep(min((float(m.group(1)) + 1.5) if m else 10 * (attempt + 1), 90))
+                last = RuntimeError(text[:200])
+                continue
+            raise RuntimeError("groq %s: %s" % (status, text[:200]))
+        except json.JSONDecodeError:
+            last = RuntimeError("رد مش JSON")
+    raise last or RuntimeError("فشل التفريغ")
+
+
+def transcribe_words_router(path, backend, model, lang, tries=3):
+    """مواعيد الكلمات عن طريق الراوتر — التوكن بتاع الراوتر مش مفتاح Groq."""
+    import base64 as _b64
+    audio = _b64.b64encode(open(path, "rb").read()).decode()
+    payload = {"step": "stt", "force_fail": ["cf_whisper", "gemini_audio"],
+               "input": {"audio_b64": audio, "mime": "audio/wav",
+                         "model": model, "language": lang, "words": True}}
+    last = None
+    for attempt in range(tries):
+        status, raw, _ = voice_qc._post(backend["url"].rstrip("/") + "/step",
+                                        json.dumps(payload).encode(),
+                                        {"content-type": "application/json",
+                                         "authorization": "Bearer " + backend["token"]})
+        text = raw.decode("utf-8", "replace")
+        try:
+            j = json.loads(text or "{}")
+        except json.JSONDecodeError:
+            raise RuntimeError("الراوتر رد مش JSON: " + text[:200])
+        if status == 200 and j.get("ok") and j.get("words"):
+            return j["words"]
+        last = RuntimeError("الراوتر %s: %s" % (status, text[:200]))
+        if status == 429:
+            m = re.search(r'try again in (\d+(?:\.\d+)?)s', text)
+            time.sleep(min((float(m.group(1)) + 1.5) if m else 10 * (attempt + 1), 90))
+            continue
+        break
+    raise last
+
+
+def concat_vo(ep, man, workdir):
+    """يلزق ملفات الصوت بترتيب السطور — النداء الواحد بيقرا الحلقة كلها."""
+    lst = os.path.join(workdir, "list.txt")
+    with open(lst, "w", encoding="utf-8") as f:
+        for e in man["lines"]:
+            f.write("file '%s'\n" % os.path.join(os.path.abspath(ep), "vo", e["file"]))
+    out = os.path.join(workdir, "ep_concat.wav")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+                        "-i", lst, "-ac", "1", "-ar", "24000", out],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(out):
+        raise RuntimeError("مش قادر ألزق الصوت: " + (r.stderr or "")[-200:])
+    return out
+
+
+def from_ep_single(ep, model, lang):
+    """حلقة كاملة في نداء تفريغ واحد — نفس بوابة السطر، بلا حد المعدل."""
+    import vo_manifest as VM
+    ok, problems, man = VM.verify(ep)
+    if not ok:
+        raise SystemExit("الصوت مش موثّق — " + " · ".join(problems)[:300])
+    lines, err = VM.spoken_lines(ep)
+    if err:
+        raise SystemExit(err)
+    backend = asr_backend()
+    work = tempfile.mkdtemp(prefix="wersc_")
+    words_ts = transcribe_words(concat_vo(ep, man, work), backend, model, lang)
+    # حدود كل سطر من مدد المانيفست (نفس الترتيب اللي اتلزق بيه)
+    bounds, acc = [], 0.0
+    for e in man["lines"]:
+        d = float(e["dur"])
+        bounds.append((e["n"], acc, acc + d))
+        acc += d
+    buckets = {n: [] for n, _, _ in bounds}
+    for w in words_ts:
+        mid = (float(w.get("start", 0)) + float(w.get("end", 0))) / 2.0
+        for n, a, b in bounds:
+            if a <= mid < b:
+                buckets[n].append(w.get("word") or "")
+                break
+        else:
+            buckets[bounds[-1][0]].append(w.get("word") or "") if mid >= bounds[-1][2] else None
+    rows = []
+    for n, _, _ in bounds:
+        row = one_pair(lines[n - 1], " ".join(buckets[n]))
+        row["card"] = n
+        rows.append(row)
+    return rows
 
 
 def words(text):
@@ -214,6 +370,8 @@ def main():
     ap.add_argument('--pairs', default='', help='JSON: [{"ref":..,"hyp":..}, ...]')
     ap.add_argument('--line', type=int, default=0, help='رقم الكارت/السطر بس (٠ = الكل)')
     ap.add_argument('--ep', default='', help='مجلد حلقة كاملة (مع vo/manifest.json)')
+    ap.add_argument('--per-line', action='store_true',
+                    help='طلب تفريغ لكل سطر (بطيء: حد Groq ١٠/دقيقة). الافتراضي نداء واحد')
     ap.add_argument('--vo', default='', help='ملف صوت سطر واحد (مع --text)')
     ap.add_argument('--text', default='', help='نص السطر المعروف (مع --vo)')
     ap.add_argument('--model', default=voice_qc.DEFAULT_MODEL)
@@ -230,7 +388,8 @@ def main():
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
     elif a.ep:
-        rows = from_ep(a.ep, a.model, a.lang, a.interval)
+        rows = (from_ep(a.ep, a.model, a.lang, a.interval) if a.per_line
+                else from_ep_single(a.ep, a.model, a.lang))
     elif a.vo and a.text:
         rows = from_vo(a.vo, a.text, a.model, a.lang)
     elif a.cards and a.audio:

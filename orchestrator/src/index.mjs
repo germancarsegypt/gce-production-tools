@@ -555,7 +555,11 @@ IMPL.groq_whisper = {
     fd.append("file", new Blob([bytes], { type: mime }), "audio.mp3");
     fd.append("model", inp.model || "whisper-large-v3-turbo");
     fd.append("language", inp.language || "ar");
-    fd.append("response_format", "json");
+    // words=true: مواعيد الكلمات — بتحوّل فحص الصوت من طلب لكل سطر (١٠/دقيقة على
+    // Groq) لنداء واحد على الحلقة كلها. الافتراضي نص بس، زي ما كان.
+    fd.append("response_format", inp.words ? "verbose_json" : "json");
+    if (inp.words) fd.append("timestamp_granularities[]", "word");
+    fd.append("temperature", "0");
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST", headers: { authorization: `Bearer ${key}` }, body: fd,
     });
@@ -564,6 +568,7 @@ IMPL.groq_whisper = {
       throw new PErr(`groq_whisper ${res.status}: ${JSON.stringify(j).slice(0, 200)}`,
         { code: res.status, kind: res.status === 401 || res.status === 403 ? "auth" : "error" });
     }
+    if (inp.words) return { text: j.text, words: j.words || [], model: "whisper-large-v3-turbo" };
     return { text: j.text, model: "whisper-large-v3-turbo" };
   },
 };
