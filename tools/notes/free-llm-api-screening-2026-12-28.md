@@ -13,7 +13,7 @@
 | المشغّل | VROF Co., Ltd. (كوريا) · الدفع عبر Paddle كـmerchant of record |
 | الدومين | مسجل ٢٠٢٦-٠٩-١٢ |
 | الطبقة المجانية | ١٠ مليون توكن/يوم على **DeepSeek V4.1 Flash** (موديل مفتوح) بتسجيل Google · لحد ٨ يناير UTC · أول ٢٥ ألف حساب · بلا كارت |
-| الحساب | g2512benz@gmail.com · خطة Free · المفتاح اسمه `gce-quota-router` |
+| الحساب | حساب جوجل الخاص بصاحب القناة · خطة Free · المفتاح اسمه `gce-quota-router` |
 | الـvault | `Inferaft API key (gce)` |
 | الربط | سر `INFERAFT_KEY` على worker `quota-router` (Cloudflare API، رد ٢٠١) · **سطر D1 لسه معلّق** على موافقة توكن D1 |
 
