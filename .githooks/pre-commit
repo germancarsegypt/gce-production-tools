@@ -6,15 +6,30 @@
 # الريبو العام. الحل: git يشغّله لوحده + الكود يرجّع كود خروج.
 #
 # التفعيل مرة واحدة في كل نسخة:
-#   git config core.hooksPath .githooks
+#   sh tools/install_hooks.sh
+#
+# الأكواد: ٠ عدّى · ٣ الفحص لقى حاجة · أي كود تاني = **الفحص نفسه مش قادر
+# يشتغل**، وده مش سر في الكوميت. الرسالة لازم تفرّق بين الاتنين — رسالة
+# «شيل السر» على عطل في الفحص بتودّي الناس يدوّروا في المكان الغلط.
 ROOT="$(git rev-parse --show-toplevel)"
 FAIL=0
+WHY=""
 
 # ١) الأسرار والبيانات الشخصية (بايثون، أنماط موثّقة + استثناءات بسبب مكتوب)
 if command -v python3 >/dev/null 2>&1; then
-  python3 "$ROOT/tools/secret_scan.py" --staged || FAIL=1
+  python3 "$ROOT/tools/secret_scan.py" --staged
+  RC=$?
+  if [ "$RC" = 3 ]; then
+    FAIL=1
+    WHY="لقى سر أو بيانات شخصية — السطور اللي فوق بتقول إيه وفين"
+  elif [ "$RC" != 0 ]; then
+    FAIL=1
+    WHY="الفحص نفسه مش قادر يشتغل (كود $RC) — ده عطل في الفحص مش سر في الكوميت. شغّله بالإيد: python3 tools/secret_scan.py --staged"
+  fi
 else
-  echo "PRE-COMMIT: python3 مش موجود — فحص الأسرار متخطى" >&2
+  # فحص بيتخطى لما الأداة ناقصة مش فحص. بنوقف ونقول السبب.
+  FAIL=1
+  WHY="python3 مش موجود على الجهاز — الفحص مش هيشتغل أصلًا. سطّب python3 أو نادِ حد يعمل الكوميت من جهاز فيه الفحص"
 fi
 
 # ٢) أنماط شخصية محلية (أرقام وأسماء حسابات) — ملف مش متتبَّع
@@ -27,9 +42,13 @@ if [ -f "$LOCAL" ]; then
       echo "PRE-COMMIT: أنماط شخصية من الملف المحلي:" >&2
       echo "$HIT2" >&2
       FAIL=1
+      WHY="${WHY:+$WHY · }لقى أنماط شخصية من .githooks/private-patterns.txt"
     fi
   fi
 fi
 
-[ "$FAIL" = 1 ] && { echo "PRE-COMMIT: الكوميت اتوقف. شيل الحاجة أو ضيف استثناء بسبب في tools/secret_scan.py" >&2; exit 1; }
+if [ "$FAIL" = 1 ]; then
+  echo "PRE-COMMIT: الكوميت اتوقف — $WHY" >&2
+  exit 1
+fi
 exit 0

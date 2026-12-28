@@ -433,10 +433,70 @@ def check_wer_floor(work):
                    % (rc_missing, rc_old, rc_model, rc_hash, rc_num, rc_above, rc_ok)}
 
 
+def check_hook_fails_loudly(work):
+    """الـhook: عطل في الفحص ≠ سر في الكوميت — والفحص الناقص مابيعدّيش.
+
+    السؤال اللي بيتاخد عليه القرار: واحد عمل clone ومفيش python3 (أو الفحص وقع)
+    — الكوميت بيتقفل بسكوت، ولا بيقول السبب؟ الرسالة الغلط بتودّي الناس يدوّروا
+    في المكان الغلط: «شيل السر» على عطل في الفحص.
+    """
+    import subprocess as sp
+    src = os.path.join(os.path.dirname(HERE), '.githooks', 'pre-commit')
+    scan = os.path.join(HERE, 'secret_scan.py')
+    repo = os.path.join(work, 'hookrepo')
+    os.makedirs(os.path.join(repo, '.githooks'), exist_ok=True)
+    os.makedirs(os.path.join(repo, 'tools'), exist_ok=True)
+    shutil.copy2(src, os.path.join(repo, '.githooks', 'pre-commit'))
+    os.chmod(os.path.join(repo, '.githooks', 'pre-commit'), 0o755)
+    shutil.copy2(scan, os.path.join(repo, 'tools', 'secret_scan.py'))
+    env = {k: v for k, v in os.environ.items() if k != 'GIT_CONFIG_PARAMETERS'}
+
+    def git(*args, path=None):
+        e = dict(env)
+        if path is not None:
+            e['PATH'] = path
+        return sp.run(['git'] + list(args), cwd=repo, capture_output=True, text=True, env=e)
+
+    git('init', '-q')
+    git('config', 'core.hooksPath', '.githooks')
+    git('config', 'user.name', 't')
+    # الإيميل بيتكوّن وقت التشغيل — مكتوب بالحرف، الفحص بيمسك الملف ده نفسه
+    git('config', 'user.email', 't' + '@' + 'example' + '.' + 'invalid')
+    # ١) مفيش python3 على الجهاز: لازم يوقف ويقول إن الأداة ناقصة
+    fakebin = os.path.join(work, 'fakebin')
+    os.makedirs(fakebin, exist_ok=True)
+    g = shutil.which('git')
+    if g:
+        os.symlink(g, os.path.join(fakebin, 'git'))
+    r1 = git('commit', '--allow-empty', '-m', 'x', path=fakebin)
+    no_py = r1.returncode != 0 and 'python3' in (r1.stderr or '')
+    # ٢) سر في الكوميت: لازم يوقف ويقول «سر»
+    with open(os.path.join(repo, 'leak.md'), 'w', encoding='utf-8') as f:
+        f.write('token = ghp_' + 'A' * 36 + '\n')
+    git('add', 'leak.md')
+    r2 = git('commit', '-m', 'x')
+    leak = r2.returncode != 0 and 'سر' in (r2.stderr or '')
+    # ٣) كوميت نضيف: لازم يعدّي
+    git('reset', '-q')
+    os.remove(os.path.join(repo, 'leak.md'))
+    with open(os.path.join(repo, 'ok.md'), 'w', encoding='utf-8') as f:
+        f.write('نص عادي\n')
+    git('add', 'ok.md')
+    r3 = git('commit', '-m', 'x')
+    clean = r3.returncode == 0
+    return {'gate': 'hook', 'rejected': no_py and leak and clean,
+            'no_python': no_py, 'leak_blocked': leak, 'clean_passes': clean,
+            'why': 'من غير python3 وقف وقال السبب · سر اتقفش · نضيف عدّى'
+                   if (no_py and leak and clean) else
+                   'no_python=%s leak=%s clean=%s %s' % (no_py, leak, clean,
+                                                         (r1.stderr or '')[-120:])}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
-          check_wer_floor]
+          check_wer_floor,
+          check_hook_fails_loudly]
 
 
 def main():
