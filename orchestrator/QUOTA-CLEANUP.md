@@ -26,8 +26,9 @@
 ## إزاي تتراجع بكرة
 
 ```sh
+# GCE_ROUTER_URL من البيئة — لينك الـworker مالوش مكان في الريبو
 curl -s -H "Authorization: Bearer $ROUTER_TOKEN" \
-  https://quota-router.g2512benz.workers.dev/ledger | \
+  "$GCE_ROUTER_URL/ledger" | \
   python3 -c 'import json,sys;[print(r["provider"], r["used"], r["reset_utc"], r["reset_state"]) for r in json.load(sys.stdin)]'
 ```
 

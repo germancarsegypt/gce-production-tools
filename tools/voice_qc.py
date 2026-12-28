@@ -397,8 +397,10 @@ def main() -> int:
                 via = 'groq'
             elif _r:
                 os.environ.setdefault('GCE_ROUTER_TOKEN', _r)
-                os.environ.setdefault('GCE_ROUTER_URL',
-                                      'https://quota-router.g2512benz.workers.dev')
+                # اللينك من providers — مكان واحد، ومفيش اسم حساب في الريبو
+                _u = providers.router_url()
+                if _u:
+                    os.environ.setdefault('GCE_ROUTER_URL', _u)
                 via = 'router'
         except Exception:
             pass

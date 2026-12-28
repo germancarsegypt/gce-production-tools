@@ -24,7 +24,29 @@ import urllib.error
 import urllib.request
 
 VAULT = '/home/sandbox/.vault'
-ROUTER = os.environ.get('GCE_ROUTER_URL', 'https://quota-router.g2512benz.workers.dev')
+def router_url():
+    """لينك الـworker: البيئة الأول، بعدين ملف إعداد مش متتبَّع. مفيش حساب في الكود.
+
+    اسم حساب القناة مكانه مش في كود في ريبو عام — الكود بيقراه من بره. المكان
+    الوحيد للحاجة دي هو الدالة دي؛ أي أداة تانية بتستدعيها.
+    """
+    u = (os.environ.get('GCE_ROUTER_URL') or '').strip()
+    if u:
+        return u.rstrip('/')
+    for p in (os.path.expanduser('~/.gce/router_url'),
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           '.gce', 'router_url')):
+        try:
+            if os.path.isfile(p):
+                v = open(p, encoding='utf-8').read().strip()
+                if v:
+                    return v.rstrip('/')
+        except OSError:
+            continue
+    return ''
+
+
+ROUTER = router_url()
 
 
 UA = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -59,6 +81,9 @@ def key(fragment):
 
 
 def _post(url, data, headers=None, timeout=60):
+    # لينك مش متظبّط = '/step' → خطأ شبكة مبهم. الرسالة لازم تقول الحاجة الناقصة.
+    if url.startswith('/'):
+        raise RuntimeError('لينك الـworker مش متظبّط: حط GCE_ROUTER_URL أو ~/.gce/router_url')
     body = json.dumps(data).encode() if not isinstance(data, bytes) else data
     h = {'Content-Type': 'application/json', 'User-Agent': UA}
     h.update(headers or {})
