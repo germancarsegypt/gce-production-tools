@@ -9,6 +9,7 @@
  */
 
 import { STEPS, PROVIDERS, EXCLUDED } from "./map.mjs";
+import { resetState, effectiveUsed, planBump } from "./reset.mjs";
 
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o, null, 2), {
@@ -34,10 +35,11 @@ async function ledger(env) {
 function candidate(p, tier, nowMs) {
   if (Number(p.card_required) === 1) return null;
   if (String(p.status) === "skipped" || String(p.status) === "depleted") return null;
-  let used = Number(p.used_tokens || 0);
   const quota = Number(p.quota_tokens || 0);
-  const reset = p.reset_utc ? Date.parse(p.reset_utc) : NaN;
-  if (!isNaN(reset) && nowMs >= reset) used = 0;
+  // reset_utc ممكن يكون تاريخ حقيقي، أو '00:00'، أو NULL — والثلاثة في الإنتاج.
+  // القيمة الغلط (مش تاريخ ومش ساعة) معناها الصف مش شغال، مش «شغال بصمت».
+  const used = effectiveUsed({ used: p.used_tokens, resetUtc: p.reset_utc, nowMs });
+  if (used === null) return null;
   if (quota <= 0) return null; // كوتة غير متحققة = مقفول
   if (used >= quota) return null; // خلصت
   // provider.task_tier = أقل tier يخدمه (1 = الأغلى/الأقوى).
@@ -46,9 +48,26 @@ function candidate(p, tier, nowMs) {
 }
 
 async function bump(env, provider, tokens, status, resetUtc) {
+  // تصفير الكوتة اليومية. قبل كده: used_tokens كان بيكبر للأبد وreset_utc
+  // ما بيتقدّمش — والصفوف اللي reset_utc بتاعها '00:00' أو NULL كانت أسوأ:
+  // Date.parse بترجع NaN فالشرط ما بيتنفذش أبدًا، والكوتة اليومية تبقى كوتة عمر.
+  // القرار كله في reset.mjs عشان يتختبر بالكود الحقيقي (test/reset.test.mjs).
+  const now = nowIso();
+  let row = null;
+  try {
+    row = await env.DB.prepare("SELECT used_tokens, reset_utc FROM providers WHERE provider = ?")
+      .bind(provider).first();
+  } catch { row = null; }
+  const plan = planBump({
+    used: row ? row.used_tokens : 0,
+    resetUtc: row ? row.reset_utc : null,
+    tokens: tokens || 0,
+    nowMs: Date.now(),
+    explicitReset: resetUtc || null,
+  });
   await env.DB.prepare(
-    `UPDATE providers SET used_tokens = used_tokens + ?, status = ?, reset_utc = COALESCE(?, reset_utc), updated_at = ? WHERE provider = ?`
-  ).bind(tokens || 0, status, resetUtc || null, nowIso(), provider).run();
+    `UPDATE providers SET used_tokens = ?, status = ?, reset_utc = COALESCE(?, reset_utc), updated_at = ? WHERE provider = ?`
+  ).bind(plan.used, status, plan.reset, now, provider).run();
 }
 
 async function logCall(env, row) {
@@ -866,7 +885,8 @@ export default {
         provider: r.provider, model: r.model, tier: r.task_tier, rank: r.quality_rank,
         quota: r.quota_tokens, used: r.used_tokens, status: r.status,
         remaining_pct: r.quota_tokens > 0 ? Math.round(100 * (1 - r.used_tokens / r.quota_tokens)) : null,
-        reset_utc: r.reset_utc, card_required: !!r.card_required,
+        reset_utc: r.reset_utc, reset_state: resetState(r.reset_utc).kind,
+        card_required: !!r.card_required,
       })));
     }
 
