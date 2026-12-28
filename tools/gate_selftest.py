@@ -555,12 +555,52 @@ def check_audio_no_audio(work):
                    if ('no_audio' in flags and counted) else (txt or '')[-160:]}
 
 
+def check_claim_source(work):
+    """المصدر: رد مش مفهوم (مفيش حالة HTTP) = فشل، مش «المصدر شغال».
+
+    `status` كان بيفضل None/٠ لما سطر الحالة مايتحلّلش، والشرط `status >= 400`
+    مابيمسكش الاتنين — فمصدر ميت كان بيعدّي ويوصل لمحمد كفيديو ليه مصدر.
+    الاختبار بيدخل على نفس الفرع بمخرج curl مزيّف: جسم سليم وسطر حالة بايظ.
+    """
+    import subprocess as sp
+    sys.path.insert(0, HERE)
+    import claim_check as CC
+    claims = os.path.join(work, 'claims.txt')
+    open(claims, 'w', encoding='utf-8').write('الطلمبة بتخر زيت لما الكوعة تبوظ\n')
+    real = sp.run
+
+    class Fake:
+        returncode = 0
+        stdout = b'<html><body>\xd8\xb7\xd9\x84\xd9\x85\xd8\xa8\xd8\xa9</body></html>\nxyz text/html'
+
+    def fake_run(*a, **k):
+        return Fake()
+
+    CC.subprocess.run = fake_run
+    try:
+        body, info = CC._curl('http://example.invalid/')
+    finally:
+        CC.subprocess.run = real
+    unreadable = body is None and bool(info.get('error'))
+    # ٢) ورد HTTP حقيقي بفشل (مضيف مش موجود) لازم يوقف برضه
+    rc, out = run([os.path.join(HERE, 'claim_check.py'), '--url',
+                   'http://127.0.0.1:9/nothing', '--claims', claims])
+    no_input, _ = run([os.path.join(HERE, 'claim_check.py')])
+    rejected = unreadable and rc == 2 and no_input == 2
+    return {'gate': 'claim_check', 'rejected': rejected,
+            'unreadable_status': unreadable, 'rc_dead_host': rc, 'rc_no_input': no_input,
+            'why': 'سطر حالة بايظ وقف · مضيف ميت وقف · من غير مدخل وقف'
+                   if rejected else 'unreadable=%s rc=%s no_input=%s %s'
+                   % (unreadable, rc, no_input, (out or '')[-160:])}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
-          check_image_res, check_watermark_unreadable, check_audio_no_audio]
+          check_image_res, check_watermark_unreadable, check_audio_no_audio,
+          check_claim_source]
 
 
 def main():

@@ -233,8 +233,13 @@ def _curl(url, timeout=TIMEOUT_S):
         info['status'] = int(code)
         info['content_type'] = ctype.strip()
     except ValueError:
+        # مش بنبلعها: الحالة بتفضل None، والشرط تحت لازم
+        # يشوف «مفيش رقم» كفشل. `status = 0` كان بيعدّي كأنه مصدر شغال.
         pass
-    if info['status'] and info['status'] >= 400:
+    if not info['status']:   # None أو 0 (curl بيكتب 000 لما الاتصال يفشل)
+        info['error'] = 'رد مش مفهوم: مفيش سطر حالة HTTP (المصدر مش مقروء)'
+        return None, info
+    if info['status'] >= 400:
         info['error'] = 'HTTP %s' % info['status']
         return None, info
     info['bytes'] = len(body)
