@@ -489,8 +489,9 @@ def main():
                 json.dump({'in': a.inp, 'out': a.out, 'files': len(done),
                            'seconds': round(time.time() - t0, 1), 'counts': counts,
                            'results': done}, fh, ensure_ascii=False, indent=1)
-        except OSError:
-            pass
+        except OSError as e:
+            # إيصال مش مكتوب = مفيش دليل على الشغل.
+            print('تنبيه: ماقدرتش أكتب الإيصال: %s' % e, file=sys.stderr)
 
     def _line(i, r):
         ab = ','.join(r.get('audio_before') or [])

@@ -110,8 +110,9 @@ def staged_hits():
             continue
         try:
             hits += scan_text(open(f, encoding="utf-8", errors="replace").read(), f)
-        except OSError:
-            continue
+        except OSError as e:
+            # ملف مش مقروء مش ملف نضيف — ده ملف الفحص ماشافوش.
+            hits.append({'kind': 'ملف مش مقروء', 'line': 0, 'text': '%s — %s' % (f, e)})
     return hits
 
 
