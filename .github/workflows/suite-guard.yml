@@ -52,11 +52,11 @@ jobs:
             echo "$1" | jq -r '.[] | "  run \(.id) · \(.event) · \(.status)/\(.conclusion // "—") · اتعمل \(.created_at)"'
           }
 
-          # التأخير: الفرق بين المجدول (٢:٣٠ UTC) واللي حصل فعلًا
+          # التأخير: الفرق بين المجدول (١:٣٠ UTC — كرون tool-suite) واللي حصل فعلًا
           delays() {
             echo "$1" | jq -r '.[] | select(.event == "schedule") | . as $r
               | (((($r.created_at | fromdateiso8601)
-                   - (($r.created_at | split("T")[0]) + "T02:30:00Z" | fromdateiso8601)) / 60) | floor)
+                   - (($r.created_at | split("T")[0]) + "T01:30:00Z" | fromdateiso8601)) / 60) | floor)
               | "  تأخير المجدول: \(.) دقيقة (run \($r.id))"' 2>/dev/null || true
           }
 
