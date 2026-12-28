@@ -16,11 +16,13 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lightning_run as LR
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 SSH_FILE = os.path.expanduser('~/.gce/lightning_ssh')
 REPO_URL = 'https://github.com/germancarsegypt/gce-production-tools.git'
 
@@ -81,6 +83,22 @@ def main():
         print('فشل: %s ناقصة — %s' % (ep, ' · '.join(m['item'] for m in chk['missing'])))
         return 1
 
+    # مستوى السطور الصوتية قبل الرندر — تقرير بس، مابيوقفش حاجة.
+    # السطر اللي أعلى من باقي الحلقة بيبان في الفيديو، وملف الفيديو كوحدة واحدة
+    # بيطلع -14 LUFS ومحدش بياخد باله.
+    vo = os.path.join(pack, 'vo')
+    vo_report = None
+    if os.path.isdir(vo):
+        vo_json = os.path.join(out, '%s_vo_levels.json' % ep)
+        os.makedirs(out, exist_ok=True)
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'vo_levels.py'),
+                            '--pack', pack, '--out', vo_json],
+                           capture_output=True, text=True)
+        vo_report = {'rc': r.returncode, 'out': (r.stdout or '').strip()[:400],
+                     'json': vo_json if os.path.exists(vo_json) else None}
+        if r.stdout:
+            print(r.stdout.strip().splitlines()[0], flush=True)
+
     boot = bootstrap(host, sync=not a.no_sync)
     if not boot['ok']:
         print('فشل: الستوديو — %s (%s)' % (boot.get('why'), (boot.get('err') or '')[:120]))
@@ -88,6 +106,7 @@ def main():
 
     log = LR.render(host, pack, out, keep=a.keep)
     log['studio'] = host
+    log['vo_levels'] = vo_report
     log['bootstrap'] = boot
     os.makedirs(out, exist_ok=True)
     log_path = os.path.join(out, '%s_render_log.json' % ep)

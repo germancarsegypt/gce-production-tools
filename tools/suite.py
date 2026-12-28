@@ -128,6 +128,7 @@ def chain(d, clip, png, lines, src):
                        '--ep', 'test1'),
          lines, vo),
         ('vo_durations', t('vo_durations.py', '--vo', vo), vo, None),
+        ('vo_levels', t('vo_levels.py', '--pack', ep), vo, None),
         # vo_shard بيكتب ep{ep}_l{nn}.wav — نفس الافتراضي بتاع voice_qc، فمابنمررش نمط.
         ('voice_qc', t('voice_qc.py', '--lines', lines, '--vo-dir', vo, '--ep', 'test1'), vo, None),
         ('render30', t('render30.py', ep), ep, final),

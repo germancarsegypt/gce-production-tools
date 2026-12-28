@@ -22,7 +22,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 PATTERNS = ['tesseract', 'ffmpeg', 'ffprobe',
             'text_gate.py', 'render30.py', 'lightning_run.py',
             'ab.sh', 'ab2.sh']
-KEEP_PID = {os.getpid(), os.getppid()}
+def _ancestors():
+    """نفسي وكل اللي فوقي. `pkill -f ffmpeg` بيطابق سطر أوامر الأب كمان لو اسمه
+    فيه الكلمة — فالأداة كانت بتقتل الصدفة اللي شغّلاها (حصلت فعلًا في جولة)."""
+    keep, pid = set(), os.getpid()
+    for _ in range(20):
+        if not pid or pid in keep:
+            break
+        keep.add(pid)
+        try:
+            with open('/proc/%d/stat' % pid) as f:
+                fields = f.read().rsplit(') ', 1)[-1].split()
+            pid = int(fields[1])
+        except (OSError, IndexError, ValueError):
+            break
+    return keep
+
+
+KEEP_PID = _ancestors()
 
 
 def load():
@@ -43,6 +60,12 @@ def pids(pattern):
             continue
         if pid in KEEP_PID:
             continue
+        try:                      # سطر أوامر فيه اسم الأداة بس مش عملية ليها
+            with open('/proc/%d/cmdline' % pid, 'rb') as f:
+                if b'round_clean' in f.read():
+                    continue
+        except OSError:
+            pass
         out.append(pid)
     return out
 
