@@ -25,6 +25,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dir', required=True)
     ap.add_argument('--zoom', type=float, default=1.05, help='أقصى زووم في الرندر')
+    ap.add_argument('--target', default='1920x1080',
+                    help='مقاس الفريم: 1920x1080 للطويل · 1080x1920 للشورت')
     ap.add_argument('--strict', action='store_true')
     ap.add_argument('--out')
     a = ap.parse_args()
@@ -43,7 +45,8 @@ def main():
         print('مفيش صور في %s' % a.dir)
         return 2
 
-    need = int(round(W * a.zoom))
+    tw, th = (int(x) for x in a.target.lower().split('x'))
+    need = int(round(tw * a.zoom))
     rows, bad = [], []
     for f in files:
         try:
@@ -53,10 +56,15 @@ def main():
             rows.append({'file': os.path.basename(f), 'error': str(e)})
             bad.append(f)
             continue
-        max_zoom = round(w / float(W), 2)
+        max_zoom = round(w / float(tw), 2)
+        # التكبير الحقيقي: بنملأ الفريم من غير تشويه، والتكبير بييجي من الضلع الأصغر
+        fill = max(tw / float(w), th / float(h))
+        keep_w = min(1.0, (tw / fill) / w)   # نسبة العرض اللي بتفضل بعد القص
         ok = w >= need
         rows.append({'file': os.path.basename(f), 'size': '%dx%d' % (w, h),
                      'max_zoom': max_zoom, 'ok': ok,
+                     'fill_scale': round(fill, 2),
+                     'keep_width_pct': round(100 * keep_w, 0),
                      'upscale_pct': round(100 * (a.zoom / max_zoom - 1), 1) if max_zoom else None})
         if not ok:
             bad.append(f)
@@ -67,8 +75,9 @@ def main():
         if r.get('error'):
             print('  %-16s خطأ: %s' % (r['file'], r['error'][:60]))
         elif not r['ok']:
-            print('  %-16s %-10s أقصى زووم %.2f · هيتكبّر %.1f%%'
-                  % (r['file'], r['size'], r['max_zoom'], r['upscale_pct']))
+            print('  %-16s %-10s أقصى زووم %.2f · هيتكبّر %.1f%% · بيفضل %.0f%% من العرض'
+                  % (r['file'], r['size'], r['max_zoom'], r['upscale_pct'],
+                     r['keep_width_pct']))
     if not bad:
         print('كل الصور فيها بكسل كفاية')
     else:
