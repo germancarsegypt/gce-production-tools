@@ -137,8 +137,23 @@ def check_lexicon_paths(work):
             'why': 'مسار مكتوب بالإيد اتكشف' if rc == 3 else (out or '')[-200:]}
 
 
+def check_wer_gate(work):
+    """بوابة WER: تفريغ غلط تمامًا لازم تعدّي الحد وتوقف بكود ٣.
+
+    لو البوابة دي سايبة، أي رقم دقة بنطلع بيه ممكن يكون كذب — وهي الأساس اللي
+    قرار الكابشن هيتاخد عليه.
+    """
+    pairs = os.path.join(work, 'wer_bad.json')
+    json.dump([{'ref': 'الطلمبة بتخر زيت لما الكوعة تبوظ',
+                'hyp': 'كلام مختلف خالص عن اللي اتقال'}],
+              open(pairs, 'w', encoding='utf-8'), ensure_ascii=False)
+    rc, out = run([os.path.join(HERE, 'wer.py'), '--pairs', pairs, '--max-wer', '0.2'])
+    return {'gate': 'wer', 'rejected': rc == 3, 'rc': rc,
+            'why': 'تفريغ غلط بالكامل اتوقف' if rc == 3 else (out or '')[-200:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
-          check_lexicon_paths]
+          check_lexicon_paths, check_wer_gate]
 
 
 def main():

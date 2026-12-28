@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""نسبة الكلمات الغلط (WER) — التفريغ مقابل السكربت المعروف.
+
+`voice_qc` بيقيس تشابه الحروف (Levenshtein على الحروف) عشان يقرر «السطر ده
+ينفع ولا لأ». ده مقياس قرار، مش مقياس فهم. السؤال «الـASR بيفهم مصري ولا لأ؟»
+بيتجاوب بنسبة الكلمات الغلط: كل كلمة زيادة أو ناقصة أو مقلوبة = غلطة.
+
+    # من كارتس + فيديو: بيقص الصوت على تايمنج كل كارت ويتفرّغ لوحده
+    python3 tools/wer.py --cards /tmp/rr5/lt_pack_cards.json --audio /tmp/rr5/lt_pack_final.mp4
+
+    # من أزواج جاهزة (ref/hyp)
+    python3 tools/wer.py --pairs pairs.json
+
+    # بوابة: يوقف لو النسبة فوق حد
+    python3 tools/wer.py ... --max-wer 0.25
+
+**مش بيبعت السكربت للموديل** — الطلب فيه الصوت بس (نفس قاعدة `voice_qc`)،
+وإلا الموديل بيكتب المتوقع ويخبّي الغلط.
+
+التوحيد زي `voice_qc` بالحرف (نفس الدالة، مش نسخة تانية): تشكيل وترقيم برّه،
+(أ إ آ)→ا، ى→ي، ة→ه، أرقام عربية→لاتينية.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import voice_qc  # noqa: E402
+
+
+def words(text):
+    """كلمات موحّدة. `voice_qc.normalize` بتشيل المسافات (قرارها هي)، فبنوّحد
+    كل كلمة لوحدها ونجمّعها بمسافة — نفس التوحيد، بس محافظ على حدود الكلمات."""
+    out = []
+    for tok in (text or '').split():
+        t = voice_qc.normalize(tok)
+        if t:
+            out.append(t)
+    return out
+
+
+def edit_ops(ref, hyp):
+    """Levenshtein على الكلمات، وبيرجّع الغلطات بالاسم."""
+    n, m = len(ref), len(hyp)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+                          d[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]))
+    ops = []
+    i, j = n, m
+    while i or j:
+        if i and j and d[i][j] == d[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]):
+            if ref[i - 1] != hyp[j - 1]:
+                ops.append(('بدّل', ref[i - 1], hyp[j - 1]))
+            i, j = i - 1, j - 1
+        elif i and d[i][j] == d[i - 1][j] + 1:
+            ops.append(('ناقص', ref[i - 1], ''))
+            i -= 1
+        else:
+            ops.append(('زايد', '', hyp[j - 1]))
+            j -= 1
+    return d[n][m], list(reversed(ops))
+
+
+def one_pair(ref_text, hyp_text):
+    r, h = words(ref_text), words(hyp_text)
+    err, ops = edit_ops(r, h)
+    return {'ref_words': len(r), 'errors': err,
+            'wer': (err / len(r)) if r else None, 'ops': ops,
+            'ref': ref_text, 'hyp': hyp_text}
+
+
+def from_cards(cards_path, audio_path, model, lang, workdir):
+    cards = json.load(open(cards_path, encoding='utf-8'))
+    wav = os.path.join(workdir, 'full.wav')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', audio_path, '-vn',
+                    '-ac', '1', '-ar', '24000', wav], check=True)
+    key = None
+    try:
+        import providers
+        key = providers.key('groq')
+    except Exception:
+        key = os.environ.get('GROQ_API_KEY')
+    if not key:
+        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
+    rows = []
+    for c in cards:
+        seg = os.path.join(workdir, 'c%s.wav' % c.get('card', len(rows) + 1))
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-ss', str(c['start']),
+                        '-to', str(c['end']), seg], check=True)
+        heard = voice_qc.transcribe_direct(seg, key, model, lang)
+        # السطر المنطوق هو الـsub (وبيحتوي العنوان جوّاه)؛ العنوان لوحده للكروت اللي ملهاش sub
+        ref = c.get('sub') or c.get('title') or ''
+        row = one_pair(ref, heard)
+        row['card'] = c.get('card')
+        rows.append(row)
+    return rows
+
+
+def report(rows, max_wer=None, as_json=False):
+    tot_w = sum(r['ref_words'] for r in rows)
+    tot_e = sum(r['errors'] for r in rows)
+    wer = (tot_e / tot_w) if tot_w else None
+    if as_json:
+        print(json.dumps({'rows': rows, 'ref_words': tot_w, 'errors': tot_e,
+                          'wer': wer}, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            w = '—' if r['wer'] is None else '%d%%' % round(r['wer'] * 100)
+            print('  كارت %-3s %-4s %d/%d  %s' % (r.get('card', '?'), w, r['errors'],
+                                                  r['ref_words'], r['ref'][:44]))
+            for kind, a, b in r['ops']:
+                print('      %-5s %s → %s' % (kind, a or '∅', b or '∅'))
+        print('الكلمات الغلط: %d من %d · WER = %s' % (tot_e, tot_w,
+                                                    '—' if wer is None else '%.1f%%' % (wer * 100)))
+    if max_wer is not None and wer is not None and wer > max_wer:
+        return 3
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description='نسبة الكلمات الغلط بين السكربت والتفريغ')
+    ap.add_argument('--cards', default='', help='cards.json فيه start/end/title/sub')
+    ap.add_argument('--audio', default='', help='الفيديو أو الـwav اللي فيه الصوت')
+    ap.add_argument('--pairs', default='', help='JSON: [{"ref":..,"hyp":..}, ...]')
+    ap.add_argument('--model', default=voice_qc.DEFAULT_MODEL)
+    ap.add_argument('--lang', default='ar')
+    ap.add_argument('--max-wer', type=float, default=None, help='بوابة: خروج 3 لو فوق الحد')
+    ap.add_argument('--json', action='store_true')
+    a = ap.parse_args()
+    if a.pairs:
+        rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
+    elif a.cards and a.audio:
+        work = tempfile.mkdtemp(prefix='wer_')
+        rows = from_cards(a.cards, a.audio, a.model, a.lang, work)
+    else:
+        ap.error('محتاج --cards و--audio، أو --pairs')
+    return report(rows, a.max_wer, a.json)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
