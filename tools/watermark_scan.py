@@ -36,21 +36,28 @@ def norm(s):
 
 
 def ocr(path):
+    """بيرجّع (النص، اتقرا ولا لأ).
+
+    قبل كده كان `except: pass` — يعني لو tesseract مش متسطّب، كل صورة تطلع نص
+    فاضي، وكل صورة تطلع «نضيفة». فحص بيقول «مفيش علامة مائية» وهو ماشافش حاجة.
+    """
     env = dict(os.environ, TESSDATA_PREFIX=TESSDATA)
-    out = []
+    out, ran = [], False
     for lang in ('eng', 'ara'):
         try:
             p = subprocess.run(['tesseract', path, '-', '-l', lang],
                                capture_output=True, text=True, env=env, timeout=120)
-            out.append(p.stdout)
+            if p.returncode == 0:
+                ran = True
+                out.append(p.stdout)
         except Exception:
-            pass
-    return '\n'.join(out)
+            continue
+    return '\n'.join(out), ran
 
 
 def scan_one(args):
     path, brands = args
-    text = ocr(path)
+    text, ran = ocr(path)
     n = norm(text)
     tokens = set(n.split())
     hits = set()
@@ -69,7 +76,8 @@ def scan_one(args):
             hits.add(b)
     hits = sorted(hits)
     return {'file': path, 'name': os.path.basename(path), 'brands': hits,
-            'flagged': bool(hits), 'chars': len(text.strip())}
+            'flagged': bool(hits), 'chars': len(text.strip()),
+            'readable': bool(ran and text.strip())}
 
 
 def collect(inp):
@@ -93,6 +101,9 @@ def main():
         brands += [b.strip().lower() for b in a.brands.split(',') if b.strip()]
     files = collect(a.inp)
     print(f'{len(files)} images')
+    if not files:
+        print('مفيش صور في %s — الفحص ماعدّاش على حاجة' % a.inp)
+        return 2
     res = []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
         futs = {ex.submit(scan_one, (f, brands)): f for f in files}
@@ -101,12 +112,26 @@ def main():
             if r['flagged']:
                 print(f"  FLAG {r['name']}: {', '.join(r['brands'])}", flush=True)
     flagged = [r for r in res if r['flagged']]
-    summary = {'images': len(res), 'flagged': len(flagged), 'clean': len(res) - len(flagged),
+    # صورة الفحص ماقدرش يقراها مش صورة نضيفة. الفحص مش بوابة كشف (مسك ١ من ٣
+    # بعينها)، بس «مقدرتش أقرا» لازم توقف — دي مش مسألة دقة، دي مسألة إن الفحص
+    # ماحصلش.
+    unread = [r for r in res if not r['readable']]
+    summary = {'images': len(res), 'flagged': len(flagged),
+               'clean': len(res) - len(flagged) - len(unread),
+               'unreadable': len(unread),
                'brands_seen': sorted({b for r in flagged for b in r['brands']})}
     print(json.dumps(summary, ensure_ascii=False, indent=1))
+    if unread:
+        print('  مقروءش %d صورة (tesseract ناقص أو الصورة مفيهاش نص مقروء): %s'
+              % (len(unread), ', '.join(r['name'] for r in unread[:5])))
+        if a.out:
+            json.dump({'summary': summary, 'files': res}, open(a.out, 'w', encoding='utf-8'),
+                      ensure_ascii=False, indent=1)
+        return 3
     if a.out:
         json.dump({'summary': summary, 'files': res}, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

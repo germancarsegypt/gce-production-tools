@@ -27,6 +27,8 @@ def main():
     ap.add_argument('--zoom', type=float, default=1.05, help='أقصى زووم في الرندر')
     ap.add_argument('--target', default='1920x1080',
                     help='مقاس الفريم: 1920x1080 للطويل · 1080x1920 للشورت')
+    ap.add_argument('--report-only', action='store_true',
+                    help='قياس بس من غير ما يفشّل (الافتراضي بوابة)')
     ap.add_argument('--strict', action='store_true')
     ap.add_argument('--out')
     a = ap.parse_args()
@@ -87,7 +89,10 @@ def main():
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump({'dir': os.path.abspath(a.dir), 'need_width': need,
                        'zoom': a.zoom, 'rows': rows}, f, ensure_ascii=False, indent=1)
-    if a.strict and bad:
+    # بوابة افتراضيًا: رقم بيتطبع ومحدش بيفشّل عليه = مقياس، مش بوابة. نفس قرار
+    # `--vo` في wer (بقى بوابة ٠٫٨). `--report-only` للقياس وقت الاستكشاف.
+    if bad and not a.report_only:
+        print('بوابة: %d صورة مش كفاية للزووم %.2f' % (len(bad), a.zoom))
         return 3
     return 0
 

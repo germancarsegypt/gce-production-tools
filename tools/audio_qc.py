@@ -263,8 +263,14 @@ def cmd_scan(args):
                 out.append(fu.result())
     out.sort(key=lambda r: r['file'])
     wall = time.time() - t0
-    flagged = [r for r in out if r.get('flags') and r['flags'] != ['no_audio']]
-    summary = {'files': len(out), 'flagged': len(flagged), 'wall_s': round(wall, 1),
+    # `no_audio` كان مستثنى من العدّ — يعني ملف من غير صوت أصلًا كان بيطلع
+    # «نضيف» في الملخص، والبوابة اللي بتقرا الملخص مابتشوفوش. الملف اللي مفيهوش
+    # صوت مش ملف نضيف، هو ملف مش قابل للنشر.
+    HARD = {'no_audio', 'clipped', 'hum50', 'hum60', 'out_of_phase'}
+    flagged = [r for r in out if r.get('flags')]
+    hard = [r for r in out if HARD & set(r.get('flags') or [])]
+    summary = {'files': len(out), 'flagged': len(flagged), 'hard': len(hard),
+               'wall_s': round(wall, 1),
                'per_file_s': round(wall / max(len(out), 1), 2), 'by_flag': {}}
     for r in out:
         for f in r.get('flags', []):
@@ -273,7 +279,7 @@ def cmd_scan(args):
     if args.out:
         with open(args.out, 'w', encoding='utf-8') as fh:
             json.dump(report, fh, ensure_ascii=False, indent=1)
-        print(f"{len(out)} ملف · {len(flagged)} فيهم علامة · {wall:.1f}s "
+        print(f"{len(out)} ملف · {len(flagged)} فيهم علامة · {len(hard)} فيهم عيب يوقف · {wall:.1f}s "
               f"({summary['per_file_s']}s/ملف) -> {args.out}")
     else:
         print(json.dumps(report, ensure_ascii=False, indent=1))

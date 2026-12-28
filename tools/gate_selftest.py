@@ -492,11 +492,75 @@ def check_hook_fails_loudly(work):
                                                          (r1.stderr or '')[-120:])}
 
 
+def check_image_res(work):
+    """بوابة الصور: صورة مش كفاية للزووم تفشّل — مش تطبع رقم وتعدّي."""
+    from PIL import Image
+    d = os.path.join(work, 'smallimg')
+    os.makedirs(d, exist_ok=True)
+    Image.new('RGB', (400, 400), (20, 20, 20)).save(os.path.join(d, 'p1.png'))
+    rc, out = run([os.path.join(HERE, 'image_res.py'), '--dir', d])
+    rc_measure, _ = run([os.path.join(HERE, 'image_res.py'), '--dir', d, '--report-only'])
+    return {'gate': 'image_res', 'rejected': rc == 3 and rc_measure == 0,
+            'rc': rc, 'measure_passes': rc_measure == 0,
+            'why': 'صورة ٤٠٠px اتوقفت · و--report-only قاس وعدّى'
+                   if (rc == 3 and rc_measure == 0) else (out or '')[-160:]}
+
+
+def check_watermark_unreadable(work):
+    """فحص العلامة المائية: أداة الـOCR ناقصة = «مقروءش» مش «نضيف»."""
+    import subprocess as sp
+    from PIL import Image
+    d = os.path.join(work, 'wm')
+    os.makedirs(d, exist_ok=True)
+    Image.new('RGB', (200, 200), (30, 30, 30)).save(os.path.join(d, 'p1.png'))
+    fakebin = os.path.join(work, 'wmbin')
+    os.makedirs(fakebin, exist_ok=True)
+    py = shutil.which('python3') or sys.executable
+    os.symlink(py, os.path.join(fakebin, 'python3'))
+    env = dict(os.environ, PATH=fakebin)
+    r = sp.run([sys.executable, os.path.join(HERE, 'watermark_scan.py'), '--in', d],
+               capture_output=True, text=True, env=env, timeout=90)
+    empty = os.path.join(work, 'wmempty')
+    os.makedirs(empty, exist_ok=True)
+    rc_empty, _ = run([os.path.join(HERE, 'watermark_scan.py'), '--in', empty])
+    return {'gate': 'watermark', 'rejected': r.returncode == 3 and rc_empty == 2,
+            'rc_no_ocr': r.returncode, 'rc_empty': rc_empty,
+            'why': 'من غير tesseract وقف (مقروءش) · ومجلد فاضي وقف'
+                   if (r.returncode == 3 and rc_empty == 2) else (r.stdout or '')[-160:]}
+
+
+def check_audio_no_audio(work):
+    """الصوت: ملف من غير صوت مش ملف نضيف — وكان مستثنى من العدّ."""
+    clip = os.path.join(work, 'silent.mp4')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                    'testsrc2=size=320x240:rate=15:duration=2', '-an',
+                    '-c:v', 'libx264', '-preset', 'ultrafast', clip],
+                   capture_output=True, text=True)
+    if not os.path.exists(clip):
+        return {'gate': 'audio_qc', 'skipped': 'مفيش ffmpeg'}
+    d = os.path.join(work, 'silentdir')
+    os.makedirs(d, exist_ok=True)
+    shutil.copy2(clip, os.path.join(d, 'silent.mp4'))
+    out = os.path.join(work, 'aq.json')
+    rc, txt = run([os.path.join(HERE, 'audio_qc.py'), 'scan', '--in', d, '--out', out])
+    try:
+        j = json.load(open(out, encoding='utf-8'))
+    except Exception:
+        return {'gate': 'audio_qc', 'rejected': False, 'why': (txt or '')[-160:]}
+    flags = [f for r in j['results'] for f in (r.get('flags') or [])]
+    counted = j['summary'].get('flagged', 0) >= 1 and j['summary'].get('hard', 0) >= 1
+    return {'gate': 'audio_qc', 'rejected': 'no_audio' in flags and counted,
+            'flags': flags, 'summary': j['summary'],
+            'why': 'no_audio اتعدّ في الملخص (flagged+hard) مش استثناء'
+                   if ('no_audio' in flags and counted) else (txt or '')[-160:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
           check_wer_floor,
-          check_hook_fails_loudly]
+          check_hook_fails_loudly,
+          check_image_res, check_watermark_unreadable, check_audio_no_audio]
 
 
 def main():
