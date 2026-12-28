@@ -211,8 +211,39 @@ def check_vo_manifest(work):
                    else (out_t or out_s or '')[-160:]}
 
 
+def check_vo_dupes(work):
+    """صوت منسوخ من حلقة لحلقة: لازم الفحص يمسكه — بلا مفاتيح وبلا شبكة.
+
+    المانيفست بيثبت إن الملفات ما اتغيّرتش بعد ما اتكتبت، ومش بيثبت إنها مش
+    منسوخة من حلقة تانية. ده الفحص اللي بيمسك النسخ.
+    """
+    import shutil
+    src = os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo')
+    src = os.path.abspath(src)
+    wavs = sorted(f for f in os.listdir(src) if f.endswith('.wav')) if os.path.isdir(src) else []
+    if len(wavs) < 1:
+        return {'gate': 'vo_dupes', 'skipped': 'مفيش wav في queue/test1'}
+    root = os.path.join(work, 'dupes')
+    for ep in ('a', 'b'):
+        os.makedirs(os.path.join(root, ep, 'vo'), exist_ok=True)
+        shutil.copy2(os.path.join(src, wavs[0]), os.path.join(root, ep, 'vo', 'line_001.wav'))
+        open(os.path.join(root, ep, 'cards.csv'), 'w', encoding='utf-8').write(
+            'lines,kicker,title,sub,num,chip\n1,معلومة,سطر,سطر,,\n')
+    clean_rc, _ = run([os.path.join(HERE, 'vo_dupes.py'), '--root', root])
+    # دلوقتي نغيّر بايت في نسخة b — المفروض تبقى نضيفة
+    p = os.path.join(root, 'b', 'vo', 'line_001.wav')
+    b = bytearray(open(p, 'rb').read())
+    b[len(b) // 2] ^= 0xFF
+    open(p, 'wb').write(b)
+    dirty_rc, dirty_out = run([os.path.join(HERE, 'vo_dupes.py'), '--root', root])
+    return {'gate': 'vo_dupes', 'rejected': clean_rc == 3 and dirty_rc == 0,
+            'caught_copy': clean_rc == 3, 'clean_after_change': dirty_rc == 0,
+            'why': 'نسخة متطابقة اتقفشت، والملف المتغيّر عدّى' if (clean_rc == 3 and dirty_rc == 0)
+                   else (dirty_out or '')[-160:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
-          check_lexicon_paths, check_wer_gate, check_vo_manifest]
+          check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes]
 
 
 def main():
