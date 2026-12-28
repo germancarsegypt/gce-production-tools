@@ -277,20 +277,20 @@ def main():
     os.makedirs(frames, exist_ok=True)
 
     cards = list(csv.DictReader(open(os.path.join(ep, "cards.csv"), encoding="utf-8-sig")))
-    vrows = list(csv.DictReader(open(os.path.join(vo, "durations.csv"), encoding="utf-8-sig")))
-    col = "dur_s" if "dur_s" in vrows[0] else "duration_s"
-    dmap = {int(r["line"]): float(r[col]) for r in vrows}
-    wav = {}
-    for f in os.listdir(vo):
-        if f.endswith(".wav"):
-            wav[int("".join(ch for ch in f.split("_")[-1].split(".")[0] if ch.isdigit()))] = f
-    # لو الـwav مش موجود، الخطأ اللي بيطلع هو KeyError: 1 — وده مش بيقول حاجة. الحلقة
-    # اللي بتوصل لـActions من غير صوت (مثلًا `.gitignore` فيه *.wav) لازم تقول السبب.
-    missing = sorted(set(dmap) - set(wav))
-    if missing:
-        print("GATE: مفيش صوت للسطور %s في %s" % (missing, vo), flush=True)
-        print("  كل سطر لازم يكون له vo/line_<رقم>.wav — والملفات دي لازم تكون مرفوعة "
-              "مع الحلقة (شوف .gitignore)", flush=True)
+    # الصوت بيتحدد **بالاسم** من vo/manifest.json، مش بالبحث في المجلد.
+    # قبل كده: listdir على vo/ + الاعتماد على durations.csv — والاتنين من نفس
+    # المجلد، فصوت قديم مع durations.csv قديم بيطابقوا والريندر يمشي بصوت حلقة
+    # تانية (حصل في pp1 · pp2out · pp2out2). المانيفست بيحمل بصمة نص السكربت
+    # وبصمة كل ملف، فالصوت اللي مش بتاع النص ده بيوقف الريندر.
+    import vo_manifest as VM
+    ok_vo, problems, man = VM.verify(ep)
+    VM.report(ok_vo, problems, man)
+    if not ok_vo:
+        return 4
+    dmap = {int(e["n"]): float(e["dur"]) for e in man["lines"]}
+    wav = {int(e["n"]): e["file"] for e in man["lines"]}
+    if not dmap:
+        print("GATE: المانيفست فاضي — مفيش سطور صوت", flush=True)
         return 4
 
     has_words = os.path.exists(os.path.join(vo, "words.csv"))

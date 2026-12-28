@@ -125,6 +125,37 @@ def from_vo(vo_path, ref_text, model, lang):
     return [row]
 
 
+def from_ep(ep, model, lang):
+    """حلقة كاملة: كل سطر صوت بيتفرّغ ويتقارن بسطره من cards.csv.
+
+    الأرقام هنا على مستوى الحلقة (مئات الكلمات) — وده الرقم اللي ينفع قرار.
+    الغلط السطر-بسطر بيتشاف بـ--vo/--line، لأن سطر واحد من ٦٠ بيغرق في المتوسط.
+    """
+    import vo_manifest as VM
+    ok, problems, man = VM.verify(ep)
+    if not ok:
+        raise SystemExit('الصوت مش موثّق — ' + ' · '.join(problems)[:300])
+    lines, err = VM.spoken_lines(ep)
+    if err:
+        raise SystemExit(err)
+    key = None
+    try:
+        import providers
+        key = providers.key('groq')
+    except Exception:
+        key = os.environ.get('GROQ_API_KEY')
+    if not key:
+        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
+    rows = []
+    for e in man['lines']:
+        n = int(e['n'])
+        heard = voice_qc.transcribe_direct(os.path.join(ep, 'vo', e['file']), key, model, lang)
+        row = one_pair(lines[n - 1], heard)
+        row['card'] = n
+        rows.append(row)
+    return rows
+
+
 def report(rows, max_wer=None, as_json=False):
     tot_w = sum(r['ref_words'] for r in rows)
     tot_e = sum(r['errors'] for r in rows)
@@ -152,6 +183,7 @@ def main():
     ap.add_argument('--audio', default='', help='الفيديو أو الـwav اللي فيه الصوت')
     ap.add_argument('--pairs', default='', help='JSON: [{"ref":..,"hyp":..}, ...]')
     ap.add_argument('--line', type=int, default=0, help='رقم الكارت/السطر بس (٠ = الكل)')
+    ap.add_argument('--ep', default='', help='مجلد حلقة كاملة (مع vo/manifest.json)')
     ap.add_argument('--vo', default='', help='ملف صوت سطر واحد (مع --text)')
     ap.add_argument('--text', default='', help='نص السطر المعروف (مع --vo)')
     ap.add_argument('--model', default=voice_qc.DEFAULT_MODEL)
@@ -161,6 +193,8 @@ def main():
     a = ap.parse_args()
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
+    elif a.ep:
+        rows = from_ep(a.ep, a.model, a.lang)
     elif a.vo and a.text:
         rows = from_vo(a.vo, a.text, a.model, a.lang)
     elif a.cards and a.audio:

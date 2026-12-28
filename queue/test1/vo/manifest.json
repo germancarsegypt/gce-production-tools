@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "episode": "test1",
+ "script_sha256": "cccf1630b7966b6473dd862d1290f15ec8ac663ae41c9f9cc136276b06b69b3e",
+ "lines": [
+  {
+   "n": 1,
+   "file": "line_001.wav",
+   "dur": 2.0,
+   "sha256": "95685dc5f1a361ed7ae05f448b7ae13cefef05f53f6151d1b1d96897158a9952",
+   "text_sha256": "02445d1a513440044b5f9e2c0e5749d93032f51d6ac8282fd465ef3801a538cd"
+  },
+  {
+   "n": 2,
+   "file": "line_002.wav",
+   "dur": 2.0,
+   "sha256": "95685dc5f1a361ed7ae05f448b7ae13cefef05f53f6151d1b1d96897158a9952",
+   "text_sha256": "35e8b8b656254225ae9bca5a9c529250e6fe569cb0609a2201ebb0d29b3cae20"
+  }
+ ]
+}

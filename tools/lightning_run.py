@@ -75,16 +75,19 @@ def check_pack(pack):
         p = os.path.join(pack, name)
         if not os.path.exists(p):
             missing.append({'item': name, 'label': label})
-    vo = os.path.join(pack, 'vo')
-    wavs = []
-    if os.path.isdir(vo):
-        wavs = [f for f in os.listdir(vo) if f.endswith('.wav')]
-        if not wavs:
-            missing.append({'item': 'vo/*.wav', 'label': 'مفيش صوت في المجلد'})
-        if not os.path.exists(os.path.join(vo, 'durations.csv')):
-            missing.append({'item': 'vo/durations.csv',
-                            'label': 'مفيش مدد — شغّل vo_durations.py'})
-    return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': len(wavs)}
+    # الصوت بيتحدد من vo/manifest.json مش من البحث في المجلد. صوت مش موثّق
+    # مش بيترفع أصلاً — الرندر البعيد بيفحص كمان، بس الأحسن نوقف قبل الرفع.
+    wavs = 0
+    try:
+        import vo_manifest as VM
+        ok_vo, problems, man = VM.verify(pack)
+        wavs = len((man or {}).get('lines') or [])
+        if not ok_vo:
+            missing.append({'item': 'vo/manifest.json',
+                            'label': ' · '.join(problems)[:400]})
+    except Exception as e:  # noqa: BLE001 — سبب المانيفست لازم يبان، مش يتحول لاستثناء
+        missing.append({'item': 'vo_manifest', 'label': str(e)[:200]})
+    return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': wavs}
 
 
 def render(host, pack, out, base='/tmp/gce_render', keep=False):

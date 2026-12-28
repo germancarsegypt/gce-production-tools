@@ -10,6 +10,7 @@
 كود الخروج 0 = كل بوابة رفضت اللي المفروض ترفضه. 3 = بوابة بقت بتعدّي البايظ.
 """
 import argparse
+import csv
 import json
 import os
 import shutil
@@ -152,8 +153,55 @@ def check_wer_gate(work):
             'why': 'تفريغ غلط بالكامل اتوقف' if rc == 3 else (out or '')[-200:]}
 
 
+def check_vo_manifest(work):
+    """بصمة الصوت: صوت متغيّر أو نص متغيّر لازم يوقف الريندر.
+
+    ده العيب اللي ضيّع حلقات (صوت السطر اللي بعده). التحقق القديم كان
+    durations.csv — من نفس المجلد، فبيطابق نفسه. البصمة جاية من نص السكربت،
+    فمصدرها تالت.
+    """
+    import shutil
+    src = os.path.join(HERE, os.pardir, 'queue', 'test1')
+    src = os.path.abspath(src)
+    if not os.path.isdir(src):
+        return {'gate': 'vo_manifest', 'skipped': 'مفيش حلقة اختبار في queue/test1'}
+    ep = os.path.join(work, 'epq')
+    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    vm = os.path.join(HERE, 'vo_manifest.py')
+    rc_build, out_build = run([vm, '--build', ep])
+    if rc_build != 0:
+        return {'gate': 'vo_manifest', 'rejected': False, 'rc': rc_build,
+                'why': 'بناء المانيفست فشل: ' + (out_build or '')[-160:]}
+    # ١) بايت واحد بيتغير في الصوت
+    wav = sorted(f for f in os.listdir(os.path.join(ep, 'vo')) if f.endswith('.wav'))
+    if not wav:
+        return {'gate': 'vo_manifest', 'skipped': 'مفيش wav في الحلقة'}
+    p = os.path.join(ep, 'vo', wav[0])
+    b = bytearray(open(p, 'rb').read())
+    b[min(5000, len(b) - 1)] ^= 0xFF
+    open(p, 'wb').write(b)
+    rc_t, out_t = run([vm, '--verify', ep])
+    tampered = rc_t == 4
+    # ٢) النص بيتغير والمانيفست زي ما هو
+    shutil.copy2(os.path.join(src, 'vo', wav[0]), p)
+    # النص المنطوق (title/sub) — مش الكيكر. الكيكر مش منطوق، فتغييره مش بيغيّر البصمة.
+    cards = os.path.join(ep, 'cards.csv')
+    rows = list(csv.reader(open(cards, encoding='utf-8-sig')))
+    hdr = rows[0]
+    col = hdr.index('title') if 'title' in hdr else 2
+    rows[1][col] = rows[1][col] + ' خالص'
+    with open(cards, 'w', encoding='utf-8', newline='') as fh:
+        csv.writer(fh).writerows(rows)
+    rc_s, out_s = run([vm, '--verify', ep])
+    script_changed = rc_s == 4
+    return {'gate': 'vo_manifest', 'rejected': tampered and script_changed,
+            'tampered_wav': tampered, 'script_changed': script_changed,
+            'why': 'صوت متغيّر + نص متغيّر اتوقفوا' if (tampered and script_changed)
+                   else (out_t or out_s or '')[-160:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
-          check_lexicon_paths, check_wer_gate]
+          check_lexicon_paths, check_wer_gate, check_vo_manifest]
 
 
 def main():
