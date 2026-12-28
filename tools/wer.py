@@ -83,18 +83,22 @@ def transcribe_via(backend, path, model, lang):
     return voice_qc.transcribe_router(path, backend["url"], backend["token"], model, lang)
 
 
-def transcribe(path, key, model, lang, tries=3, min_interval=0.0):
+def transcribe(path, backend, model, lang, tries=3, min_interval=0.0):
     """تفريغ مع احترام حد المعدل. Groq على whisper-large-v3 بيدي ١٠ طلبات/دقيقة،
     و429 مش عيب في الصوت — لازم نستنى ونعيد، مش نوقف الريندر ونقول «الفحص واقع».
     الحد بيتقرا من رسالة الـ429 نفسها («try again in 6s») مش من رقم مكتوب في الكود."""
     last = None
     for attempt in range(tries):
         try:
-            return voice_qc.transcribe_direct(path, key, model, lang)
+            return transcribe_via(backend, path, model, lang)
         except Exception as e:
             last = e
             msg = str(e)
-            if '429' not in msg and 'rate limit' not in msg.lower():
+            # 429 = حد المعدل، و502/503 = الراوتر استنفد سلسلته (بيحصل مع نفس الحد).
+            # الاتنين مؤقتين: نستنى ونعيد بدل ما نقول «الفحص واقع».
+            transient = ('429' in msg or 'rate limit' in msg.lower()
+                         or ' 502' in msg or ' 503' in msg or 'cascade_exhausted' in msg)
+            if not transient:
                 raise
             m = re.search(r'try again in (\d+(?:\.\d+)?)s', msg)
             wait = float(m.group(1)) + 1.5 if m else (10 * (attempt + 1))
@@ -159,7 +163,7 @@ def transcribe_words_router(path, backend, model, lang, tries=3):
         if status == 200 and j.get("ok") and w:
             return w
         last = RuntimeError("الراوتر %s: %s" % (status, text[:200]))
-        if status == 429:
+        if status in (429, 502, 503) or 'cascade_exhausted' in text:
             m = re.search(r'try again in (\d+(?:\.\d+)?)s', text)
             time.sleep(min((float(m.group(1)) + 1.5) if m else 10 * (attempt + 1), 90))
             continue
@@ -271,20 +275,13 @@ def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, int
     wav = os.path.join(workdir, 'full.wav')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', audio_path, '-vn',
                     '-ac', '1', '-ar', '24000', wav], check=True)
-    key = None
-    try:
-        import providers
-        key = providers.key('groq')
-    except Exception:
-        key = os.environ.get('GROQ_API_KEY')
-    if not key:
-        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
+    backend = asr_backend()
     rows = []
     for c in cards:
         seg = os.path.join(workdir, 'c%s.wav' % c.get('card', len(rows) + 1))
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-ss', str(c['start']),
                         '-to', str(c['end']), seg], check=True)
-        heard = transcribe(seg, key, model, lang, min_interval=interval)
+        heard = transcribe(seg, backend, model, lang, min_interval=interval)
         # السطر المنطوق هو الـsub (وبيحتوي العنوان جوّاه)؛ العنوان لوحده للكروت اللي ملهاش sub
         ref = c.get('sub') or c.get('title') or ''
         row = one_pair(ref, heard)
@@ -295,15 +292,8 @@ def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, int
 
 def from_vo(vo_path, ref_text, model, lang):
     """سطر واحد: ملف صوت + نصه المعروف. ده اللي البوابة بتستخدمه سطر-بسطر."""
-    key = None
-    try:
-        import providers
-        key = providers.key('groq')
-    except Exception:
-        key = os.environ.get('GROQ_API_KEY')
-    if not key:
-        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
-    heard = transcribe(vo_path, key, model, lang)
+    backend = asr_backend()
+    heard = transcribe(vo_path, backend, model, lang)
     row = one_pair(ref_text, heard)
     row['card'] = os.path.basename(vo_path)
     return [row]
@@ -322,18 +312,11 @@ def from_ep(ep, model, lang, interval=0.0):
     lines, err = VM.spoken_lines(ep)
     if err:
         raise SystemExit(err)
-    key = None
-    try:
-        import providers
-        key = providers.key('groq')
-    except Exception:
-        key = os.environ.get('GROQ_API_KEY')
-    if not key:
-        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
+    backend = asr_backend()
     rows = []
     for e in man['lines']:
         n = int(e['n'])
-        heard = transcribe(os.path.join(ep, 'vo', e['file']), key, model, lang, min_interval=interval)
+        heard = transcribe(os.path.join(ep, 'vo', e['file']), backend, model, lang, min_interval=interval)
         row = one_pair(lines[n - 1], heard)
         row['card'] = n
         rows.append(row)
@@ -392,6 +375,9 @@ def main():
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--out', default='', help='ملف إيصال JSON بالنتيجة (يتكتب في سجل الرندر)')
     a = ap.parse_args()
+    # سطر واحد = البوابة اللي بتكشف صوت متبدّل. الافتراضي إنها ترفض، مش تقيس وخلاص.
+    if a.vo and a.text and a.max_line_wer is None:
+        a.max_line_wer = 0.8
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
     elif a.ep:
