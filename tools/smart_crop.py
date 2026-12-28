@@ -22,7 +22,13 @@ TOP_PCT = 90      # أقوى ١٠٪ بكسلات = «محتوى مهم»
 STEP_PCT = 1      # خطوة البحث كنسبة من العرض
 
 
-def analyse(path, target=(1080, 1920)):
+def choose(path, target=(1920, 1080), top=TOP_PCT, step_pct=STEP_PCT):
+    """بيرجّع النافذة اللي فيها أكبر قدر من المحتوى المهم.
+
+    المحور اللي بيتقص بس هو اللي بيتحرك فيه البحث: صورة أفقية في فريم عمودي
+    بتتقص عرضياً، وصورة مربعة في فريم أفقي بتتقص طولياً. الاتنين بيتعالجوا بنفس
+    الطريقة — نافذة واحدة ثابتة، مفيش تتبّع.
+    """
     from PIL import Image, ImageFilter
     import numpy as np
     with Image.open(path) as im0:
@@ -30,27 +36,60 @@ def analyse(path, target=(1080, 1920)):
     W, H = im.size
     tw, th = target
     fill = max(tw / float(W), th / float(H))
-    win = min(W, int(round((tw / fill))))
+    win_w = min(W, int(round(tw / fill)))
+    win_h = min(H, int(round(th / fill)))
     g = np.asarray(im.filter(ImageFilter.FIND_EDGES), dtype=float)
-    mask = g >= np.percentile(g, TOP_PCT)
+    mask = g >= np.percentile(g, top)
     total = float(mask.sum())
     if total == 0:
         return None
-    cols = mask.sum(axis=0)
-    csum = np.concatenate([[0.0], np.cumsum(cols)])
-    best, best_x = -1.0, 0
-    step = max(1, int(W * STEP_PCT / 100))
-    for x in range(0, max(1, W - win) + 1, step):
-        got = csum[x + win] - csum[x]
-        if got > best:
-            best, best_x = got, x
-    center_x = (W - win) // 2
-    center = csum[center_x + win] - csum[center_x]
-    return {'file': os.path.basename(path), 'size': '%dx%d' % (W, H),
-            'window_px': win, 'window_pct': round(100.0 * win / W, 1),
+
+    def best_window():
+        if win_w < W:                       # قص عرضي
+            cols = mask.sum(axis=0)
+            cs = np.concatenate([[0.0], np.cumsum(cols)])
+            step = max(1, int(W * step_pct / 100))
+            best, bx = -1.0, 0
+            for x in range(0, W - win_w + 1, step):
+                got = cs[x + win_w] - cs[x]
+                if got > best:
+                    best, bx = got, x
+            center = cs[(W - win_w) // 2 + win_w] - cs[(W - win_w) // 2]
+            return bx, 0, best, center, 'عرضي'
+        if win_h < H:                       # قص طولي
+            rows = mask.sum(axis=1)
+            cs = np.concatenate([[0.0], np.cumsum(rows)])
+            step = max(1, int(H * step_pct / 100))
+            best, by = -1.0, 0
+            for y in range(0, H - win_h + 1, step):
+                got = cs[y + win_h] - cs[y]
+                if got > best:
+                    best, by = got, y
+            center = cs[(H - win_h) // 2 + win_h] - cs[(H - win_h) // 2]
+            return 0, by, best, center, 'طولي'
+        return 0, 0, total, total, 'مفيش قص'
+
+    bx, by, best, center, axis = best_window()
+    return {'file': os.path.basename(path), 'size': '%dx%d' % (W, H), 'axis': axis,
+            'window': '%dx%d' % (win_w, win_h),
+            'window_pct': round(100.0 * (win_w if axis == 'عرضي' else win_h)
+                                / (W if axis == 'عرضي' else H), 1),
             'center_pct': round(100.0 * center / total, 1),
             'best_pct': round(100.0 * best / total, 1),
-            'best_x_pct': round(100.0 * best_x / W, 1)}
+            'x': bx, 'y': by, 'full': (bx == 0 and by == 0 and win_w == W and win_h == H)}
+
+
+def crop_to(path, out_path, rect):
+    """بيقص الصورة على النافذة ويكتبها — نفس اللي الرندر بيعمله، بس بمكان مختار."""
+    from PIL import Image
+    with Image.open(path) as im:
+        im.crop((rect['x'], rect['y'], rect['x'] + int(rect['window'].split('x')[0]),
+                 rect['y'] + int(rect['window'].split('x')[1]))).save(out_path)
+    return out_path
+
+
+def analyse(path, target=(1080, 1920)):
+    return choose(path, target)
 
 
 def main():
@@ -58,8 +97,11 @@ def main():
     ap.add_argument('--dir', required=True)
     ap.add_argument('--target', default='1080x1920')
     ap.add_argument('--strict', action='store_true',
-                    help='يوقف (3) لو أحسن كادر بيحوّي أقل من --min')
-    ap.add_argument('--min', type=float, default=60.0)
+                    help='يوقف (3) لو المكسب نسبةً للحد الهندسي صغير')
+    ap.add_argument('--min-delta', type=float, default=3.0,
+                    help='أقل مكسب مقبول عن النص (نقاط مئوية)')
+    ap.add_argument('--min-gain', type=float, default=1.2,
+                    help='أقل نسبة بين الكادر الذكي والنافذة لو المحتوى موزّع بالتساوي')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
@@ -84,10 +126,21 @@ def main():
         print('  القص في النص:    بيحوّي %.0f%% من المحتوى المهم' % c)
         print('  الكادر الذكي:    بيحوّي %.0f%% من المحتوى المهم' % b)
         for r in rows[:5]:
-            print('   %-16s %-11s نص %.0f%% · ذكي %.0f%% (عند %.0f%% من العرض)'
-                  % (r['file'], r['size'], r['center_pct'], r['best_pct'], r['best_x_pct']))
-    if a.strict and b < a.min:
-        print('STOP: أحسن كادر %.0f%% أقل من %.0f%%' % (b, a.min))
+            pos = ('x=%.0f%%' % (100.0 * r['x'] / int(r['size'].split('x')[0]))
+                   if r['axis'] == 'عرضي' else 'y=%.0f%%' % (100.0 * r['y'] / int(r['size'].split('x')[1])))
+            print('   %-16s %-11s %-6s نص %.0f%% · ذكي %.0f%% (%s)'
+                  % (r['file'], r['size'], r['axis'], r['center_pct'], r['best_pct'], pos))
+    # العتبة نسبةً للحد الهندسي: النافذة لوحدها بتحدد أقصى حاجة ممكنة. محتوى
+    # موزّع بالتساوي = النافذة بتحوّي نفس نسبتها من العرض. المكسب الحقيقي هو
+    # اللي بيعدّي النسبة دي بفارق واضح.
+    uniform = sum(r['window_pct'] for r in rows) / len(rows)
+    gain = b / uniform if uniform else 0
+    delta = b - c
+    print('  الحد الهندسي (محتوى موزّع) %.0f%% · المكسب %.2f× · الفرق عن النص %.0f نقطة'
+          % (uniform, gain, delta))
+    if a.strict and (gain < a.min_gain or delta < a.min_delta):
+        print('STOP: المكسب %.2f× (المطلوب %.2f) أو الفرق %.0f نقطة (المطلوب %.0f)'
+              % (gain, a.min_gain, delta, a.min_delta))
         return 3
     return 0
 

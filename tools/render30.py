@@ -397,12 +397,29 @@ def main():
             elif src and not os.path.exists(out):
                 frames_n = fr[j]
                 segd = frames_n / FPS
+                # الكادر بيختار مكانه من المحتوى: النافذة اللي فيها أكبر قدر من
+                # البكسلات المهمة، **ثابتة لكل شوت** (مفيش تتبّع — الكاميرا اللي
+                # بتجري بترجّج الإحساس). لو الصورة أصلاً بنفس نسبة الفريم مفيش
+                # قص، وبنمشي زي ما إحنا.
+                src_use = src
+                try:
+                    import smart_crop as SC
+                    rect = SC.choose(src, (W, H))
+                    if rect and not rect['full'] and (rect['best_pct'] - rect['center_pct']) >= 3.0:
+                        cpath = os.path.join(tmp, "sc%03d_%d.png" % (line, j))
+                        SC.crop_to(src, cpath, rect)
+                        src_use = cpath
+                        print("كادر %s: %s → بيحوّي %.0f%% بدل %.0f%%"
+                              % (os.path.basename(src), rect['axis'],
+                                 rect['best_pct'], rect['center_pct']), flush=True)
+                except Exception as e:
+                    print("كادر skipped: %s" % e, flush=True)
                 vf = (f"zoompan=z='min(1.0+0.05*on/{frames_n},1.05)':"
                       f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_n}:s=1920x1080:fps=30,"
                       f"fade=t=in:st=0:d={DIP}:color={CREAM_HEX},"
                       f"fade=t=out:st={max(0.0, segd - DIP):.3f}:d={DIP}:color={CREAM_HEX}")
                 part = out + ".part.mp4"
-                run(["-loop", "1", "-i", src, "-vf", vf, "-t", f"{frames_n/FPS:.3f}",
+                run(["-loop", "1", "-i", src_use, "-vf", vf, "-t", f"{frames_n/FPS:.3f}",
                      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                      "-pix_fmt", "yuv420p", part])
                 os.replace(part, out)
