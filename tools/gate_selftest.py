@@ -331,9 +331,41 @@ def check_secret_scan(work):
                    else (out_ok or '')[-160:]}
 
 
+def check_timeline(work):
+    """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
+
+    الفيديو ممكن يبقى سليم في الصورة والصوت (video_qc بيعدّي) وسطر جوّاه ناقص —
+    الصورة مابتقولش حاجة عن طول الكلام.
+    """
+    import json
+    import vo_manifest as VM
+    ep = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
+    man = VM.verify(ep)[2] if os.path.isdir(ep) else None
+    if not man or not man.get('lines'):
+        return {'gate': 'timeline', 'skipped': 'مفيش مانيفست في queue/test1'}
+    video = (os.environ.get('GCE_SELFTEST_VIDEO')
+             or ('/tmp/vm_good/out/vm_good_final.mp4'
+                 if os.path.exists('/tmp/vm_good/out/vm_good_final.mp4') else None)
+             or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
+    if not video:
+        return {'gate': 'timeline', 'skipped': 'مفيش فيديو للاختبار'}
+    dur = float(man['lines'][0].get('dur') or 0)
+    if dur <= 1.0:
+        return {'gate': 'timeline', 'skipped': 'مدة الصوت قصيرة للاختبار'}
+    # كارت سلوتـه نص مدة الصوت — الكلام هيتقطع في النص
+    bad = [{'card': 1, 'line': 1, 'start': 0.0, 'end': round(dur / 2, 2), 'title': 'س'}]
+    p = os.path.join(work, 'tl_bad.json')
+    json.dump(bad, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+    rc, out = run([os.path.join(HERE, 'timeline_gate.py'), '--cards', p,
+                   '--video', video, '--ep', ep])
+    caught = rc == 3 and 'اتقطع' in out
+    return {'gate': 'timeline', 'rejected': caught, 'rc': rc,
+            'why': 'سلوت نص مدة الصوت اتقفش كسطر مقصوص' if caught else (out or '')[-200:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
-          check_vo_zip, check_secret_scan]
+          check_vo_zip, check_secret_scan, check_timeline]
 
 
 def main():

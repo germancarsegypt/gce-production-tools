@@ -617,6 +617,21 @@ def main():
         except Exception as e:                      # نفس السلوك القديم: استثناء = فشل واضح
             _jobs["rc_err"] = e
 
+    def _run_timeline_gate():
+        """التايم لاين ضد خطة الصوت: سلوت أقصر من الصوت = سطر مقصوص في الماستر.
+
+        الفحص ده مستقل تمامًا (بيقرا cards.json + الماستر)، فبيشغّل مع الاتنين
+        التانيين في نفس اللحظة. بلا مفاتيح وبلا شبكة.
+        """
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import timeline_gate as TG
+            _jobs["timeline"] = TG.check(json.load(open(cards_json, encoding="utf-8")),
+                                         TG.probe_duration(out),
+                                         TG.load_manifest(ep) if ep else None)
+        except Exception as e:
+            _jobs["timeline_err"] = e
+
     def _run_text_gate():
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -628,7 +643,8 @@ def main():
             _jobs["text_err"] = e
 
     _t0 = time.time()
-    _th = [threading.Thread(target=_run_video_gate), threading.Thread(target=_run_text_gate)]
+    _th = [threading.Thread(target=_run_video_gate), threading.Thread(target=_run_text_gate),
+           threading.Thread(target=_run_timeline_gate)]
     for t in _th:
         t.start()
     for t in _th:
@@ -636,6 +652,14 @@ def main():
     print("gates %.1f s" % (time.time() - _t0), flush=True)
     if "rc_err" in _jobs:
         raise _jobs["rc_err"]
+    if "timeline_err" in _jobs:
+        raise _jobs["timeline_err"]
+    _tl = _jobs.get("timeline") or []
+    if _tl:
+        print("GATE: التايم لاين مش مطابق (%d مشكلة)" % len(_tl), flush=True)
+        for _p in _tl[:8]:
+            print("  - " + _p, flush=True)
+        return 4
     rc = _jobs.get("rc")
     frames_dir = os.path.join(os.environ.get("GCE_OUT", "out"), "title_frames")
     try:

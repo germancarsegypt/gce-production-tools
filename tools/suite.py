@@ -138,6 +138,8 @@ def chain(d, clip, png, lines, src):
         ('render30', t('render30.py', ep, '--no-voice-qc'), ep, final),
         ('text_gate', t('text_gate.py', '--video', final, '--cards',
                         o + '/test1_cards.json', '--quiet'), final, None),
+        ('timeline_gate', t('timeline_gate.py', '--cards', o + '/test1_cards.json',
+                            '--video', final, '--ep', ep, '--quiet'), final, None),
         # عدّ الكروت اللي كيكرها بيضيع حسب الستايل — بيقرا cards.csv بس
         ('kicker_audit', t('kicker_audit.py', '--cards', os.path.join(ep, 'cards.csv')),
          None, None),
