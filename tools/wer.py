@@ -32,7 +32,17 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import voice_qc  # noqa: E402
+try:
+    import voice_qc  # noqa: E402
+except ImportError as _e:  # مكنة مفيهاش providers (مفيش خزنة) — الراوتر من البيئة
+    if "providers" not in str(_e):
+        raise
+    import types as _types
+    _stub = _types.ModuleType("providers")
+    _stub.key = lambda name: None          # مفيش خزنة = مفيش مفتاح من هنا
+    _stub.keys = lambda: {}
+    sys.modules["providers"] = _stub
+    import voice_qc  # noqa: E402,F811
 
 
 def asr_backend():
@@ -43,28 +53,24 @@ def asr_backend():
     GCE_ROUTER_URL + GCE_ROUTER_TOKEN (أو توكن الراوتر من الخزنة).
     """
     forced = (os.environ.get("GCE_ASR") or "").strip().lower()
+    # البيئة الأول وبعدين الخزنة: المكنة اللي معهاش خزنة لازم تشتغل بالمتغيّرات،
+    # والمكنة اللي معهاش متغيّرات بتاخد من الخزنة. مش العكس.
+    url = os.environ.get("GCE_ROUTER_URL")
+    tok = os.environ.get("GCE_ROUTER_TOKEN")
     key = os.environ.get("GROQ_API_KEY")
     if forced == "router":
         key = None
-    elif forced == "groq" and not key:
-        pass
-    if not key:
+    if not key and not (url and tok):
         try:
             import providers
             key = providers.key("groq")
-        except Exception:
-            key = None
-    if key:
-        return {"kind": "groq", "key": key}
-    url = os.environ.get("GCE_ROUTER_URL")
-    tok = os.environ.get("GCE_ROUTER_TOKEN")
-    if not (url and tok):
-        try:
-            import providers
-            tok = tok or providers.key("quota-router-router-token")
-            url = url or "https://quota-router.g2512benz.workers.dev"
+            if not (url and tok):
+                tok = tok or providers.key("quota-router-router-token")
+                url = url or "https://quota-router.g2512benz.workers.dev"
         except Exception:
             pass
+    if key:
+        return {"kind": "groq", "key": key}
     if url and tok:
         return {"kind": "router", "url": url, "token": tok}
     raise SystemExit("مفيش طريقة تفريغ: مفيش مفتاح Groq ومفيش GCE_ROUTER_URL/TOKEN. "
@@ -149,8 +155,9 @@ def transcribe_words_router(path, backend, model, lang, tries=3):
             j = json.loads(text or "{}")
         except json.JSONDecodeError:
             raise RuntimeError("الراوتر رد مش JSON: " + text[:200])
-        if status == 200 and j.get("ok") and j.get("words"):
-            return j["words"]
+        w = ((j.get("extra") or {}).get("words") or j.get("words") or [])
+        if status == 200 and j.get("ok") and w:
+            return w
         last = RuntimeError("الراوتر %s: %s" % (status, text[:200]))
         if status == 429:
             m = re.search(r'try again in (\d+(?:\.\d+)?)s', text)

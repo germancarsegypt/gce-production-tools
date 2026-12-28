@@ -568,7 +568,8 @@ IMPL.groq_whisper = {
       throw new PErr(`groq_whisper ${res.status}: ${JSON.stringify(j).slice(0, 200)}`,
         { code: res.status, kind: res.status === 401 || res.status === 403 ? "auth" : "error" });
     }
-    if (inp.words) return { text: j.text, words: j.words || [], model: "whisper-large-v3-turbo" };
+    // words بترجع في extra — الـenvelope بيعدّي text/model/bytes/extra وبس
+    if (inp.words) return { text: j.text, extra: { words: j.words || [] }, model: "whisper-large-v3-turbo" };
     return { text: j.text, model: "whisper-large-v3-turbo" };
   },
 };
