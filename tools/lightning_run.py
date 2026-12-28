@@ -87,6 +87,19 @@ def check_pack(pack):
                             'label': ' · '.join(problems)[:400]})
     except Exception as e:  # noqa: BLE001 — سبب المانيفست لازم يبان، مش يتحول لاستثناء
         missing.append({'item': 'vo_manifest', 'label': str(e)[:200]})
+    # فحص الصوت بيتعمل هنا (المكنة اللي فيها المفتاح) قبل أي رفع — الرندر البعيد
+    # بياخد GCE_VOICE_QC=off لأنه مش هيقدر يوصّل Groq.
+    if not missing and os.environ.get('GCE_VOICE_QC', 'on').lower() not in ('off', '0', 'no'):
+        qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wer.py'),
+                             '--ep', pack,
+                             '--max-line-wer', os.environ.get('GCE_VOICE_QC_LINE_MAX', '0.8'),
+                             '--max-wer', os.environ.get('GCE_VOICE_QC_MAX', '0.6')],
+                            capture_output=True, text=True)
+        if qc.returncode != 0:
+            missing.append({'item': 'voice_qc',
+                            'label': ('الصوت مش مطابق للسكربت' if qc.returncode == 3
+                                      else 'فحص الصوت مش قادر يشتغل') +
+                                     ': ' + ((qc.stdout or qc.stderr or '').strip().splitlines() or [''])[-1][:200]})
     return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': wavs}
 
 
@@ -110,7 +123,7 @@ def render(host, pack, out, base='/tmp/gce_render', keep=False):
     log['stages']['clean'] = remote(host, 'rm -rf %s && mkdir -p %s' % (remote_dir, remote_dir))
     log['stages']['push'] = push(host, pack, remote_dir)
     log['stages']['render'] = remote(
-        host, 'cd %s && %s %s/tools/render30.py %s 2>&1 | tail -6'
+        host, 'cd %s && GCE_VOICE_QC=off %s %s/tools/render30.py %s 2>&1 | tail -6'
         % (REPO_REMOTE, REMOTE_PY, REPO_REMOTE, remote_dir), timeout=5400)
     # render30 بيكتب في out/ جوه الريبو (مش جوه مجلد الحلقة)
     out_remote = '%s/out' % REPO_REMOTE

@@ -149,8 +149,19 @@ def check_wer_gate(work):
                 'hyp': 'كلام مختلف خالص عن اللي اتقال'}],
               open(pairs, 'w', encoding='utf-8'), ensure_ascii=False)
     rc, out = run([os.path.join(HERE, 'wer.py'), '--pairs', pairs, '--max-wer', '0.2'])
-    return {'gate': 'wer', 'rejected': rc == 3, 'rc': rc,
-            'why': 'تفريغ غلط بالكامل اتوقف' if rc == 3 else (out or '')[-200:]}
+    # المتوسط بيغرق السطر المتبدّل: ٩ سطور سليمة + سطر واحد غلط تمامًا = ١٠٪ متوسط،
+    # وده بيعدّي أي حد. البوابة السطرية لازم تمسكه.
+    mixed = os.path.join(work, 'wer_mixed.json')
+    rows = [{'ref': 'الموتور بيسخن من الزيت', 'hyp': 'الموتور بيسخن من الزيت'}] * 9
+    rows.append({'ref': 'الطلمبة بتخر زيت لما الكوعة تبوظ',
+                 'hyp': 'اشتركوا في القناة واعملوا لايك'})
+    json.dump(rows, open(mixed, 'w', encoding='utf-8'), ensure_ascii=False)
+    rc_mean, _ = run([os.path.join(HERE, 'wer.py'), '--pairs', mixed, '--max-wer', '0.5'])
+    rc_line, _ = run([os.path.join(HERE, 'wer.py'), '--pairs', mixed, '--max-line-wer', '0.8'])
+    return {'gate': 'wer', 'rejected': rc == 3 and rc_mean == 0 and rc_line == 3,
+            'rc': rc, 'mean_passes': rc_mean == 0, 'line_catches': rc_line == 3,
+            'why': 'تفريغ غلط اتوقف · والمتوسط سايب السطر المتبدّل والبوابة السطرية ماسكاه'
+                   if (rc == 3 and rc_mean == 0 and rc_line == 3) else (out or '')[-200:]}
 
 
 def check_vo_manifest(work):

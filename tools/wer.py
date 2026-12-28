@@ -24,13 +24,34 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import voice_qc  # noqa: E402
+
+
+def transcribe(path, key, model, lang, tries=3, min_interval=0.0):
+    """تفريغ مع احترام حد المعدل. Groq على whisper-large-v3 بيدي ١٠ طلبات/دقيقة،
+    و429 مش عيب في الصوت — لازم نستنى ونعيد، مش نوقف الريندر ونقول «الفحص واقع».
+    الحد بيتقرا من رسالة الـ429 نفسها («try again in 6s») مش من رقم مكتوب في الكود."""
+    last = None
+    for attempt in range(tries):
+        try:
+            return voice_qc.transcribe_direct(path, key, model, lang)
+        except Exception as e:
+            last = e
+            msg = str(e)
+            if '429' not in msg and 'rate limit' not in msg.lower():
+                raise
+            m = re.search(r'try again in (\d+(?:\.\d+)?)s', msg)
+            wait = float(m.group(1)) + 1.5 if m else (10 * (attempt + 1))
+            time.sleep(min(wait, 90))
+    raise last
 
 
 def words(text):
@@ -80,7 +101,7 @@ def one_pair(ref_text, hyp_text):
             'ref': ref_text, 'hyp': hyp_text}
 
 
-def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None):
+def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, interval=0.0):
     cards = json.load(open(cards_path, encoding='utf-8'))
     if only_line:
         cards = [c for c in cards if int(c.get('card') or c.get('line') or 0) == only_line]
@@ -100,7 +121,7 @@ def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None):
         seg = os.path.join(workdir, 'c%s.wav' % c.get('card', len(rows) + 1))
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-ss', str(c['start']),
                         '-to', str(c['end']), seg], check=True)
-        heard = voice_qc.transcribe_direct(seg, key, model, lang)
+        heard = transcribe(seg, key, model, lang, min_interval=interval)
         # السطر المنطوق هو الـsub (وبيحتوي العنوان جوّاه)؛ العنوان لوحده للكروت اللي ملهاش sub
         ref = c.get('sub') or c.get('title') or ''
         row = one_pair(ref, heard)
@@ -119,13 +140,13 @@ def from_vo(vo_path, ref_text, model, lang):
         key = os.environ.get('GROQ_API_KEY')
     if not key:
         raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
-    heard = voice_qc.transcribe_direct(vo_path, key, model, lang)
+    heard = transcribe(vo_path, key, model, lang)
     row = one_pair(ref_text, heard)
     row['card'] = os.path.basename(vo_path)
     return [row]
 
 
-def from_ep(ep, model, lang):
+def from_ep(ep, model, lang, interval=0.0):
     """حلقة كاملة: كل سطر صوت بيتفرّغ ويتقارن بسطره من cards.csv.
 
     الأرقام هنا على مستوى الحلقة (مئات الكلمات) — وده الرقم اللي ينفع قرار.
@@ -149,14 +170,14 @@ def from_ep(ep, model, lang):
     rows = []
     for e in man['lines']:
         n = int(e['n'])
-        heard = voice_qc.transcribe_direct(os.path.join(ep, 'vo', e['file']), key, model, lang)
+        heard = transcribe(os.path.join(ep, 'vo', e['file']), key, model, lang, min_interval=interval)
         row = one_pair(lines[n - 1], heard)
         row['card'] = n
         rows.append(row)
     return rows
 
 
-def report(rows, max_wer=None, as_json=False):
+def report(rows, max_wer=None, as_json=False, max_line_wer=None):
     tot_w = sum(r['ref_words'] for r in rows)
     tot_e = sum(r['errors'] for r in rows)
     wer = (tot_e / tot_w) if tot_w else None
@@ -172,6 +193,15 @@ def report(rows, max_wer=None, as_json=False):
                 print('      %-5s %s → %s' % (kind, a or '∅', b or '∅'))
         print('الكلمات الغلط: %d من %d · WER = %s' % (tot_e, tot_w,
                                                     '—' if wer is None else '%.1f%%' % (wer * 100)))
+        if max_line_wer is not None:
+            worst = max((r for r in rows if r['wer'] is not None), key=lambda r: r['wer'], default=None)
+            if worst and worst['wer'] >= max_line_wer:
+                print('  أسوأ سطر: كارت %s بـ%.0f%% — ده مش غلط إملاء، ده صوت مش بتاع السطر'
+                      % (worst.get('card', '?'), worst['wer'] * 100))
+    if max_line_wer is not None:
+        for r in rows:
+            if r['wer'] is not None and r['wer'] >= max_line_wer:
+                return 3
     if max_wer is not None and wer is not None and wer > max_wer:
         return 3
     return 0
@@ -188,23 +218,28 @@ def main():
     ap.add_argument('--text', default='', help='نص السطر المعروف (مع --vo)')
     ap.add_argument('--model', default=voice_qc.DEFAULT_MODEL)
     ap.add_argument('--lang', default='ar')
-    ap.add_argument('--max-wer', type=float, default=None, help='بوابة: خروج 3 لو فوق الحد')
+    ap.add_argument('--interval', type=float, default=6.5,
+                    help='ثواني بين الطلبات (Groq: ١٠ طلبات/دقيقة على whisper-large-v3)')
+    ap.add_argument('--max-wer', type=float, default=None,
+                    help='بوابة على متوسط الحلقة: خروج 3 لو فوق الحد')
+    ap.add_argument('--max-line-wer', type=float, default=None,
+                    help='بوابة على أسوأ سطر: خروج 3 لو سطر واحد عدّى الحد (صوت متبدّل)')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
     elif a.ep:
-        rows = from_ep(a.ep, a.model, a.lang)
+        rows = from_ep(a.ep, a.model, a.lang, a.interval)
     elif a.vo and a.text:
         rows = from_vo(a.vo, a.text, a.model, a.lang)
     elif a.cards and a.audio:
         work = tempfile.mkdtemp(prefix='wer_')
-        rows = from_cards(a.cards, a.audio, a.model, a.lang, work, a.line or None)
+        rows = from_cards(a.cards, a.audio, a.model, a.lang, work, a.line or None, a.interval)
         if not rows:
             raise SystemExit('مفيش كارت بالرقم %s' % a.line)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
-    return report(rows, a.max_wer, a.json)
+    return report(rows, a.max_wer, a.json, a.max_line_wer)
 
 
 if __name__ == '__main__':

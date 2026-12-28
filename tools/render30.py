@@ -287,6 +287,29 @@ def main():
     VM.report(ok_vo, problems, man)
     if not ok_vo:
         return 4
+    # فحص الصوت: المانيفست بيثبت إن الملفات ما اتغيّرتش، وده بيثبت إنها **بتقول
+    # النص فعلاً**. الاتنين مش حاجة واحدة — صوت حلقة تانية ممكن يبقى سليم ومش موثّق
+    # لنص الحلقة دي. الفحص بيوقف الرندر مش بيبلّغ بعده.
+    # GCE_VOICE_QC=off للاستثناء الصريح (وبيتكتب في السجل إنه اتشال).
+    if (os.environ.get("GCE_VOICE_QC", "on").lower() not in ("off", "0", "no")
+            and "--no-voice-qc" not in sys.argv):
+        qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "wer.py"),
+                             "--ep", ep, "--max-wer", os.environ.get("GCE_VOICE_QC_MAX", "0.4")],
+                            capture_output=True, text=True)
+        tail = (qc.stdout or "").strip().splitlines()[-3:]
+        print("voice_qc: " + " / ".join(tail), flush=True)
+        if qc.returncode == 3:
+            print("GATE: الصوت مش مطابق للسكربت — سطر واحد على الأقل WER عالي "
+                  "(صوت مش بتاع سطره) — مفيش رندر", flush=True)
+            return 4
+        if qc.returncode != 0:
+            print("GATE: فحص الصوت مش قادر يشتغل (كود %d) — مفيش رندر من غير فحص. "
+                  "استثناء صريح: GCE_VOICE_QC=off" % qc.returncode, flush=True)
+            print((qc.stdout or qc.stderr or "")[-400:], flush=True)
+            return 4
+    else:
+        print("voice_qc: متخطّى صراحةً (GCE_VOICE_QC=off) — الصوت مش متفحص", flush=True)
+
     dmap = {int(e["n"]): float(e["dur"]) for e in man["lines"]}
     wav = {int(e["n"]): e["file"] for e in man["lines"]}
     if not dmap:

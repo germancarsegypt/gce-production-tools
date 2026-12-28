@@ -133,7 +133,9 @@ def chain(d, clip, png, lines, src):
         ('smart_crop', t('smart_crop.py', '--dir', ep), ep, None),
         # vo_shard بيكتب ep{ep}_l{nn}.wav — نفس الافتراضي بتاع voice_qc، فمابنمررش نمط.
         ('voice_qc', t('voice_qc.py', '--lines', lines, '--vo-dir', vo, '--ep', 'test1'), vo, None),
-        ('render30', t('render30.py', ep), ep, final),
+        # الفحص الصوتي متخطّى هنا بقصد: فيكستشر السويت (queue/test1) صوتُه متبدّل
+        # بالعمد، والبوابة بتوقفه — وده اللي بيتأكد منه gate_selftest.
+        ('render30', t('render30.py', ep, '--no-voice-qc'), ep, final),
         ('text_gate', t('text_gate.py', '--video', final, '--cards',
                         o + '/test1_cards.json', '--quiet'), final, None),
         # عدّ الكروت اللي كيكرها بيضيع حسب الستايل — بيقرا cards.csv بس
