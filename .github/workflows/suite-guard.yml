@@ -1,13 +1,19 @@
 name: suite-guard
 
-# حرس للسويت اليومي: لو tool-suite ماجاش النهاردة، بيشغّله هو.
+# حرس للسويت اليومي — بيسأل سؤال حقيقة، مش سؤال توقيت.
 #
-# ليه موجود: مجدول جيت هاب هنا بيتأخر ٣٠-٤٥ دقيقة بشكل ثابت (retry-failed بتاع
-# ٠٠:٠٠ UTC اتنفذ ٠٠:٤٠ · اللي قبله ١٢:٣٦ و٠٦:٤١ و١٨:٣٠)، وأحياناً بيرمي الدورة
-# خالص وقت الضغط. الحرس بيشوف الواقع من الـAPI بدل ما يفترض إن التريجر اشتغل.
+# **السؤال القديم:** «فيه run بدأ قريب من ٢:٣٠؟» — وده كان بيقيس الساعة بدل ما
+# يقيس اللي يهم. تأخير جيت هاب بيتغيّر كل يوم (٤٧ دقيقة · ٥٤ دقيقة · ساعات أكتر)،
+# فأي ميعاد ثابت هيلاقي نفسه غلط بكرة.
 #
-# بيسيب فرصة للمتأخر: بيستنى (افتراضي ٢٠ دقيقة) قبل ما يرسل dispatch، عشان مايبقاش
-# فيه runين في نفس اليوم بسبب تأخير مش عطل.
+# **السؤال الجديد:** «فيه تشغيل **ناجح** للـtool-suite في آخر ٦ ساعات؟»
+#   · ناجح  → مفيش حاجة تتعمل، والتأخير ما بيفرقش.
+#   · مفيش   → بيستنى شوية، ولو لسه مفيش **ومفيش أي run موجود** → بيبعت dispatch.
+#   · فيه runs بس ولا واحد ناجح → **بيبلّغ بس**. مابيشغّلش ومابيقفلش ومابيلغيش
+#     run حد. إعادة تشغيل الفاشل مسؤولية retry-failed، مش الحرس.
+#
+# التأخير الفعلي (المجدول مقابل اللي حصل) بيتطبع كل مرة في اللوج عشان يبان قبل
+# ما يبقى عادة، ومكتوب كمان في جرد الأدوات يوميًا.
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +22,7 @@ on:
         required: false
         default: '20'
   schedule:
-    - cron: "45 1 * * *"      # ٤:٤٥ ص القاهرة — بعد الـ٣:٣٠ بـ٧٥ دقيقة
+    - cron: "0 4 * * *"      # ٦:٠٠ ص القاهرة — بعيد عن ٢:٣٠ UTC بأكبر هامش، ولسه قبل ما حد يصحى
 
 permissions:
   actions: write
@@ -27,51 +33,77 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: شوف السويت اشتغل ولا لأ، وشغّله لو لأ
+      - name: فيه تشغيل ناجح في آخر ٦ ساعات؟
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           WAIT_MIN: ${{ github.event.inputs.wait_minutes || '20' }}
         run: |
           set -u
-          # بداية اليوم بتوقيت القاهرة، بالـUTC اللي الـAPI بيرجّعه
-          since=$(TZ=Africa/Cairo date -d 'today 00:00' -u +%Y-%m-%dT%H:%M:%SZ)
-          echo "بندوّر على runs من: $since (بداية اليوم بالقاهرة)"
-          echo "مهلة الانتظار: $WAIT_MIN دقيقة"
+          since=$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          echo "بنبص على runs من: $since (آخر ٦ ساعات)"
 
-          runs_today() {
+          fetch() {
             gh api "repos/$REPO/actions/workflows/tool-suite.yml/runs?per_page=50" \
-              --jq "[.workflow_runs[] | select(.created_at >= \"$since\")] | length" 2>/dev/null || echo 0
+              --jq "[.workflow_runs[] | select(.created_at >= \"$since\")]" 2>/dev/null || echo '[]'
           }
 
-          n=$(runs_today)
+          report() {
+            echo "$1" | jq -r '.[] | "  run \(.id) · \(.event) · \(.status)/\(.conclusion // "—") · اتعمل \(.created_at)"'
+          }
+
+          # التأخير: الفرق بين المجدول (٢:٣٠ UTC) واللي حصل فعلًا
+          delays() {
+            echo "$1" | jq -r '.[] | select(.event == "schedule") | . as $r
+              | (((($r.created_at | fromdateiso8601)
+                   - (($r.created_at | split("T")[0]) + "T02:30:00Z" | fromdateiso8601)) / 60) | floor)
+              | "  تأخير المجدول: \(.) دقيقة (run \($r.id))"' 2>/dev/null || true
+          }
+
+          runs=$(fetch)
+          n=$(echo "$runs" | jq 'length')
+          ok=$(echo "$runs" | jq '[.[] | select(.conclusion == "success")] | length')
+          live=$(echo "$runs" | jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length')
+
+          echo "runs في النافذة: $n · ناجح: $ok · شغال/منتظر: $live"
+          report "$runs"
+          delays "$runs"
+
+          if [ "$ok" -gt 0 ]; then
+            echo "فيه تشغيل ناجح في آخر ٦ ساعات — الحرس مابيعملش حاجة. التأخير مش مشكلة."
+            exit 0
+          fi
+
           waited=0
           while [ "$n" -eq 0 ] && [ "$waited" -lt "$WAIT_MIN" ]; do
             sleep 120
             waited=$((waited + 2))
-            n=$(runs_today)
+            runs=$(fetch); n=$(echo "$runs" | jq 'length')
             echo "  بعد ${waited} دقيقة: $n run"
           done
 
-          if [ "$n" -gt 0 ]; then
-            echo "السويت اشتغل النهاردة ($n run) — الحرس مابيعملش حاجة."
-            gh api "repos/$REPO/actions/workflows/tool-suite.yml/runs?per_page=50" \
-              --jq ".workflow_runs[] | select(.created_at >= \"$since\")
-                    | \"  \\(.id) \\(.event) \\(.status) \\(.conclusion)\""
+          if [ "$n" -ge 2 ]; then
+            echo "فيه $n تشغيلات ومفيش ولا واحد ناجح — **مش بشغّل ومش بلمس أي run**. حد يبص."
+            exit 0
+          fi
+          if [ "$live" -gt 0 ]; then
+            echo "فيه run شغال/منتظر — هستناه بدل ما أزود زحمة."
+            exit 0
+          fi
+          if [ "$n" -eq 1 ]; then
+            echo "run واحد موجود ومش ناجح — إعادة تشغيله مسؤولية retry-failed، مش الحرس. مفيش dispatch."
             exit 0
           fi
 
-          echo "مفيش run للسويت النهاردة بعد ${waited} دقيقة انتظار — بشغّله."
-          gh api -X POST "repos/$REPO/actions/workflows/tool-suite.yml/dispatches" \
-            -f ref=main
-          echo "اتبعت الـdispatch. بدوّر على الـrun الجديد..."
+          echo "مفيش أي run للسويت في آخر ٦ ساعات — بشغّله."
+          gh api -X POST "repos/$REPO/actions/workflows/tool-suite.yml/dispatches" -f ref=main
+          echo "اتبعت الـdispatch."
           for i in 1 2 3 4 5 6; do
             sleep 10
             new=$(gh api "repos/$REPO/actions/workflows/tool-suite.yml/runs?per_page=5" \
-                  --jq ".workflow_runs[0] | select(.created_at >= \"$since\") | .id" 2>/dev/null || true)
+                  --jq "[.workflow_runs[] | select(.created_at >= \"$since\")][0].id" 2>/dev/null || true)
             if [ -n "${new:-}" ] && [ "$new" != "null" ]; then
-              echo "السويت اتشغّل: run $new"
-              echo "https://github.com/$REPO/actions/runs/$new"
+              echo "السويت اتشغّل: https://github.com/$REPO/actions/runs/$new"
               exit 0
             fi
           done
