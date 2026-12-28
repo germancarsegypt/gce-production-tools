@@ -38,6 +38,26 @@ def sh(cmd, cwd=None, timeout=180, env=None):
         return 124, 'TIMEOUT', round(time.time() - t, 1)
 
 
+def stage_state(rc, out, missing):
+    """حالة المرحلة. الفرق المهم: rc=2 معناه «مفيش مدخل» — مش نجاح.
+
+    قبل كده `rc in (0,2,3,4)` كله كان OK. يعني مرحلة رجعت ٢ لأن مدخلها ناقص
+    كانت بتتحسب ناجحة، والسلسلة تقول ٦٨/٦٨ وهي مامشيتش. ٣/٤ = البوابة رفضت
+    (ده شغل صح)، ٢ = المرحلة ماعدّتش أصلًا.
+    """
+    if rc == 124:
+        return 'TIMEOUT'
+    if 'Traceback' in (out or ''):
+        return 'CRASH'
+    if missing:
+        return 'NO OUTPUT'
+    if rc == 2:
+        return 'NO INPUT'
+    if rc in (0, 3, 4):
+        return 'OK'
+    return 'exit %d' % rc
+
+
 def fixtures(d):
     """مدخلات صغيرة حقيقية — مش صور وهمية بالاسم."""
     os.makedirs(d, exist_ok=True)
@@ -281,16 +301,7 @@ def main():
         missing = bool(produced) and not os.path.exists(produced)
         tail = [l for l in out.strip().splitlines() if l.strip()]
         tail = tail[-1][:100] if tail else ''
-        if rc == 124:
-            state = 'TIMEOUT'
-        elif 'Traceback' in out:
-            state = 'CRASH'
-        elif missing:
-            state = 'NO OUTPUT'
-        elif rc in (0, 2, 3, 4):
-            state = 'OK'
-        else:
-            state = 'exit %d' % rc
+        state = stage_state(rc, out, missing)
         rows.append({'tool': name, 'state': state, 'rc': rc, 'seconds': secs,
                      'consumed': os.path.basename(consumed) if consumed else '',
                      'produced': os.path.basename(produced) if produced else '',

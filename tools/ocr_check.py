@@ -126,7 +126,7 @@ def main():
                                'pass': passed})
     res['pass'] = ok if a.expect else None
     print(json.dumps(res, ensure_ascii=False, indent=1))
-    sys.exit(0 if ok else 2)
+    sys.exit(0 if ok else 3)   # ٣ = رفض · ٢ = مفيش مدخل
 
 
 if __name__ == '__main__':

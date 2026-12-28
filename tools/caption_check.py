@@ -147,7 +147,7 @@ def run_manifest(a):
             out['failed'].append({'video': v, 'results': d.get('results')})
     out['passed'] = out['videos'] - len(out['failed'])
     print(json.dumps(out, ensure_ascii=False, indent=1))
-    sys.exit(0 if not out['failed'] else 2)
+    sys.exit(0 if not out['failed'] else 3)   # ٣ = رفض · ٢ = مفيش مدخل
 
 
 def main():

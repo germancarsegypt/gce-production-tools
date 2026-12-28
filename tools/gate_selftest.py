@@ -742,6 +742,28 @@ def check_vo_durations_levels(work):
                    else '%s | %s' % ((out_dur or '')[-100:], (out_lv or '')[-100:])}
 
 
+def check_suite_state(work):
+    """السلسلة نفسها: rc=2 («مفيش مدخل») كان بيتحسب نجاح زي rc=0.
+
+    ده أخطر نوع: السلسلة تقول ٦٨/٦٨ والمرحلة مامشيتش. ٣/٤ = البوابة رفضت (شغل
+    صح) — لكن ٢ = المرحلة ماعدّتش أصلًا، ولازم تبان.
+    """
+    sys.path.insert(0, HERE)
+    import suite as SU
+    cases = [(0, '', False, 'OK'), (3, '', False, 'OK'), (4, '', False, 'OK'),
+             (2, 'مفيش ملفات', False, 'NO INPUT'), (124, '', False, 'TIMEOUT'),
+             (1, 'Traceback (most recent call last)', False, 'CRASH'),
+             (0, '', True, 'NO OUTPUT'), (5, '', False, 'exit 5')]
+    wrong = []
+    for rc, out, missing, want in cases:
+        got = SU.stage_state(rc, out, missing)
+        if got != want:
+            wrong.append('rc=%s → %s (المتوقع %s)' % (rc, got, want))
+    return {'gate': 'suite', 'rejected': not wrong, 'cases': len(cases),
+            'why': '٨ حالات: ٢ = NO INPUT مش نجاح · ٣/٤ رفض = عدّى · الباقي صح'
+                   if not wrong else ' · '.join(wrong)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -750,7 +772,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
           check_claim_source,
           check_source_gate,
-          check_caption_ocr, check_card_verify, check_vo_durations_levels]
+          check_caption_ocr, check_card_verify, check_vo_durations_levels,
+          check_suite_state]
 
 
 def main():
