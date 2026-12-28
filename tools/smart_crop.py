@@ -147,3 +147,70 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+
+def classify(path):
+    """نوع الصورة: card · part · scene — والقرار بيتغير على أساسه.
+
+    - **card**: كارت متجمّع (صورة جوّه إطار + عنوان). علامته: شريط لون واحد
+      غامق بياخد جزء كبير من صورة عريضة. **القص بيموّت العنوان.**
+    - **part**: صورة قطعة على خلفية سادة. علامته: لون الخلفية (من الحدود) بيغطي
+      نسبة كبيرة من الصورة.
+    - **scene**: الباقي — عربية في سياق، لقطة شارع، محرك في مكانه.
+    - **المجهول → part** (أي: `fit`). الأمان الافتراضي: مفيش قص لحاجة منعرفّهاش.
+    """
+    from PIL import Image
+    import numpy as np
+    with Image.open(path) as im0:
+        im = im0.convert('RGB')
+    W, H = im.size
+    a = np.asarray(im, dtype=np.int16)
+
+    # ١) كارت متجمّع: عمود على جنب لونه ثابت تقريباً
+    band = a[:, :int(W * 0.45)]
+    flat = (band.std(axis=2) < 12).mean()
+    dark = (band.mean(axis=2) < 70).mean()
+    if W > H and flat > 0.55 and dark > 0.45:
+        return {'kind': 'card', 'why': 'شريط لون ثابت بياخد %.0f%% من الجناب' % (100 * flat),
+                'size': '%dx%d' % (W, H)}
+
+    # ٢) قطعة على خلفية سادة: لون الحدود بيغطي نسبة كبيرة
+    border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
+    dom = np.median(border, axis=0)
+    near = (np.abs(a - dom).max(axis=2) < 18).mean()
+    if near > 0.35:
+        return {'kind': 'part', 'why': 'الخلفية السادة %.0f%% من الصورة' % (100 * near),
+                'size': '%dx%d' % (W, H)}
+
+    return {'kind': 'scene', 'why': 'محتوى متنوع — مفيش خلفية سادة ولا شريط كارت',
+            'size': '%dx%d' % (W, H)}
+
+
+def policy(path, target):
+    """إيه اللي يتعمل بالصورة: قص ذكي · ملاءمة على بيج · أو مفيش حاجة."""
+    c = classify(path)
+    if c['kind'] == 'scene':
+        r = choose(path, target)
+        if r and not r['full'] and (r['best_pct'] - r['center_pct']) >= 3.0:
+            c['action'] = 'smart_crop'
+            c['rect'] = r
+            return c
+        c['action'] = 'cover'
+        return c
+    c['action'] = 'fit'
+    return c
+
+
+def fit_to(path, out_path, target, cream=(246, 240, 228)):
+    """الصورة كاملة على خلفية بلون القناة — مفيش قص."""
+    from PIL import Image
+    tw, th = target
+    with Image.open(path) as im0:
+        im = im0.convert('RGB')
+    W, H = im.size
+    scale = min(tw / float(W), th / float(H))
+    nw, nh = max(1, int(W * scale)), max(1, int(H * scale))
+    canvas = Image.new('RGB', (tw, th), tuple(cream))
+    canvas.paste(im.resize((nw, nh), Image.LANCZOS), ((tw - nw) // 2, (th - nh) // 2))
+    canvas.save(out_path)
+    return {'file': os.path.basename(path), 'action': 'fit', 'out': out_path,
+            'image_pct': round(100.0 * nw * nh / (tw * th))}

@@ -404,14 +404,23 @@ def main():
                 src_use = src
                 try:
                     import smart_crop as SC
-                    rect = SC.choose(src, (W, H))
-                    if rect and not rect['full'] and (rect['best_pct'] - rect['center_pct']) >= 3.0:
+                    pol = SC.policy(src, (W, H))
+                    if pol['action'] == 'smart_crop':
                         cpath = os.path.join(tmp, "sc%03d_%d.png" % (line, j))
-                        SC.crop_to(src, cpath, rect)
+                        SC.crop_to(src, cpath, pol['rect'])
                         src_use = cpath
-                        print("كادر %s: %s → بيحوّي %.0f%% بدل %.0f%%"
-                              % (os.path.basename(src), rect['axis'],
-                                 rect['best_pct'], rect['center_pct']), flush=True)
+                        print("كادر %s (%s): %s → بيحوّي %.0f%% بدل %.0f%%"
+                              % (os.path.basename(src), pol['kind'], pol['rect']['axis'],
+                                 pol['rect']['best_pct'], pol['rect']['center_pct']),
+                              flush=True)
+                    elif pol['action'] == 'fit':
+                        # قطعة أو كارت: بيتعرض كامل على بيج القناة. القص بيقطع
+                        # حدود القطعة أو عنوان الكارت — والاتنين مش مقبولين.
+                        fpath = os.path.join(tmp, "fit%03d_%d.png" % (line, j))
+                        SC.fit_to(src, fpath, (W, H), CREAM)
+                        src_use = fpath
+                        print("ملاءمة %s (%s): %s" % (os.path.basename(src), pol['kind'],
+                                                      pol['why']), flush=True)
                 except Exception as e:
                     print("كادر skipped: %s" % e, flush=True)
                 vf = (f"zoompan=z='min(1.0+0.05*on/{frames_n},1.05)':"
