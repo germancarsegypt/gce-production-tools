@@ -80,8 +80,10 @@ def one_pair(ref_text, hyp_text):
             'ref': ref_text, 'hyp': hyp_text}
 
 
-def from_cards(cards_path, audio_path, model, lang, workdir):
+def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None):
     cards = json.load(open(cards_path, encoding='utf-8'))
+    if only_line:
+        cards = [c for c in cards if int(c.get('card') or c.get('line') or 0) == only_line]
     wav = os.path.join(workdir, 'full.wav')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', audio_path, '-vn',
                     '-ac', '1', '-ar', '24000', wav], check=True)
@@ -105,6 +107,22 @@ def from_cards(cards_path, audio_path, model, lang, workdir):
         row['card'] = c.get('card')
         rows.append(row)
     return rows
+
+
+def from_vo(vo_path, ref_text, model, lang):
+    """سطر واحد: ملف صوت + نصه المعروف. ده اللي البوابة بتستخدمه سطر-بسطر."""
+    key = None
+    try:
+        import providers
+        key = providers.key('groq')
+    except Exception:
+        key = os.environ.get('GROQ_API_KEY')
+    if not key:
+        raise SystemExit('مفيش مفتاح Groq — providers.key("groq") فاضي')
+    heard = voice_qc.transcribe_direct(vo_path, key, model, lang)
+    row = one_pair(ref_text, heard)
+    row['card'] = os.path.basename(vo_path)
+    return [row]
 
 
 def report(rows, max_wer=None, as_json=False):
@@ -133,6 +151,9 @@ def main():
     ap.add_argument('--cards', default='', help='cards.json فيه start/end/title/sub')
     ap.add_argument('--audio', default='', help='الفيديو أو الـwav اللي فيه الصوت')
     ap.add_argument('--pairs', default='', help='JSON: [{"ref":..,"hyp":..}, ...]')
+    ap.add_argument('--line', type=int, default=0, help='رقم الكارت/السطر بس (٠ = الكل)')
+    ap.add_argument('--vo', default='', help='ملف صوت سطر واحد (مع --text)')
+    ap.add_argument('--text', default='', help='نص السطر المعروف (مع --vo)')
     ap.add_argument('--model', default=voice_qc.DEFAULT_MODEL)
     ap.add_argument('--lang', default='ar')
     ap.add_argument('--max-wer', type=float, default=None, help='بوابة: خروج 3 لو فوق الحد')
@@ -140,11 +161,15 @@ def main():
     a = ap.parse_args()
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
+    elif a.vo and a.text:
+        rows = from_vo(a.vo, a.text, a.model, a.lang)
     elif a.cards and a.audio:
         work = tempfile.mkdtemp(prefix='wer_')
-        rows = from_cards(a.cards, a.audio, a.model, a.lang, work)
+        rows = from_cards(a.cards, a.audio, a.model, a.lang, work, a.line or None)
+        if not rows:
+            raise SystemExit('مفيش كارت بالرقم %s' % a.line)
     else:
-        ap.error('محتاج --cards و--audio، أو --pairs')
+        ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
     return report(rows, a.max_wer, a.json)
 
 
