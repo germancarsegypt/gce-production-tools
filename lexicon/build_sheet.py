@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import csv,re
-rows=list(csv.reader(open('terms_master.csv',encoding='utf-8-sig')))[1:]
+from paths import local
+rows=list(csv.reader(open(local('terms_master.csv'),encoding='utf-8-sig')))[1:]
 def usg(r):
     m=re.match(r'(\d+)',r[7]); return int(m.group(1)) if m else 0
 def used(r):
@@ -12,7 +13,7 @@ def short(n):
     n=re.sub(r'^(⚠ الشكل ده غلط[^.]*\.\s*|🔗 نفس القطعة[^.]*\.\s*|القاموس القديم فيه[^)]*\)[^.]*\.\s*|تشكيل مقترح مني[^.]*\.\s*)+','',n).strip()
     n=re.sub(r'^صاحب القناة \(٢٣ ديسمبر\):\s*','',n)
     return (n[:80]+'…') if len(n)>80 else n
-with open('correction_sheet.csv','w',encoding='utf-8-sig',newline='') as f:
+with open(local('correction_sheet.csv'),'w',encoding='utf-8-sig',newline='') as f:
     w=csv.writer(f)
     w.writerow(["#","المصطلح","الشكل المشكّل المقترح","الاستخدام في سكربتاتنا","ملاحظة قصيرة","تصحيح صاحب القناة"])
     for i,r in enumerate(sel,1):

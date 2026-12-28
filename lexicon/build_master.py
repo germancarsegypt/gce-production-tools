@@ -4,6 +4,7 @@ from master import usage, nz, wronghits
 from vow_add import V
 from vow3 import V3
 from vow4 import V4
+from paths import local
 from vow5 import V5
 from locked import LOCKED, NEW, SRC as LSRC, ST as LST
 from locked2 import LOCKED2, RENAME, NEW2
@@ -28,8 +29,8 @@ def wrongwarn(plain):
     for w,c in WRONGMAP.items():
         if w in plain: return f'⚠ الشكل ده غلط — الصح: «{c}» (صاحب القناة). '
     return ''
-d=json.load(open('dict.json'))
-tk=list(csv.reader(open('tashkeel.csv',encoding='utf-8-sig')))[1:]
+d=json.load(open(local('dict.json')))
+tk=list(csv.reader(open(local('tashkeel.csv'),encoding='utf-8-sig')))[1:]
 tkmap={}
 for r in tk:
     k=nz(r[0].split('/')[0].strip()); tkmap[k]=r
@@ -169,7 +170,7 @@ for n in NEW+NEW2:
     if n[0] not in have: rows.append(n)
 
 rows.sort(key=lambda r:(-unum(r[4]),-hnum(r[5]),r[0]))
-with open('terms_master.csv','w',encoding='utf-8-sig',newline='') as f:
+with open(local('terms_master.csv'),'w',encoding='utf-8-sig',newline='') as f:
     w=csv.writer(f)
     w.writerow(["#","المصطلح","الشكل المشكّل","حركة أول حرف","اللزق للصوت","ملاحظة","الحالة","في نصوصنا؟","مرات السماع عند المصدر","المصدر","المعنى","المنظومة","English"])
     for i,r in enumerate(rows,1):

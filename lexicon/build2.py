@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
 import csv,re,os
-D='/downloads/'
+from paths import find, need, local
 # ---------- corpus ----------
-vl=open(D+'voice_lines_s166-s190.txt',encoding='utf-8').read()
+vl=open(need('voice_lines_s166-s190.txt'),encoding='utf-8').read()
 vl_blocks={}
 for m in re.finditer(r'^== (s\d+)[^\n]*\n(.*?)(?=^== |\Z)',vl,re.S|re.M):
     vl_blocks[m.group(1)]=m.group(2)
 man=[]
 for fn in ['fline_manifest_s01-s165.csv','fline_manifest_s166-s190.csv']:
-    for r in csv.reader(open(D+fn,encoding='utf-8-sig')):
+    p=find(fn)
+    if not p: print('· manifest مش موجود، اتخطى: '+fn); continue
+    for r in csv.reader(open(p,encoding='utf-8-sig')):
         if len(r)>3 and re.match(r's\d+$',r[1] or ''): man.append((r[1],r[2],r[3],r[4],r[5]))
-oem=open(D+'oem-series-index.txt',encoding='utf-8').read()
+oem=open(need('oem-series-index.txt'),encoding='utf-8').read()
 oem_blocks={}
 for b in re.split(r'─{10,}',oem):
     m=re.search(r'^\s*(\d+n) — ',b,re.M)
@@ -28,10 +30,11 @@ def stem(t):
 spec_files={'ep04':'ep04_spec.csv','ep05':'ep05_spec.csv','ep06':'ep06_spec.csv','ep07':'ep07_spec.csv','ep23':'ep23_spec.csv','ep46':'ep46_4lines_spec.csv','ep47':'ep47_4lines_spec.csv','ep23lines':'ep23_lines.txt'}
 spec_blocks={}
 for k,fn in spec_files.items():
-    if os.path.exists(D+fn):
-        t=open(D+fn,encoding='utf-8-sig').read()
+    p=find(fn)
+    if p:
+        t=open(p,encoding='utf-8-sig').read()
         if fn.endswith('.csv'):
-            t=' '.join(row[-1] for row in csv.reader(open(D+fn,encoding='utf-8-sig')) if row)
+            t=' '.join(row[-1] for row in csv.reader(open(p,encoding='utf-8-sig')) if row)
         spec_blocks[k]=t
 
 WRONG={"طلمبة الزيت":["طرمبة زيت","طرمبة الزيت"],"طلمبة المية":["طرمبة المية"],"طلمبة / الطلمبة":["طرمبة","الطرمبة"],"شداد كاتينة":["شداد السلسلة","شدّاد السلسلة"],"صمام كهربائي":["الصمام الكهربي","صمام كهربي","الكهربي"],"الشنبر":["الشمبر"],"الردياتير":["الرادياتير"],"مانفول":["مانيفولد","مانيفول"],"الكمبروسر":["الكومبريسور"]}
@@ -212,7 +215,7 @@ for plain,vow,note,st in rows:
     ev=evidence(first)
     if st==C and ev!='مش متسمّع في نصوصنا' and 'قاموس صاحب القناة القديم' in note: st=C
     out.append((plain,vow,note,st,ev,joinform(plain,vow),initial(vow)))
-with open('tashkeel.csv','w',encoding='utf-8-sig',newline='') as f:
+with open(local('tashkeel.csv'),'w',encoding='utf-8-sig',newline='') as f:
     w=csv.writer(f)
     w.writerow(["plain — اللي بنكتبه","voweled — الشكل المشكّل","note — ملاحظة","status — الحالة","evidence — في نصوصنا؟","join — الشكل الملزوق للصوت","initial_vowel — حركة أول حرف"])
     w.writerows(out)

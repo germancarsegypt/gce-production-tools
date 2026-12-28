@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import csv,re
-rows=list(csv.reader(open('terms_master.csv',encoding='utf-8-sig')))[1:]
+from paths import local
+rows=list(csv.reader(open(local('terms_master.csv'),encoding='utf-8-sig')))[1:]
 def eps(r):
     s=r[7]
     if not re.match(r'\d',s): return []
@@ -41,7 +42,7 @@ for i,(forms,need) in enumerate(CONF,1):
     for x in e:
         if x not in seen: seen.append(x)
     out.append(["٣ — متعارض",i,forms,"أكتر من صيغة في القاموس",need,('، '.join(seen[:6]) if seen else 'مش متسمّع في نصوصنا')])
-with open('gaps_report.csv','w',encoding='utf-8-sig',newline='') as f:
+with open(local('gaps_report.csv'),'w',encoding='utf-8-sig',newline='') as f:
     w=csv.writer(f)
     w.writerow(["القسم","#","المصطلح","اللي عندنا","اللي محتاجين نعرفه","في أنهي حلقة ظهر"])
     w.writerows(out)

@@ -151,6 +151,7 @@ def chain(d, clip, png, lines, src):
         # مدخل سليم — مش إن البوابة لسه بترفض. بوابة انقلبت لـ«تعدّي دايماً»
         # بتعدّي السويت وهي ميتة.
         ('gate_selftest', t('gate_selftest.py'), final, None),
+        ('lexicon_selftest', t('lexicon_selftest.py'), None, None),
         ('test_gate', [py, os.path.join(REPO, 'gates', 'test_gate.py')], None, None),
         ('caption_spellcheck', [py, os.path.join(REPO, 'gates', 'caption_spellcheck.py'),
                                 '--file', os.path.join(ep, 'cards.csv')], None, None),

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import csv
+from paths import local
 M="مؤكد — صاحب القناة"
 U="غير مؤكد — مقترح"
 rows = [
@@ -100,7 +101,7 @@ rows = [
  ("سربنتينة التكييف", "سَرْبَنْتِينَة التَّكْيِيف", "من قاموس صاحب القناة.", U),
  ("تلاجة التكييف", "تَلَاجَة التَّكْيِيف", "من قاموس صاحب القناة.", U),
 ]
-with open('tashkeel.csv','w',encoding='utf-8-sig',newline='') as f:
+with open(local('tashkeel.csv'),'w',encoding='utf-8-sig',newline='') as f:
     w=csv.writer(f)
     w.writerow(["plain — اللي بنكتبه","voweled — الشكل المشكّل","note — ملاحظة","status — الحالة"])
     for r in rows: w.writerow(r)

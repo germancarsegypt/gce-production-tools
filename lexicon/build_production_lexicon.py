@@ -106,6 +106,7 @@ def main():
         "_counts": {"asr_corrections": len(ar), "tashkeel_forms": len(tashkeel)},
     }
     ar_out.update(dict(sorted(ar.items())))
+    os.makedirs(os.path.dirname(OUT_AR), exist_ok=True)
     json.dump(ar_out, open(OUT_AR, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
     tash_out = {

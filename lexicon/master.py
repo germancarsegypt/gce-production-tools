@@ -1,20 +1,23 @@
 # -*- coding: utf-8 -*-
 import csv,re,json,os
-D='/downloads/'
+from paths import find, need, local
 DIAC=re.compile(r'[\u064B-\u0652\u0670\u0653-\u0655\u0640]')
 def nz(x): return DIAC.sub('',x).replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ى','ي').replace('ة','ه')
 blocks={}
-vl=open(D+'voice_lines_s166-s190.txt',encoding='utf-8').read()
+vl=open(need('voice_lines_s166-s190.txt'),encoding='utf-8').read()
 for m in re.finditer(r'^== (s\d+)[^\n]*\n(.*?)(?=^== |\Z)',vl,re.S|re.M): blocks[m.group(1)]=m.group(2)
 for fn in ['fline_manifest_s01-s165.csv','fline_manifest_s166-s190.csv']:
-    for r in csv.reader(open(D+fn,encoding='utf-8-sig')):
+    p=find(fn)
+    if not p: print('· manifest مش موجود، اتخطى: '+fn); continue
+    for r in csv.reader(open(p,encoding='utf-8-sig')):
         if len(r)>5 and re.match(r's\d+$',r[1] or ''): blocks[r[1]]=' '.join([r[3],r[4],r[5]])
-oem=open(D+'oem-series-index.txt',encoding='utf-8').read()
+oem=open(need('oem-series-index.txt'),encoding='utf-8').read()
 for b in re.split(r'─{10,}',oem):
     m=re.search(r'^\s*(\d+n) — ',b,re.M)
     if m: blocks[m.group(1)]=b
 for k,fn in {'ep04':'ep04_spec.csv','ep05':'ep05_spec.csv','ep06':'ep06_spec.csv','ep07':'ep07_spec.csv','ep23':'ep23_spec.csv','ep46':'ep46_4lines_spec.csv','ep47':'ep47_4lines_spec.csv','ep23lines':'ep23_lines.txt'}.items():
-    if os.path.exists(D+fn): blocks[k]=open(D+fn,encoding='utf-8-sig').read()
+    p=find(fn)
+    if p: blocks[k]=open(p,encoding='utf-8-sig').read()
 def usage(term):
     st=nz(term).strip()
     if st.startswith('ال'): st=st[2:]
@@ -34,8 +37,8 @@ def wronghits(term):
             if wp.search(nz(v)): out.append(k)
     return sorted(set(out))
 if __name__=='__main__':
-    d=json.load(open('dict.json'))
-    rows=list(csv.reader(open('tashkeel.csv',encoding='utf-8-sig')))[1:]
+    d=json.load(open(local('dict.json')))
+    rows=list(csv.reader(open(local('tashkeel.csv'),encoding='utf-8-sig')))[1:]
     have={nz(r[0].split('/')[0].strip()):r for r in rows}
     print("dict terms",len(d),"| tashkeel rows",len(rows))
     hit=0; used=0

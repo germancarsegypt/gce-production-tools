@@ -115,7 +115,30 @@ def check_smart_crop_keeps_text(work):
             'kind': c['kind'], 'why': c['why']}
 
 
-CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text]
+def check_lexicon_paths(work):
+    """مسار بيانات مكتوب بالإيد: لازم lexicon_selftest يرفضه.
+
+    ده اختبار البوابة الساكنة نفسها: ناخد نسخة من المعجم، نزرع فيها سطر
+    `D='/downloads/'` (نفس العيب اللي كان موجود)، والبوابة لازم تفشل وتسمّي
+    الملف. لو عدّت، يبقى البوابة بتطبع كلام ومش بتحرس.
+    """
+    import shutil
+    lex = os.path.join(HERE, os.pardir, 'lexicon')
+    lex = os.path.abspath(lex)
+    if not os.path.isdir(lex):
+        return {'gate': 'lexicon_selftest', 'skipped': 'مفيش مجلد lexicon'}
+    dest = os.path.join(work, 'lexbad')
+    shutil.copytree(lex, dest, ignore=shutil.ignore_patterns('__pycache__'))
+    victim = os.path.join(dest, 'build.py')
+    txt = open(victim, encoding='utf-8').read()
+    open(victim, 'w', encoding='utf-8').write("D='/downloads/'\n" + txt)
+    rc, out = run([os.path.join(HERE, 'lexicon_selftest.py'), '--lexicon', dest])
+    return {'gate': 'lexicon_selftest', 'rejected': rc == 3, 'rc': rc,
+            'why': 'مسار مكتوب بالإيد اتكشف' if rc == 3 else (out or '')[-200:]}
+
+
+CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
+          check_lexicon_paths]
 
 
 def main():

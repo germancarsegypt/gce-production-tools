@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 import csv,re,difflib
 from collections import defaultdict
-rows=list(csv.reader(open('terms_master.csv',encoding='utf-8-sig')))[1:]
+from paths import local
+rows=list(csv.reader(open(local('terms_master.csv'),encoding='utf-8-sig')))[1:]
 def eps(r):
     s=r[7]
     if not re.match(r'\d',s): return []
