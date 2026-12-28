@@ -45,6 +45,27 @@ except ImportError as _e:  # مكنة مفيهاش providers (مفيش خزنة)
     import voice_qc  # noqa: E402,F811
 
 
+def router_url():
+    """لينك الـworker: من البيئة أو من ملف إعداد مش متتبَّع.
+
+    اسم الحساب مكانه مش في كود أداة في ريبو عام — الكود بيقراه من بره، ولو مش
+    موجود الأداة بتشتغل بغيره (مفتاح Groq في البيئة) أو بتقول السبب بكود ٢.
+    """
+    u = (os.environ.get("GCE_ROUTER_URL") or "").strip()
+    if u:
+        return u.rstrip("/")
+    for p in (os.path.expanduser("~/.gce/router_url"),
+              os.path.join(os.path.dirname(HERE), ".gce", "router_url")):
+        if os.path.isfile(p):
+            try:
+                v = open(p, encoding="utf-8").read().strip()
+            except OSError:
+                continue
+            if v:
+                return v.rstrip("/")
+    return ""
+
+
 def asr_backend():
     """مين بيفرّغ: مفتاح Groq مباشرة، ولا الراوتر (لمكنة مفيهاش مفتاح المزوّد).
 
@@ -66,7 +87,7 @@ def asr_backend():
             key = providers.key("groq")
             if not (url and tok):
                 tok = tok or providers.key("quota-router-router-token")
-                url = url or "https://quota-router.g2512benz.workers.dev"
+                url = url or router_url()
         except Exception:
             pass
     if key:
@@ -260,12 +281,123 @@ def edit_ops(ref, hyp):
     return d[n][m], list(reversed(ops))
 
 
-def one_pair(ref_text, hyp_text):
+# ------------------------------------------------------------ أسماء لاتينية
+# الـASR بيكتب أسماء المصطلحات لاتيني (Kawich · Benzine · Marwaha) وهي **مش
+# غلطة** — دي طريقة الكتابة. الرقم الخام بيحسبها غلط، والرقم اللي بيحكم لازم
+# يستثنيها. مش بنخمّن الشكل اللاتيني: أي كلمة لاتيني في التفريغ بتتحول لعلامة
+# اسم، وأي كلمة من المعجم في السكريبت بتتحول لنفس العلامة — فالاسم اللي اتقال
+# صح واتكتب لاتيني بيتحسب صح، والاسم اللي اتكتب عربي غلط بيفضل غلطة.
+NAME_MARK = '\u00a7اسم'
+_NAMES = None          # بيتظبّط من main — عشان كل المسارات تحسب نفس الحاجة
+LATIN = re.compile(r'[A-Za-z]')
+
+
+def load_names(path=''):
+    """أسماء المصطلحات من المعجم — بالتعريف ومع «ال» وبدونها."""
+    import csv
+    cands = [path,
+             os.path.join(os.path.dirname(HERE), 'lexicon', 'terms_master.csv'),
+             '/downloads/terms_master.csv']
+    p = next((c for c in cands if c and os.path.isfile(c)), None)
+    if not p:
+        return set(), ''
+    names = set()
+    with open(p, encoding='utf-8-sig', newline='') as f:
+        for row in csv.DictReader(f):
+            term = (row.get('المصطلح') or '').strip()
+            for part in re.split(r'[/،,]', term):
+                part = part.strip()
+                if not part:
+                    continue
+                forms = [part]
+                if part.startswith('ال') and len(part) > 3:
+                    forms.append(part[2:])
+                else:
+                    forms.append('ال' + part)
+                for v in forms:
+                    w = voice_qc.normalize(v)
+                    if w:
+                        names.add(w)
+    return names, p
+
+
+def neutralize(toks, names):
+    """كلمة معجم أو كلمة لاتيني → علامة اسم واحدة. الأسماء المتتالية تتلزق.
+
+    بيرجّع (التوكنات، عدد الأسماء اللي اتكتبت لاتيني).
+    """
+    out, latin, prev, prev_latin = [], 0, False, False
+    for t in toks:
+        is_latin = bool(LATIN.search(t))
+        if (names and t in names) or is_latin:
+            if not prev:
+                out.append(NAME_MARK)
+            if is_latin and not prev_latin:
+                latin += 1
+            prev, prev_latin = True, is_latin
+        else:
+            out.append(t)
+            prev = prev_latin = False
+    return out, latin
+
+
+def one_pair(ref_text, hyp_text, names=None):
+    """سطر واحد: الرقم الخام، والرقم بعد ما الأسماء اللاتينية تتحسب صح."""
+    if names is None:
+        names = _NAMES
     r, h = words(ref_text), words(hyp_text)
     err, ops = edit_ops(r, h)
-    return {'ref_words': len(r), 'errors': err,
-            'wer': (err / len(r)) if r else None, 'ops': ops,
-            'ref': ref_text, 'hyp': hyp_text}
+    row = {'ref_words': len(r), 'errors': err,
+           'wer': (err / len(r)) if r else None, 'ops': ops,
+           'ref': ref_text, 'hyp': hyp_text}
+    if names is not None:
+        rn, _ = neutralize(r, names)
+        hn, latin = neutralize(h, names)
+        err_n, ops_n = edit_ops(rn, hn)
+        row['errors_named'] = err_n
+        row['wer_named'] = (err_n / len(r)) if r else None
+        row['latin_names'] = latin
+        row['ops_named'] = ops_n
+    return row
+
+
+def floor_check(path, model, lang, max_age_days):
+    """الأرضية: هل رقم المرجع موجود، وبيخص نفس الصوت ونفس الموديل، ولسه جديد؟
+
+    بوابة بتعدّي لما الأرضية مش موجودة مش بوابة — أي رقم بيتقاس في الفراغ
+    بيبان زي أي رقم. كل سبب رفض ليه جملته، عشان اللي بيقرا يعرف يعمل إيه.
+    """
+    if not path:
+        return False, 'مفيش أرضية محدّدة (--floor)', None
+    if not os.path.isfile(path):
+        return False, 'ملف الأرضية مش موجود: %s' % path, None
+    try:
+        with open(path, encoding='utf-8') as f:
+            rec = json.load(f)
+    except Exception as e:  # noqa: BLE001
+        return False, 'الأرضية مش مقروءة: %s' % str(e)[:120], None
+    if not isinstance(rec, dict) or rec.get('tool') != 'wer_calib':
+        return False, 'الملف ده مش أرضية معايرة (مكتوب في %s مش wer_calib)' % path, rec
+    if not (rec.get('script') or {}).get('sha256'):
+        return False, 'الأرضية مش مربوطة بالسكريبت اللي اتقاست عليه', rec
+    if rec.get('model') != model:
+        return False, 'الأرضية على موديل %s والفحص على %s' % (rec.get('model'), model), rec
+    if rec.get('lang') != lang:
+        return False, 'الأرضية على لغة %s والفحص على %s' % (rec.get('lang'), lang), rec
+    if not (rec.get('tts') or {}).get('voice'):
+        return False, 'الأرضية مش موثّقة الصوت (بأي صوت اتقاست؟)', rec
+    if rec.get('wer_named') is None:
+        return False, 'الأرضية من غير رقم', rec
+    import datetime as _dt
+    try:
+        when = _dt.datetime.fromisoformat(str(rec.get('measured_at')))
+    except Exception:  # noqa: BLE001
+        return False, 'الأرضية من غير تاريخ قياس', rec
+    now = _dt.datetime.now(when.tzinfo) if when.tzinfo else _dt.datetime.now()
+    age = (now - when).total_seconds() / 86400.0
+    if age > max_age_days:
+        return False, 'الأرضية قديمة (%.0f يوم) — الصوت أو الموديل ممكن يكونوا اتغيّروا' % age, rec
+    return True, '', rec
 
 
 def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, interval=0.0):
@@ -323,13 +455,19 @@ def from_ep(ep, model, lang, interval=0.0):
     return rows
 
 
-def report(rows, max_wer=None, as_json=False, max_line_wer=None):
+def report(rows, max_wer=None, as_json=False, max_line_wer=None,
+           floor=None, wiggle=0.05):
     tot_w = sum(r['ref_words'] for r in rows)
     tot_e = sum(r['errors'] for r in rows)
     wer = (tot_e / tot_w) if tot_w else None
+    named = any('errors_named' in r for r in rows)
+    tot_en = sum(r.get('errors_named', r['errors']) for r in rows) if named else None
+    wer_n = (tot_en / tot_w) if (named and tot_w) else None
+    latin = sum(r.get('latin_names', 0) for r in rows) if named else 0
     if as_json:
         print(json.dumps({'rows': rows, 'ref_words': tot_w, 'errors': tot_e,
-                          'wer': wer}, ensure_ascii=False, indent=1))
+                          'wer': wer, 'errors_named': tot_en, 'wer_named': wer_n,
+                          'latin_names': latin}, ensure_ascii=False, indent=1))
     else:
         for r in rows:
             w = '—' if r['wer'] is None else '%d%%' % round(r['wer'] * 100)
@@ -339,6 +477,9 @@ def report(rows, max_wer=None, as_json=False, max_line_wer=None):
                 print('      %-5s %s → %s' % (kind, a or '∅', b or '∅'))
         print('الكلمات الغلط: %d من %d · WER = %s' % (tot_e, tot_w,
                                                     '—' if wer is None else '%.1f%%' % (wer * 100)))
+        if named:
+            print('بعد حساب الأسماء اللاتينية: %d من %d · WER = %.1f%%  (%d اسم اتكتب لاتيني)'
+                  % (tot_en, tot_w, wer_n * 100, latin))
         if max_line_wer is not None:
             worst = max((r for r in rows if r['wer'] is not None), key=lambda r: r['wer'], default=None)
             if worst and worst['wer'] >= max_line_wer:
@@ -350,6 +491,19 @@ def report(rows, max_wer=None, as_json=False, max_line_wer=None):
                 return 3
     if max_wer is not None and wer is not None and wer > max_wer:
         return 3
+    if floor is not None:
+        if wer_n is None:
+            print('الأرضية موجودة والرقم مش متقاس — البوابة مش بتعدّي على رقم ناقص')
+            return 3
+        ceiling = float(floor['wer_named']) + wiggle
+        print('الأرضية: %.1f%% · الحد المسموح %.1f%% · إحنا %.1f%%'
+              % (float(floor['wer_named']) * 100, ceiling * 100, wer_n * 100))
+        if wer_n > ceiling:
+            print('الفرق عن الأرضية: +%.1f نقطة — التفريغ أبعد من أرضية الأداة'
+                  % ((wer_n - float(floor['wer_named'])) * 100))
+            return 3
+        print('الفرق عن الأرضية: %+.1f نقطة — في حدود الأداة'
+              % ((wer_n - float(floor['wer_named'])) * 100))
     return 0
 
 
@@ -372,14 +526,35 @@ def main():
                     help='بوابة على متوسط الحلقة: خروج 3 لو فوق الحد')
     ap.add_argument('--max-line-wer', type=float, default=None,
                     help='بوابة على أسوأ سطر: خروج 3 لو سطر واحد عدّى الحد (صوت متبدّل)')
+    ap.add_argument('--floor', default='',
+                    help='إيصال أرضية من wer_calib.py — الرقم بيتحكم بيه مش لوحده')
+    ap.add_argument('--floor-wiggle', type=float, default=0.05,
+                    help='كام نقطة فوق الأرضية تتحسب طبيعية (افتراضي 0.05)')
+    ap.add_argument('--floor-max-age', type=float, default=30.0,
+                    help='أقصى عمر للأرضية بالأيام قبل ما تتحسب قديمة (افتراضي 30)')
+    ap.add_argument('--no-names', action='store_true',
+                    help='اقفل حساب الأسماء اللاتينية (الرقم الخام بس)')
+    ap.add_argument('--names-file', default='', help='ملف المصطلحات (افتراضي lexicon/terms_master.csv)')
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--out', default='', help='ملف إيصال JSON بالنتيجة (يتكتب في سجل الرندر)')
     a = ap.parse_args()
     # سطر واحد = البوابة اللي بتكشف صوت متبدّل. الافتراضي إنها ترفض، مش تقيس وخلاص.
     if a.vo and a.text and a.max_line_wer is None:
         a.max_line_wer = 0.8
+    global _NAMES
+    names, names_src = (None, '') if a.no_names else load_names(a.names_file)
+    _NAMES = names
+    floor = None
+    if a.floor:
+        ok, why, floor = floor_check(a.floor, a.model, a.lang, a.floor_max_age)
+        if not ok:
+            print('الأرضية مش صالحة — ' + why)
+            print('البوابة مابتعدّيش على رقم من غير مرجع. شغّل: python3 tools/wer_calib.py')
+            return 3
+        print('الأرضية: %s (%s · %s)' % (a.floor, floor['tts']['voice'],
+                                        floor.get('measured_at', '')[:10]))
     if a.pairs:
-        rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
+        rows = [one_pair(p['ref'], p['hyp'], names) for p in json.load(open(a.pairs, encoding='utf-8'))]
     elif a.ep:
         rows = (from_ep(a.ep, a.model, a.lang, a.interval) if a.per_line
                 else from_ep_single(a.ep, a.model, a.lang))
@@ -392,11 +567,13 @@ def main():
             raise SystemExit('مفيش كارت بالرقم %s' % a.line)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
-    rc = report(rows, a.max_wer, a.json, a.max_line_wer)
+    rc = report(rows, a.max_wer, a.json, a.max_line_wer, floor, a.floor_wiggle)
     if a.out:
         tw = sum(r['ref_words'] for r in rows)
         te = sum(r['errors'] for r in rows)
+        ten = sum(r.get('errors_named', r['errors']) for r in rows)
         receipt = {'ref_words': tw, 'errors': te, 'wer': (te / tw) if tw else None,
+                   'errors_named': ten, 'wer_named': (ten / tw) if tw else None,
                    'worst_line': max((r['wer'] for r in rows if r['wer'] is not None), default=None),
                    'lines': len(rows), 'gate': 'fail' if rc == 3 else 'pass',
                    'model': a.model, 'rows': rows}

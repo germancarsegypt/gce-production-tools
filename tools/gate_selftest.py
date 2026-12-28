@@ -325,9 +325,23 @@ def check_secret_scan(work):
     open(ok, 'w', encoding='utf-8').write(
         'git push https://x-access-token@github.com/o/r.git\nرقم المثال 01234567890\n')
     rc_ok, out_ok = run([tool, '--path', ok])
-    return {'gate': 'secret_scan', 'rejected': rc_tok == 3 and rc_mail == 3 and rc_ok == 0,
+    # كاشف التليفون: العشري لازم يعدّي، والرقم الحقيقي لازم يتقفش
+    dec = os.path.join(d, 'd_decimal.json')
+    open(dec, 'w', encoding='utf-8').write('"wer_named": 0.24806201550387597\n')
+    rc_dec, _ = run([tool, '--path', dec])
+    os.remove(dec)
+    ph = os.path.join(d, 'e_phone.md')
+    # الرقم بيتكوّن وقت التشغيل — مكتوب بالحرف هنا، الفحص بيمسك الملف ده نفسه
+    num = '0101' + '2345678'
+    open(ph, 'w', encoding='utf-8').write('كلمني على %s\n' % num)
+    rc_ph, _ = run([tool, '--path', ph])
+    os.remove(ph)
+    return {'gate': 'secret_scan', 'rejected': (rc_tok == 3 and rc_mail == 3 and rc_ok == 0
+                                               and rc_dec == 0 and rc_ph == 3),
             'token': rc_tok, 'email': rc_mail, 'placeholder': rc_ok,
-            'why': 'توكن ٣ · إيميل ٣ · عنصر نائب ٠' if (rc_tok == 3 and rc_mail == 3 and rc_ok == 0)
+            'decimal': rc_dec, 'phone': rc_ph,
+            'why': 'توكن ٣ · إيميل ٣ · عنصر نائب ٠ · عشري ٠ · تليفون ٣'
+                   if (rc_tok == 3 and rc_mail == 3 and rc_ok == 0 and rc_dec == 0 and rc_ph == 3)
                    else (out_ok or '')[-160:]}
 
 
@@ -363,9 +377,66 @@ def check_timeline(work):
             'why': 'سلوت نص مدة الصوت اتقفش كسطر مقصوص' if caught else (out or '')[-200:]}
 
 
+def check_wer_floor(work):
+    """بوابة الأرضية: رقم من غير أرضية صالحة مابيعدّيش.
+
+    الأرضية اللي بتتقاس على الصوت والموديل بتوعنا هي اللي بتخلي الرقم يعني حاجة.
+    لو البوابة دي سايبة، أي أرضية قديمة أو لموديل تاني هتعدّي، والرقم يرجع يتقري
+    في الفراغ — وده بالظبط اللي الأرضية اتعملت عشانه.
+    """
+    import datetime
+    good_pairs = os.path.join(work, 'wf_ok.json')
+    json.dump([{'ref': 'الطلمبة بتخر زيت لما الكوعة تبوظ',
+                'hyp': 'الطلمبة بتخر زيت لما الكوعة تبوظ'}],
+              open(good_pairs, 'w', encoding='utf-8'), ensure_ascii=False)
+    bad_pairs = os.path.join(work, 'wf_bad.json')
+    json.dump([{'ref': 'الطلمبة بتخر زيت لما الكوعة تبوظ',
+                'hyp': 'كلام مختلف خالص عن اللي اتقال'}],
+              open(bad_pairs, 'w', encoding='utf-8'), ensure_ascii=False)
+    now = datetime.datetime.now().astimezone()
+    base = {'tool': 'wer_calib', 'measured_at': now.isoformat(timespec='seconds'),
+            'model': 'whisper-large-v3', 'lang': 'ar', 'backend': 'router',
+            'tts': {'engine': 'edge', 'voice': 'ar-EG-ShakirNeural', 'rate': '+0%'},
+            'script': {'path': 'x', 'sha256': 'deadbeef', 'lines_used': 12},
+            'ref_words': 129, 'errors': 33, 'wer': 0.256,
+            'errors_named': 32, 'wer_named': 0.248}
+
+    def write(name, **kw):
+        d = dict(base)
+        d.update(kw)
+        p = os.path.join(work, name)
+        json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
+        return p
+
+    floor_ok = write('wf_floor.json')
+    floor_old = write('wf_old.json', measured_at=(
+        now - datetime.timedelta(days=90)).isoformat(timespec='seconds'))
+    floor_model = write('wf_model.json', model='whisper-turbo')
+    floor_hash = write('wf_nohash.json', script={'path': 'x'})
+    floor_num = write('wf_nonum.json', wer_named=None)
+    wer_py = os.path.join(HERE, 'wer.py')
+    rc_ok = run([wer_py, '--pairs', good_pairs, '--floor', floor_ok])[0]
+    rc_missing = run([wer_py, '--pairs', good_pairs, '--floor',
+                      os.path.join(work, 'nope.json')])[0]
+    rc_old = run([wer_py, '--pairs', good_pairs, '--floor', floor_old])[0]
+    rc_model = run([wer_py, '--pairs', good_pairs, '--floor', floor_model])[0]
+    rc_hash = run([wer_py, '--pairs', good_pairs, '--floor', floor_hash])[0]
+    rc_num = run([wer_py, '--pairs', good_pairs, '--floor', floor_num])[0]
+    rc_above = run([wer_py, '--pairs', bad_pairs, '--floor', floor_ok])[0]
+    rejected = (rc_missing == 3 and rc_old == 3 and rc_model == 3 and rc_hash == 3
+                and rc_num == 3 and rc_above == 3 and rc_ok == 0)
+    return {'gate': 'wer_floor', 'rejected': rejected, 'rc': rc_above,
+            'passes_clean': rc_ok == 0,
+            'why': 'أرضية ناقصة/قديمة/لموديل تاني/من غير بصمة/من غير رقم اتقفلت · '
+                   'والسليم عدّى' if rejected else
+                   'واحدة عدّت: ناقصة=%s قديمة=%s موديل=%s بصمة=%s رقم=%s فوق=%s سليم=%s'
+                   % (rc_missing, rc_old, rc_model, rc_hash, rc_num, rc_above, rc_ok)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
-          check_vo_zip, check_secret_scan, check_timeline]
+          check_vo_zip, check_secret_scan, check_timeline,
+          check_wer_floor]
 
 
 def main():
