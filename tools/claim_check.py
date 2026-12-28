@@ -96,7 +96,15 @@ def _curl(url):
         info['error'] = 'رد مش مفهوم: مفيش سطر حالة HTTP (المصدر مش مقروء)'
         return None, info
     if info['status'] >= 400:
-        info['error'] = 'HTTP %s' % info['status']
+        # 403/429/401 = الموقع بيرفض الأداة، مش إن الرابط غلط. الفرق مهم: ده
+        # بيتقرا ببراوزر، واللي بيعتمد عليه ما ينشرش لحد ما يتأكد — والفيديو
+        # كله مايقفش عشان موقع بيحجب curl.
+        if info['status'] in (401, 403, 429):
+            info['blocked'] = True
+            info['error'] = ('المصدر بيرفض الأداة (HTTP %s) — محتاج قراية ببراوزر'
+                             % info['status'])
+        else:
+            info['error'] = 'HTTP %s' % info['status']
         return None, info
     info['bytes'] = len(body)
     info['sha256'] = hashlib.sha256(body).hexdigest()

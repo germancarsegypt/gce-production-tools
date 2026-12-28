@@ -594,13 +594,68 @@ def check_claim_source(work):
                    % (unreadable, rc, no_input, (out or '')[-160:])}
 
 
+def check_source_gate(work):
+    """بوابة المصدر: سطر بلا مصدر مابينشرش، ورابط ميت بيفشّل، والـ403 مش رابط ميت.
+
+    الفرق بين «الموقع بيرفض الأداة» و«الرابط ميت» هو الفرق بين بوابة بتوقف شغل
+    سليم وبوابة بتقول الحقيقة: ٢ من ١٠ منشورين بيرجّعوا 403 (الموقع بيحجب البوت).
+    """
+    sys.path.insert(0, HERE)
+    import source_gate as SG
+    full = os.path.join(work, 'sg_full')
+    os.makedirs(full, exist_ok=True)
+    open(os.path.join(full, 'lines.txt'), 'w', encoding='utf-8').write('سطر أول\nسطر تاني\n')
+    open(os.path.join(full, 'sources.csv'), 'w', encoding='utf-8').write(
+        'line,kind,text,url\n1,a,صفحة,https://example.com/a\n2,b,صفحة,https://example.com/b\n')
+    half = os.path.join(work, 'sg_half')
+    os.makedirs(half, exist_ok=True)
+    shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(half, 'lines.txt'))
+    open(os.path.join(half, 'sources.csv'), 'w', encoding='utf-8').write(
+        'line,kind,text,url\n1,a,صفحة,https://example.com/a\n')
+    none = os.path.join(work, 'sg_none')
+    os.makedirs(none, exist_ok=True)
+    shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(none, 'lines.txt'))
+    empty = os.path.join(work, 'sg_empty')
+    os.makedirs(empty, exist_ok=True)
+    open(os.path.join(empty, 'lines.txt'), 'w', encoding='utf-8').write('')
+
+    rc_ok, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', full])
+    rc_half, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', half])
+    rc_none, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', none])
+    rc_empty, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', empty])
+
+    # الحالة على الروابط: 403 = بيرفض الأداة (مش فشل)، 404 = رابط ميت (فشل)
+    real = SG.http_status
+    argv = sys.argv
+    try:
+        SG.http_status = lambda url: (403, '')
+        sys.argv = ['source_gate.py', '--ep', full, '--check-http', '--quiet']
+        rc_blocked = SG.main()
+        SG.http_status = lambda url: (404, '')
+        sys.argv = ['source_gate.py', '--ep', full, '--check-http', '--quiet']
+        rc_dead = SG.main()
+    finally:
+        SG.http_status = real
+        sys.argv = argv
+    rejected = (rc_ok == 0 and rc_half == 3 and rc_none == 3 and rc_empty == 3
+                and rc_blocked == 0 and rc_dead == 3)
+    return {'gate': 'source', 'rejected': rejected, 'rc_ok': rc_ok, 'rc_half': rc_half,
+            'rc_none': rc_none, 'rc_empty': rc_empty,
+            'blocked_passes': rc_blocked == 0, 'dead_fails': rc_dead == 3,
+            'why': 'سطر بلا مصدر ٣ · بلا sources.csv ٣ · سطور فاضية ٣ · '
+                   '403 عدّى (بيرفض الأداة) · 404 وقف' if rejected
+                   else 'ok=%s half=%s none=%s empty=%s blocked=%s dead=%s'
+                   % (rc_ok, rc_half, rc_none, rc_empty, rc_blocked, rc_dead)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
-          check_claim_source]
+          check_claim_source,
+          check_source_gate]
 
 
 def main():

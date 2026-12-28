@@ -168,6 +168,17 @@ def build(ep):
     if not tags:
         missing.append('محتاج تاجات: مفيش كلمات كفاية في كروت الحلقة')
 
+    # التغطية سطر بسطر: مصدر للحلقة كلها مش مصدر لكل سطر. السطر اللي
+    # مالوش مصدر مش منشور — ده شرط، مش ملاحظة.
+    import source_gate as _SG
+    _rows, _sp = _SG.read_sources(ep)
+    _lines_n = len(lines or [])
+    if _rows is not None and _lines_n:
+        for _n in range(1, _lines_n + 1):
+            _r = _rows.get(_n)
+            if _r is None or not (_r.get('url') or '').startswith('http'):
+                missing.append('سطر %d مالوش مصدر: %s' % (_n, (lines[_n - 1] or '')[:50]))
+
     if sources is None:
         missing.append('مفيش sources.csv — مفيش مصدر ولا رابط للسطور. '
                        'الوصف هينزل بالدومين والإفصاح بس، والمصدر ناقص.')
@@ -298,6 +309,12 @@ def main():
             fh.write(render_md(pack))
     print(render_md(pack))
     print('مسودة في: %s' % jp if a.json_only else 'مسودة في: %s · %s' % (mp, jp))
+    # ناقص مصدر = مفيش نشر. مسودة تنفع للمراجعة، مش للنشر.
+    src_missing = [x for x in pack['missing'] if 'مالوش مصدر' in x]
+    if src_missing:
+        print('%d سطر من غير مصدر — الحزمة مسودة، مش جاهزة للنشر' % len(src_missing),
+              file=sys.stderr)
+        return 3
     return 0
 
 
