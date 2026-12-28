@@ -242,8 +242,65 @@ def check_vo_dupes(work):
                    else (dirty_out or '')[-160:]}
 
 
+def check_vo_zip(work):
+    """زيب الصوت: مانيفست التوليد هو الحكم — وتلات حالات بايظة لازم تتقفل.
+
+    (١) ملف اتغيّر بعد التوليد · (٢) بصمة مكررة جوه الحلقة ·
+    (٣) مفيش مانيفست خالص — وده اللي «بوابة بتعدّي على معلومة ناقصة» بتعمله.
+
+    الفيكستشر بيتبني من ملف حقيقي + نسخة متغيّرة منه بايت، لأن ملفات queue/test1
+    الاتنين متطابقين (نفس الصوت) — وده هيعمل «بصمة مكررة» في الزيب السليم نفسه.
+    """
+    import hashlib
+    import zipfile
+    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo'))
+    wavs = sorted(f for f in os.listdir(src) if f.endswith('.wav')) if os.path.isdir(src) else []
+    if not wavs:
+        return {'gate': 'vo_zip', 'skipped': 'مفيش wav في queue/test1'}
+    a = open(os.path.join(src, wavs[0]), 'rb').read()
+    b = bytearray(a)
+    b[len(b) // 2] ^= 0x5A
+    blobs = {'line_001.wav': a, 'line_002.wav': bytes(b)}
+    rows = ['line\tfile\tmd5\tsize\tdur\ttext']
+    for i, (f, d) in enumerate(blobs.items(), 1):
+        rows.append('%d\t%s\t%s\t%d\t2.0\tسطر تجربة %d' % (i, f, hashlib.md5(d).hexdigest(), len(d), i))
+    man = '\n'.join(rows) + '\n'
+    tool = os.path.join(HERE, 'vo_zip.py')
+
+    def make(name, mutate=None, manifest=man):
+        p = os.path.join(work, name)
+        with zipfile.ZipFile(p, 'w') as z:
+            for f, data in blobs.items():
+                if mutate and f == mutate:
+                    bb = bytearray(data)
+                    bb[len(bb) // 3] ^= 0xFF
+                    data = bytes(bb)
+                z.writestr(f, data)
+            if manifest is not None:
+                z.writestr('MANIFEST.tsv', manifest)
+        return p
+
+    good = make('good.zip')
+    bad = make('bad.zip', mutate='line_001.wav')
+    noman = make('noman.zip', manifest=None)
+    dup_man = man.replace(hashlib.md5(blobs['line_002.wav']).hexdigest(),
+                          hashlib.md5(blobs['line_001.wav']).hexdigest())
+    dup = make('dup.zip', manifest=dup_man)
+
+    rc_good, _ = run([tool, '--zip', good, '--quiet'])
+    rc_bad, out_bad = run([tool, '--zip', bad])
+    rc_noman, out_noman = run([tool, '--zip', noman])
+    rc_dup, out_dup = run([tool, '--zip', dup])
+    ok = (rc_good == 0 and rc_bad == 3 and rc_noman == 4 and rc_dup == 3)
+    return {'gate': 'vo_zip', 'rejected': ok,
+            'good': rc_good, 'tampered': rc_bad, 'no_manifest': rc_noman, 'duplicate': rc_dup,
+            'why': 'سليم ٠ · متغيّر ٣ · بلا مانيفست ٤ · مكرر ٣' if ok
+                   else (out_bad or out_noman or out_dup or '')[-200:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
-          check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes]
+          check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
+          check_vo_zip]
 
 
 def main():
