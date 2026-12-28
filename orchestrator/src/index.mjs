@@ -249,42 +249,59 @@ for (const name of ["gemini", "groq", "cloudflare", "openrouter", "cohere", "git
 }
 
 /* ---------- مصادر: سحب الصفحة + حكم ---------- */
-async function collectPages(urls, cache) {
+async function collectPages(urls, cache, viaJina = false) {
   const out = [];
   for (const u of urls) {
-    if (cache && cache[u]) { out.push(cache[u]); continue; }
-    const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (compatible; gce-orchestrator/1.0)" } });
+    const key = (viaJina ? "jina:" : "") + u;
+    if (cache && cache[key]) { out.push(cache[key]); continue; }
+    const target = viaJina ? `https://r.jina.ai/${u}` : u;
+    const r = await fetch(target, { headers: { "user-agent": "Mozilla/5.0 (compatible; gce-orchestrator/1.0)" } });
     if (!r.ok) throw new PErr(`سحب ${u} رجّع ${r.status}`, { code: r.status, kind: r.status >= 500 ? "error" : "bad_input" });
-    const page = { url: u, text: htmlToText(await r.text()).slice(0, 12000) };
-    if (cache) cache[u] = page;
+    const raw = await r.text();
+    // jina بيرجّع ماركداون نضيف، والسحب المباشر بيرجّع HTML
+    const page = { url: u, text: (viaJina ? raw : htmlToText(raw)).slice(0, 12000) };
+    if (cache) cache[key] = page;
     out.push(page);
   }
   if (!out.length) throw new PErr("مفيش URLs", { kind: "bad_input" });
   return out;
 }
 
+async function judgeSources(env, pages, claim) {
+  const body = pages.map(p => `### ${p.url}\n${p.text}`).join("\n\n");
+  const ask = {
+    system:
+      "أنت مدقّق مصادر. من نص الصفحات اللي جاية، قول الادعاء مدعوم ولا لأ، واقتبس الجملة اللي بتدعمه بالحرف، " +
+      "ولو مش مدعوم قول كده بصراحة. ما تخترعش اقتباس. ردك بالعربي المصري ومختصر.",
+    prompt: `${claim ? `الادعاء: ${claim}\n\n` : ""}الصفحات:\n${body}`,
+    max_tokens: 500,
+    temperature: 0.2,
+  };
+  try {
+    const g = await llmCall(env, "gemini", ask);
+    return { text: g.text, judge: "gemini" };
+  } catch (e) {
+    const g = await llmCall(env, "groq", ask);
+    return { text: g.text, judge: "groq" };
+  }
+}
+
 IMPL.webfetch = {
   kind: "fetch",
   async run(env, inp, opts) {
-    const pages = await collectPages(inp.urls || [inp.url].filter(Boolean), opts.cache);
-    const claim = inp.claim ? `الادعاء: ${inp.claim}\n\n` : "";
-    const body = pages.map(p => `### ${p.url}\n${p.text}`).join("\n\n");
-    const judge = await llmCall(env, "gemini", {
-      system:
-        "أنت مدقّق مصادر. من نص الصفحات اللي جاية، قول الادعاء مدعوم ولا لأ، واقتبس الجملة اللي بتدعمه بالحرف، " +
-        "ولو مش مدعوم قول كده بصراحة. ما تخترعش اقتباس. ردك بالعربي المصري ومختصر.",
-      prompt: `${claim}الصفحات:\n${body}`,
-      max_tokens: 500,
-      temperature: 0.2,
-    }).catch(async () => {
-      const g = await llmCall(env, "groq", {
-        system: "أنت مدقّق مصادر. قول الادعاء مدعوم ولا لأ مع اقتباس حرفي من النص، وما تخترعش.",
-        prompt: `${claim}${body}`,
-        max_tokens: 500, temperature: 0.2,
-      });
-      return g;
-    });
-    return { text: judge.text, judge: "gemini/groq", pages: pages.length };
+    const pages = await collectPages(inp.urls || [inp.url].filter(Boolean), opts.cache, false);
+    const j = await judgeSources(env, pages, inp.claim);
+    return { text: j.text, judge: j.judge, pages: pages.length, via: "direct" };
+  },
+};
+
+/* ---------- مصادر: قناة تانية للسحب لما الموقع يحظر السحب المباشر ---------- */
+IMPL.jina = {
+  kind: "fetch",
+  async run(env, inp, opts) {
+    const pages = await collectPages(inp.urls || [inp.url].filter(Boolean), opts.cache, true);
+    const j = await judgeSources(env, pages, inp.claim);
+    return { text: j.text, judge: j.judge, pages: pages.length, via: "jina" };
   },
 };
 
@@ -629,6 +646,24 @@ IMPL.hf_flux = {
   },
 };
 
+/* ---------- صور: pollinations (بلا مفتاح، مستقل عن Cloudflare) ---------- */
+IMPL.pollinations = {
+  kind: "image",
+  async run(env, inp) {
+    const prompt = String(inp.prompt || "").trim();
+    if (!prompt) throw new PErr("prompt مطلوب", { kind: "bad_input" });
+    const w = Number(inp.width || 1024), h = Number(inp.height || 1024);
+    const u = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&nologo=true`;
+    const r = await fetch(u, { headers: { "user-agent": "gce-orchestrator/1.0" } });
+    if (!r.ok) {
+      throw new PErr(`pollinations ${r.status}`, { code: r.status, kind: r.status === 429 ? "rate" : "error" });
+    }
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length < 2000) throw new PErr("pollinations: صورة صغيرة", { kind: "error" });
+    return { bytes, contentType: r.headers.get("content-type") || "image/jpeg", model: "pollinations" };
+  },
+};
+
 /* ---------- تشغيل (dispatch) ---------- */
 async function ghaDispatch(env, workflow, inp) {
   const key = env.GITHUB_KEY, repo = env.GH_REPO;
@@ -759,6 +794,8 @@ async function runStep(env, step, input, opts = {}) {
     if (force.has(name)) { tried.push({ provider: name, status: "forced_fail" }); continue; }
     if (down.has(name)) { tried.push({ provider: name, status: "down" }); continue; }
     if (!ready(env, name)) { tried.push({ provider: name, status: "no_key" }); continue; }
+    // مزوّد معروف إن توكنه مش بيسمح — منجربوش ونقول كده بصراحة بدل ما نحرق نداء على 403.
+    if (PROVIDERS[name]?.status === "needs_token") { tried.push({ provider: name, status: "needs_token" }); continue; }
     const impl = IMPL[name];
     if (!impl) { tried.push({ provider: name, status: "not_implemented" }); continue; }
     if (PROVIDERS[name].kind === "local") { tried.push({ provider: name, status: "local_only" }); continue; }

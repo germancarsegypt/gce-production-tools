@@ -13,6 +13,10 @@ database_id = "e8adfc0e-61d9-4c3f-8cfd-dcb147888cdb"
 CF_ACCOUNT = "16bfdfa6af0f5b1d7fa919c02fbd9ece"
 GH_REPO = "germancarsegypt/gce-production-tools"
 EDGE_VOICE = "ar-EG-ShakirNeural"
+# HF_REPO موجود في الإنتاج ومكانش مكتوب هنا. الـvars بتتبدّل كلها وقت النشر،
+# فغيابه من الملف معناه النشر بيمسحه من الـworker — وده اللي بيخلي "الريبو متأخر"
+# خطر حقيقي مش شكلي. القيمة دي مقروءة من الـAPI مش من الذاكرة.
+HF_REPO = "germancarsegypt/gce-archive"
 
 # الأسرار (بتتضبط مرة واحدة، وبتفضل مع كل نشر):
 #   ROUTER_TOKEN  GEMINI_KEY  GROQ_KEY  CF_AI_KEY  OPENROUTER_KEY  COHERE_KEY  GITHUB_KEY

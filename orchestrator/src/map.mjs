@@ -21,8 +21,8 @@ export const STEPS = {
   sources: {
     label: "مصادر",
     kind: "text",
-    chain: ["webfetch", "gemini", "groq", "cloudflare"],
-    note: "webfetch مش محتاج مفتاح: السحب مباشر من الصفحة. الحكم على الادعاء بيمشي على سلسلة LLM.",
+    chain: ["webfetch", "jina", "gemini", "groq", "cloudflare"],
+    note: "webfetch مش محتاج مفتاح: السحب مباشر. لو الموقع حظر السحب المباشر، jina (r.jina.ai) بيسحب نفس الصفحة ماركداون بلا مفتاح. الحكم على الادعاء بيمشي على سلسلة LLM.",
   },
 
   // ٣. الصوت في الإنتاج — اللهجة المصرية خط أحمر
@@ -31,8 +31,16 @@ export const STEPS = {
   voice: {
     label: "صوت (إنتاج)",
     kind: "job",
-    chain: ["edge", "gemini_tts", "gtts"],
-    note: "Edge TTS بصوت ar-EG المصري هو الأساسي: مجاني، بلا مفتاح، ومقاس على القناة. Cloudflare بترفض تفتح WebSocket لسيرفر مايكروسوفت (اتأكدت: TypeError)، فمكان Edge هو وظيفة الرندر مش الـworker. لو Edge وقع، tts.py بينادي الـworker فورًا.",
+    chain: ["gha_vo_shard", "edge", "gemini_tts", "gtts"],
+    note: "الأساسي بقى Edge **موزّع**: .github/workflows/vo-shard.yml بيقسّم الأسطر على ٤–٨ jobs متوازية، كل واحد من IP مختلف، فالـthrottle بتاع مايكروسوفت بيتفك. المقاس الحقيقي: ٤٠ ملف من ٤١ في ٢١٫٣ دقيقة، مقابل ساعة+ من IP واحد. لو Actions وقع أو حظر: tts.py بينادي الـworker (Gemini TTS) فورًا، وبعده gtts.",
+  },
+
+  // ٣-ج. بوابة جودة الصوت — بعد التوليد وقبل الرندر
+  voice_qc: {
+    label: "فحص صوت",
+    kind: "local",
+    chain: ["gha_audio_qc", "local_audio_qc"],
+    note: "tools/audio_qc.py جوه episode.yml: بيقيس LUFS والذروة والتقطيع ونغمة الشبكة والطور. اللي بيوقف النشر: clipped · hum50 · hum60 · out_of_phase. quiet/loud بيعدّوا لأن سطر TTS خام طبيعي تحت -14.",
   },
 
   // ٣-ب. صوت سريع من الـworker نفسه (من غير رندر)
@@ -56,7 +64,7 @@ export const STEPS = {
     label: "صورة",
     kind: "image",
     chain: ["cf_flux", "cf_sdxl"],
-    note: "flux-1-schnell أسرع وأرخص وحدة على Cloudflare. SDXL بديل على نفس الحساب لو الموديل وقع.",
+    note: "flux-1-schnell أسرع وأرخص وحدة على Cloudflare. SDXL بديل على نفس الحساب (نفس المزوّد). مفيش مزوّد صور مستقل شغّال: pollinations بيرد 402 من IP الـworker، وHF Inference مش موجود. البديل الحقيقي لو Cloudflare وقع = صور من أرشيف القناة.",
   },
 
   // ٦. رندر الحلقة — ffmpeg محتاج معالج ورام
@@ -72,7 +80,7 @@ export const STEPS = {
     label: "فحص",
     kind: "local",
     chain: ["gha_qc", "local_qc"],
-    note: "الفحص كود ثابت (gates + video_qc) — مفيش مزوّد يقع. البديل هو نفس الكود على جهاز تاني.",
+    note: "الفحص كود ثابت (gates + video_qc + audio_qc) — مفيش مزوّد يقع. البديل هو نفس الكود على جهاز تاني.",
   },
 
   // ٨. الجدولة
@@ -115,6 +123,7 @@ export const PROVIDERS = {
   cohere: { kind: "llm", needs: ["COHERE_KEY"], status: "verified" },
   github: { kind: "llm", needs: ["GITHUB_KEY"], status: "needs_token" },
   webfetch: { kind: "fetch", needs: [], status: "verified" },
+  jina: { kind: "fetch", needs: [], status: "verified" },
 
   // ===== صوت =====
   edge: { kind: "tts", needs: [], status: "verified" },
@@ -132,6 +141,9 @@ export const PROVIDERS = {
 
   // ===== تشغيل =====
   gha_render: { kind: "dispatch", needs: ["GITHUB_KEY", "GH_REPO"], status: "needs_token" },
+  gha_vo_shard: { kind: "dispatch", needs: ["GITHUB_KEY", "GH_REPO"], status: "needs_token" },
+  gha_audio_qc: { kind: "local", needs: [], status: "verified" },
+  local_audio_qc: { kind: "local", needs: [], status: "verified" },
   gha_upload: { kind: "dispatch", needs: ["GITHUB_KEY", "GH_REPO"], status: "needs_token" },
   gha_artifact: { kind: "local", needs: [] },
   gha_qc: { kind: "local", needs: [] },
@@ -157,4 +169,5 @@ export const EXCLUDED = [
   { name: "Vercel", why: "بيشغّل مواقع ووظايف صغيرة — مش بايثون ولا ffmpeg" },
   { name: "Fish Audio", why: "محمد قرر يرجع لصوت Edge المصري المجاني — الاستنساخ اتقفل" },
   { name: "Hugging Face Inference", why: "api-inference.huggingface.co مش بيتحل من الشبكة أصلًا — الحساب شغّال للتخزين بس" },
+  { name: "Pollinations (صور)", why: "شغّال من الشبكة العادية بس بيرد 402 من IP الـworker — مش بديل مضمون" },
 ];
