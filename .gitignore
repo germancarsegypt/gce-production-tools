@@ -23,6 +23,9 @@ id_rsa*
 credentials*
 secrets*
 *secret*
+# الكاشف نفسه لازم يكون في الريبو: الـhook بيستدعيه، ولو مش موجود
+# الكوميت بيتقفل على أي نسخة تانية. الاستثناء للملف ده بالاسم.
+!tools/secret_scan.py
 .githooks/private-patterns.txt
 
 # sidecars مولّدة جانب الحلقة (بتتولّد كل رندر)
