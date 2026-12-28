@@ -225,6 +225,7 @@ def main():
     ap.add_argument('--max-line-wer', type=float, default=None,
                     help='بوابة على أسوأ سطر: خروج 3 لو سطر واحد عدّى الحد (صوت متبدّل)')
     ap.add_argument('--json', action='store_true')
+    ap.add_argument('--out', default='', help='ملف إيصال JSON بالنتيجة (يتكتب في سجل الرندر)')
     a = ap.parse_args()
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp']) for p in json.load(open(a.pairs, encoding='utf-8'))]
@@ -239,7 +240,21 @@ def main():
             raise SystemExit('مفيش كارت بالرقم %s' % a.line)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
-    return report(rows, a.max_wer, a.json, a.max_line_wer)
+    rc = report(rows, a.max_wer, a.json, a.max_line_wer)
+    if a.out:
+        tw = sum(r['ref_words'] for r in rows)
+        te = sum(r['errors'] for r in rows)
+        receipt = {'ref_words': tw, 'errors': te, 'wer': (te / tw) if tw else None,
+                   'worst_line': max((r['wer'] for r in rows if r['wer'] is not None), default=None),
+                   'lines': len(rows), 'gate': 'fail' if rc == 3 else 'pass',
+                   'model': a.model, 'rows': rows}
+        try:
+            import json as _j
+            os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+            _j.dump(receipt, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        except Exception as e:  # noqa: BLE001
+            print('تنبيه: ماقدرتش أكتب الإيصال %s: %s' % (a.out, e), flush=True)
+    return rc
 
 
 if __name__ == '__main__':

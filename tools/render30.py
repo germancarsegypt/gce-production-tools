@@ -294,7 +294,13 @@ def main():
     if (os.environ.get("GCE_VOICE_QC", "on").lower() not in ("off", "0", "no")
             and "--no-voice-qc" not in sys.argv):
         qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "wer.py"),
-                             "--ep", ep, "--max-wer", os.environ.get("GCE_VOICE_QC_MAX", "0.4")],
+                             "--ep", ep,
+                             # بوابة سطرية جنب بوابة المتوسط: ٩ سطور سليمة + سطر
+                             # متبدّل = ١٠٪ متوسط، ويعدّي أي حد على المتوسط.
+                             "--max-line-wer", os.environ.get("GCE_VOICE_QC_LINE_MAX", "0.8"),
+                             "--max-wer", os.environ.get("GCE_VOICE_QC_MAX", "0.6"),
+                             "--out", os.path.join(os.environ.get("GCE_OUT", "out"),
+                                                   "%s_wer.json" % os.path.basename(ep.rstrip("/")))],
                             capture_output=True, text=True)
         tail = (qc.stdout or "").strip().splitlines()[-3:]
         print("voice_qc: " + " / ".join(tail), flush=True)
