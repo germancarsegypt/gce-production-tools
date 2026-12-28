@@ -264,7 +264,10 @@ def check_vo_zip(work):
     rows = ['line\tfile\tmd5\tsize\tdur\ttext']
     for i, (f, d) in enumerate(blobs.items(), 1):
         rows.append('%d\t%s\t%s\t%d\t2.0\tسطر تجربة %d' % (i, f, hashlib.md5(d).hexdigest(), len(d), i))
-    man = '\n'.join(rows) + '\n'
+    # سطور كومنت بعد الجدول زي ما خط الإنتاج بيكتبها (# episode · # files · # total).
+    # قبل كده كانت بتتقري صفوف بيانات، والعمود الغلط بياخد مكان «file» — الزيب
+    # السليم الحقيقي (ep22) طلع «٥ مشاكل» بسببها. الاختبار بيثبت إنها بتتخطى.
+    man = '\n'.join(rows) + '\n# episode\tep22\n# files\t2\n# total_duration_s\t4.0\n'
     tool = os.path.join(HERE, 'vo_zip.py')
 
     def make(name, mutate=None, manifest=man):

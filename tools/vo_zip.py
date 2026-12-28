@@ -99,6 +99,10 @@ def verify(zip_path=None, dir_path=None, quiet=False):
     if not rows:
         return False, ["المانيفست فاضي"], {}
     header, body = rows[0], [r for r in rows[1:] if any(c.strip() for c in r)]
+    # سطور الكومنت بعد الجدول (# episode · # files · # total_duration_s) مش بيانات.
+    # قبل كده كانت بتتقري كصفوف، والعمود الغلط بياخد مكان «file» فتطلع «ep22 مذكور
+    # ومش في الزيب». الكومنت بيتشال بالبادئة، والصفوف اللي أول خلية فيها # كمان.
+    body = [r for r in body if not (r and r[0].strip().startswith("#"))]
     idx, unknown = map_header(header)
     problems = []
     if "file" not in idx or "md5" not in idx:
