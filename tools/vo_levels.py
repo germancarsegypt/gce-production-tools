@@ -32,7 +32,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--pack', required=True)
     ap.add_argument('--tol', type=float, default=1.5, help='السماحية حول الوسيط بالديسبل')
-    ap.add_argument('--strict', action='store_true', help='الفرق الكبير يوقف بـ3')
+    ap.add_argument('--report-only', action='store_true',
+                    help='قياس بس من غير ما يفشّل (الافتراضي بوابة)')
     ap.add_argument('--out')
     a = ap.parse_args()
 
@@ -71,7 +72,7 @@ def main():
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(rec, f, ensure_ascii=False, indent=1)
-    if a.strict and outliers:
+    if not a.report_only and outliers:
         print('STOP: %d سطر برّه السماحية' % len(outliers))
         return 3
     return 0

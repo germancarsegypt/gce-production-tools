@@ -659,6 +659,89 @@ def check_source_gate(work):
                    % (rc_ok, rc_half, rc_none, rc_empty, rc_blocked, rc_proven, rc_dead)}
 
 
+def _mkvideo(path, seconds=2, size='320x240'):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                    'testsrc2=size=%s:rate=15:duration=%d' % (size, seconds),
+                    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=%d' % seconds,
+                    '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac',
+                    '-shortest', path], capture_output=True, text=True)
+    return path if os.path.exists(path) else None
+
+
+def check_caption_ocr(work):
+    """أول ٣ ثواني: فيديو من غير الكابشن المتوقع لازم يفشّل — مش يطبع نسبة."""
+    v = _mkvideo(os.path.join(work, 'plain.mp4'))
+    if not v:
+        return {'gate': 'caption/ocr', 'skipped': 'مفيش ffmpeg'}
+    rc_cap, out_cap = run([os.path.join(HERE, 'caption_check.py'), '--video', v,
+                           '--expect', 'الطلمبة بتخر زيت', '--at', '1.0'])
+    rc_ocr, _ = run([os.path.join(HERE, 'ocr_check.py'), '--video', v,
+                     '--expect', 'الطلمبة بتخر زيت', '--at', '1.0'])
+    rc_none, _ = run([os.path.join(HERE, 'caption_check.py')])
+    rejected = rc_cap != 0 and rc_ocr != 0 and rc_none != 0
+    return {'gate': 'caption/ocr', 'rejected': rejected, 'rc_caption': rc_cap,
+            'rc_ocr': rc_ocr, 'rc_no_input': rc_none,
+            'why': 'كابشن غايب وقف · OCR غايب وقف · من غير مدخل وقف' if rejected
+                   else (out_cap or '')[-160:]}
+
+
+def check_card_verify(work):
+    """صورة الكارت: عنوان مش على الفريم لازم يفشّل."""
+    v = _mkvideo(os.path.join(work, 'cardless.mp4'))
+    if not v:
+        return {'gate': 'card_verify', 'skipped': 'مفيش ffmpeg'}
+    rc, out = run([os.path.join(HERE, 'card_verify.py'), '--video', v,
+                   '--at', '0.5', '--title', 'الطلمبة بتخر زيت'], timeout=300)
+    rc_no, _ = run([os.path.join(HERE, 'card_verify.py'), '--video',
+                    os.path.join(work, 'nope.mp4'), '--title', 'x'])
+    return {'gate': 'card_verify', 'rejected': rc != 0 and rc_no != 0,
+            'rc': rc, 'rc_missing_video': rc_no,
+            'why': 'عنوان مش على الفريم وقف · وفيديو غايب وقف'
+                   if (rc != 0 and rc_no != 0) else (out or '')[-160:]}
+
+
+def check_vo_durations_levels(work):
+    """المدة والمستوى: سطر قصير أو مستوى شارد يفشّل، مش يتطبع."""
+    import wave
+    import struct
+    import math
+    vo = os.path.join(work, 'vodur')
+    os.makedirs(vo, exist_ok=True)
+
+    def wav(path, seconds, amp):
+        sr = 24000
+        n = int(sr * seconds)
+        with wave.open(path, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(b''.join(struct.pack('<h', int(32767 * amp * math.sin(
+                2 * math.pi * 440 * i / sr))) for i in range(n)))
+
+    wav(os.path.join(vo, 'ep_l01.wav'), 0.15, 0.5)   # قصير أوي
+    wav(os.path.join(vo, 'ep_l02.wav'), 2.0, 0.5)
+    rc_dur, out_dur = run([os.path.join(HERE, 'vo_durations.py'), '--vo', vo])
+    empty = os.path.join(work, 'voempty')
+    os.makedirs(empty, exist_ok=True)
+    rc_empty, _ = run([os.path.join(HERE, 'vo_durations.py'), '--vo', empty])
+    # المستوى: ملف عالي وملف واطي جدًا
+    # vo_levels بيقرا <pack>/vo/*.wav
+    lv = os.path.join(work, 'volevel')
+    os.makedirs(os.path.join(lv, 'vo'), exist_ok=True)
+    wav(os.path.join(lv, 'vo', 'a_l01.wav'), 1.0, 0.5)
+    wav(os.path.join(lv, 'vo', 'a_l02.wav'), 1.0, 0.005)
+    rc_lv, out_lv = run([os.path.join(HERE, 'vo_levels.py'), '--pack', lv])
+    rc_lv_measure, _ = run([os.path.join(HERE, 'vo_levels.py'), '--pack', lv,
+                            '--report-only'])
+    rejected = (rc_dur == 3 and rc_empty != 0 and rc_lv == 3 and rc_lv_measure == 0)
+    return {'gate': 'vo_durations/levels', 'rejected': rejected,
+            'rc_short': rc_dur, 'rc_empty': rc_empty, 'rc_levels': rc_lv,
+            'rc_measure': rc_lv_measure,
+            'why': 'سطر ٠٫١٥ث وقف · مجلد فاضي وقف · مستوى شارد وقف · '
+                   'و--report-only قاس' if rejected
+                   else '%s | %s' % ((out_dur or '')[-100:], (out_lv or '')[-100:])}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -666,7 +749,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
           check_claim_source,
-          check_source_gate]
+          check_source_gate,
+          check_caption_ocr, check_card_verify, check_vo_durations_levels]
 
 
 def main():

@@ -100,7 +100,11 @@ def main():
             print('  سطور ناقصة:', gaps[:10])
         if dup:
             print('  سطور مكررة:', dup[:10])
-    return 2 if bad else 0
+    # السطر القصير مكتوب في الوصف بتاعه «سطر فاشل» — وبيتطبع ومابيفشّلش. الرقم
+    # اللي بيتطبع ومحدش بيفشّل عليه مقياس، مش بوابة.
+    if bad or sus:
+        return 2 if bad else 3
+    return 0
 
 
 if __name__ == '__main__':
