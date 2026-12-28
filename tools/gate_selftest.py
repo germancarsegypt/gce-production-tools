@@ -1,0 +1,154 @@
+"""كل بوابة لازم ترفض حاجة بايظة — مش بس تعدّي السليمة.
+
+السويت بيشغّل كل أداة على مدخل سليم ويتأكد إنها مابتقعش. ده **مابيثبتش** إن
+البوابة لسه بترفض: بوابة انقلبت لـ«دائماً تعدّي» هتعدّي السويت وهي ميتة.
+الاختبار ده بيدّي كل بوابة **مدخل بايظ متعمّد** ويتأكد إنها بترفضه.
+
+    python3 tools/gate_selftest.py
+    python3 tools/gate_selftest.py --json
+
+كود الخروج 0 = كل بوابة رفضت اللي المفروض ترفضه. 3 = بوابة بقت بتعدّي البايظ.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PY_ = sys.executable
+
+
+def run(args, timeout=600):
+    r = subprocess.run([PY_] + args, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+def _find(pattern):
+    import glob
+    hits = sorted(glob.glob(pattern))
+    return hits[-1] if hits else None
+
+
+def check_text_gate(work):
+    """بوابة النص: عنوان غلط في cards.json لازم توقّف."""
+    video = (os.environ.get('GCE_SELFTEST_VIDEO')
+             or ('/tmp/pp2out2/pp2_final.mp4' if os.path.exists('/tmp/pp2out2/pp2_final.mp4') else None)
+             or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
+    cards = (os.environ.get('GCE_SELFTEST_CARDS')
+             or ('/tmp/pp2out2/pp2_cards.json' if os.path.exists('/tmp/pp2out2/pp2_cards.json') else None)
+             or _find('/tmp/*/out/*_cards.json') or _find('/tmp/*/*_cards.json'))
+    if not (os.path.exists(video) and os.path.exists(cards)):
+        return {'gate': 'text_gate', 'skipped': 'مفيش فيديو/كارتس للاختبار'}
+    data = json.load(open(cards, encoding='utf-8'))
+    bad = os.path.join(work, 'bad_cards.json')
+    data[0] = dict(data[0], title='عنوان مش موجود على الشاشة خالص')
+    json.dump(data, open(bad, 'w', encoding='utf-8'), ensure_ascii=False)
+    rc, out = run([os.path.join(HERE, 'text_gate.py'), '--video', video,
+                   '--cards', bad, '--quiet'])
+    return {'gate': 'text_gate', 'rejected': rc == 3, 'rc': rc,
+            'why': 'عنوان مش على الشاشة' if rc == 3 else (out or '')[-200:]}
+
+
+def check_geometry(work):
+    """فحص المقاس: فريم بالمقاس الغلط لازم يتعلّم geometry."""
+    video = (os.environ.get('GCE_SELFTEST_VIDEO')
+             or ('/tmp/pp2out2/pp2_final.mp4' if os.path.exists('/tmp/pp2out2/pp2_final.mp4') else None)
+             or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
+    if not video:
+        return {'gate': 'video_qc.geometry', 'skipped': 'مفيش فيديو'}
+    out = os.path.join(work, 'qc.json')
+    rc, _ = run([os.path.join(HERE, 'video_qc.py'), '--file', video,
+                 '--expect-size', '1080x1920', '--out', out, '--workers', '1'])
+    flags = []
+    if os.path.exists(out):
+        try:
+            flags = (json.load(open(out, encoding='utf-8'))[0].get('flags') or [])
+        except Exception:
+            flags = []
+    return {'gate': 'video_qc.geometry', 'rejected': 'geometry' in flags, 'rc': rc,
+            'flags': flags}
+
+
+def check_low_fps(work):
+    """فحص الـfps: ملف ١٢ فريم/ث لازم يتعلّم low_fps."""
+    video = os.environ.get('GCE_SELFTEST_LOWFPS')
+    if not video or not os.path.exists(video):
+        video = os.path.join(work, 'lowfps.mp4')
+        src = (os.environ.get('GCE_SELFTEST_VIDEO')
+               or ('/tmp/pp2out2/pp2_final.mp4' if os.path.exists('/tmp/pp2out2/pp2_final.mp4') else None)
+               or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
+        if not src:
+            return {'gate': 'video_qc.low_fps', 'skipped': 'مفيش فيديو نعمل منه ١٢fps'}
+        # بنصنع العيب بنفسنا: نفس المحتوى بـ١٢ فريم/ث
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-r', '12',
+                            '-c:v', 'libx264', '-crf', '23', '-an', video],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.exists(video):
+            return {'gate': 'video_qc.low_fps', 'skipped': 'ffmpeg مش قادر يعمل العيب'}
+    out = os.path.join(work, 'qc2.json')
+    rc, _ = run([os.path.join(HERE, 'video_qc.py'), '--file', video,
+                 '--expect-size', '1920x1080', '--out', out, '--workers', '1'])
+    flags = []
+    if os.path.exists(out):
+        try:
+            flags = (json.load(open(out, encoding='utf-8'))[0].get('flags') or [])
+        except Exception:
+            flags = []
+    return {'gate': 'video_qc.low_fps', 'rejected': 'low_fps' in flags, 'rc': rc,
+            'flags': flags}
+
+
+def check_smart_crop_keeps_text(work):
+    """كادر ذكي على كارت متجمّع: لازم يتعامل card ومش يتقص."""
+    import smart_crop as SC
+    img = os.environ.get('GCE_SELFTEST_CARD')
+    if not img or not os.path.exists(img):
+        img = ('/tmp/ep97b/g003.png' if os.path.exists('/tmp/ep97b/g003.png') else None) \
+            or _find('/tmp/*/title_frames/*.png')
+    if not img:
+        return {'gate': 'smart_crop.card', 'skipped': 'مفيش كارت متجمّع'}
+    c = SC.classify(img)
+    return {'gate': 'smart_crop.card', 'rejected': c['kind'] == 'card',
+            'kind': c['kind'], 'why': c['why']}
+
+
+CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--json', action='store_true')
+    a = ap.parse_args()
+    sys.path.insert(0, HERE)
+    work = tempfile.mkdtemp(prefix='gatesel_')
+    rows = []
+    try:
+        for fn in CHECKS:
+            try:
+                rows.append(fn(work))
+            except Exception as e:
+                rows.append({'gate': fn.__name__, 'rejected': False, 'error': str(e)[:200]})
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    bad = [r for r in rows if not r.get('skipped') and not r.get('rejected')]
+    if a.json:
+        print(json.dumps({'checks': rows, 'failed': len(bad)}, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            if r.get('skipped'):
+                print('  %-22s SKIP  %s' % (r['gate'], r['skipped']))
+            else:
+                print('  %-22s %-5s %s' % (r['gate'], 'رفض' if r['rejected'] else 'عدّى!',
+                                           r.get('why') or r.get('kind') or r.get('flags') or ''))
+        print('%d بوابة · %d رفضت البايظ · %d عدّت البايظ'
+              % (len(rows), len(rows) - len(bad) - len([r for r in rows if r.get('skipped')]),
+                 len(bad)))
+    return 3 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -147,6 +147,10 @@ def chain(d, clip, png, lines, src):
         # «مش متسجل» مش «واقع»، والبدائل المحلية (edge-tts) بتفضل شغالة دايماً.
         ('providers', t('providers.py', '--health'), None, None),
         ('latin_gate_selftest', t('latin_gate_selftest.py'), None, None),
+        # كل بوابة لازم ترفض البايظ. السويت لوحده بيثبت إن الأداة بتشتغل على
+        # مدخل سليم — مش إن البوابة لسه بترفض. بوابة انقلبت لـ«تعدّي دايماً»
+        # بتعدّي السويت وهي ميتة.
+        ('gate_selftest', t('gate_selftest.py'), final, None),
         ('test_gate', [py, os.path.join(REPO, 'gates', 'test_gate.py')], None, None),
         ('caption_spellcheck', [py, os.path.join(REPO, 'gates', 'caption_spellcheck.py'),
                                 '--file', os.path.join(ep, 'cards.csv')], None, None),
