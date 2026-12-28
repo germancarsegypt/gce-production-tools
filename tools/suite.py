@@ -158,6 +158,7 @@ def chain(d, clip, png, lines, src):
                   '--max-wer', '0.95'), None, None),
         ('vo_manifest', t('vo_manifest.py', '--verify', os.path.join(HERE, os.pardir, 'queue', 'test1')), None, None),
         ('vo_dupes', t('vo_dupes.py', '--root', os.path.join(HERE, os.pardir, 'queue')), None, None),
+        ('secret_scan', t('secret_scan.py', '--path', HERE, '--quiet'), None, None),
         ('test_gate', [py, os.path.join(REPO, 'gates', 'test_gate.py')], None, None),
         ('caption_spellcheck', [py, os.path.join(REPO, 'gates', 'caption_spellcheck.py'),
                                 '--file', os.path.join(ep, 'cards.csv')], None, None),

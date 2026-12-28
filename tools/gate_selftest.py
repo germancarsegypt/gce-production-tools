@@ -301,9 +301,39 @@ def check_vo_zip(work):
                    else (out_bad or out_noman or out_dup or '')[-200:]}
 
 
+def check_secret_scan(work):
+    """أسرار وبيانات شخصية: توكن مزيّف وإيميل لازم يتقفشوا، والعنصر النائب يعدّي.
+
+    ده العيب اللي دخل النهاردة: الفحص كان موجود، ونتيجته اترمت. الاختبار بيثبت
+    إن الفحص بيرجّع كود خروج فعلًا، وإن الاستثناءات محدودة (عناصر نائبة موثّقة).
+    """
+    tool = os.path.join(HERE, 'secret_scan.py')
+    d = os.path.join(work, 'secrets')
+    os.makedirs(d, exist_ok=True)
+    fake = os.path.join(d, 'a_leak.md')
+    open(fake, 'w', encoding='utf-8').write('token = ghp_' + 'A' * 36 + '\n')
+    rc_tok, _ = run([tool, '--path', fake])
+    os.remove(fake)
+    mail = os.path.join(d, 'b_mail.md')
+    # الإيميل بيتكوّن وقت التشغيل — لو مكتوب بالحرف هنا، الفحص بيمسك الملف ده نفسه
+    # (وده اللي حصل أول مرة: الفحص وقف الكوميت على الفيكستشر بتاعه).
+    addr = 'someone' + '.' + 'real' + '@' + 'gmail' + '.' + 'com'
+    open(mail, 'w', encoding='utf-8').write('الحساب: %s\n' % addr)
+    rc_mail, _ = run([tool, '--path', mail])
+    os.remove(mail)
+    ok = os.path.join(d, 'c_ok.md')
+    open(ok, 'w', encoding='utf-8').write(
+        'git push https://x-access-token@github.com/o/r.git\nرقم المثال 01234567890\n')
+    rc_ok, out_ok = run([tool, '--path', ok])
+    return {'gate': 'secret_scan', 'rejected': rc_tok == 3 and rc_mail == 3 and rc_ok == 0,
+            'token': rc_tok, 'email': rc_mail, 'placeholder': rc_ok,
+            'why': 'توكن ٣ · إيميل ٣ · عنصر نائب ٠' if (rc_tok == 3 and rc_mail == 3 and rc_ok == 0)
+                   else (out_ok or '')[-160:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
-          check_vo_zip]
+          check_vo_zip, check_secret_scan]
 
 
 def main():
