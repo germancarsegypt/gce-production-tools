@@ -12,9 +12,10 @@
 الحكم:
   * سطر من غير صف مصدر، أو صف من غير رابط → **فشل** (٣).
   * صف بيشاور على سطر مش موجود → فشل (مصدر قديم = المانيفست مش مطابق للسكريبت).
-  * `--check-http`: 403/429/401 = **المصدر بيرفض الأداة** (مش رابط ميت) — بيتطبع
-    ومابيفشّلش، لأن اللي بيعتمد عليه محتاج قراية ببراوزر. 404/410/5xx/مش موصول
-    = رابط ميت → فشل.
+  * `--check-http`: 403/429/401 = **المصدر بيرفض الأداة** (مش رابط ميت). السطر ده
+    **موقوف** لحد ما حد يقرا المصدر ويكتب `quote` + `read_by` + `read_at` في
+    `sources.csv` — وقتها الصف بيعدّي. مفيش براوزر جوه البوابة: البوابة بتتحقق من
+    **وجود إثبات**، مش من إن أداة جرت. 404/410/5xx/مش موصول = رابط ميت → فشل.
   * مفيش سطور أو مفيش ملف سطور → فشل، مش «نضيف».
 """
 import argparse
@@ -47,6 +48,18 @@ def read_sources(ep):
                 continue
             rows[n] = r
     return rows, p
+
+
+PROOF_COLS = ('quote', 'read_by', 'read_at')
+
+
+def proof(row):
+    """إثبات القراية: اقتباس مكتوب + مين قراه + إمتى.
+
+    البوابة مابتقبلش «براوزر اشتغل» — بتقبل إن حد قرا المصدر وكتب منه. الفرق بين
+    بوابة بتتحقق من وجود إثبات وبوابة بتقول إنها اشتغلت.
+    """
+    return all((row.get(c) or '').strip() for c in PROOF_COLS)
 
 
 def http_status(url):
@@ -93,7 +106,7 @@ def main():
             nolink.append(n)
     extra = sorted(n for n in rows if n < 1 or n > len(lines))
 
-    blocked, dead = [], []
+    blocked, dead, proven = [], [], []
     if a.check_http:
         for n, r in sorted(rows.items()):
             if n < 1 or n > len(lines):
@@ -102,11 +115,17 @@ def main():
                 continue
             code, why = http_status(r['url'])
             if code in BLOCKED:
-                blocked.append((n, code, r['url']))
+                # محجوب + مفيش إثبات = موقوف (مش منشور). محجوب + اقتباس مكتوب
+                # ومين قراه وإمتى = مقروء فعلًا، والصف بيعدّي.
+                if proof(r):
+                    proven.append((n, code))
+                else:
+                    blocked.append((n, code, r['url']))
             elif code < 200 or code >= 400:
                 dead.append((n, code or why, r['url']))
 
-    bad = bool(missing or nolink or extra or dead)
+    # المحجوب من غير إثبات = السطر مش جاهز للنشر. مش عدّاد ومش «نضيف».
+    bad = bool(missing or nolink or extra or dead or blocked)
     if not a.quiet:
         print('%d سطر · %d مصدر · ناقص %d · من غير رابط %d · مصدر لسطر مش موجود %d'
               % (len(lines), len(rows), len(missing), len(nolink), len(extra)))
@@ -117,8 +136,12 @@ def main():
         for n in extra:
             print('  صف مصدر لسطر %d — السكريبت %d سطر بس (مانيفست قديم)' % (n, len(lines)))
         for n, code, url in blocked:
-            print('  سطر %-3d المصدر بيرفض الأداة (HTTP %s) — محتاج قراية ببراوزر: %s'
-                  % (n, code, url[:70]))
+            print('  سطر %-3d موقوف: المصدر بيرفض الأداة (HTTP %s) — محتاج حد يقراه '
+                  'ويكتب الاقتباس + read_by + read_at في sources.csv: %s'
+                  % (n, code, url[:60]))
+        for n, code in proven:
+            print('  سطر %-3d مصدره محجوب (HTTP %s) بس عليه إثبات قراية — عدّى'
+                  % (n, code))
         for n, why, url in dead:
             print('  سطر %-3d رابط ميت (%s): %s' % (n, why, url[:70]))
         if not bad:

@@ -624,13 +624,23 @@ def check_source_gate(work):
     rc_none, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', none])
     rc_empty, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', empty])
 
-    # الحالة على الروابط: 403 = بيرفض الأداة (مش فشل)، 404 = رابط ميت (فشل)
+    # الحالة على الروابط: 403 من غير إثبات = موقوف (فشل) · 403 بإثبات = عدّى ·
+    # 404 = رابط ميت (فشل). البوابة بتتحقق من وجود إثبات، مش من إن أداة جرت.
+    proofdir = os.path.join(work, 'sg_proof')
+    os.makedirs(proofdir, exist_ok=True)
+    shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(proofdir, 'lines.txt'))
+    open(os.path.join(proofdir, 'sources.csv'), 'w', encoding='utf-8').write(
+        'line,kind,text,url,quote,read_by,read_at\n'
+        '1,a,صفحة,https://example.com/a,"المؤشر بيطلع وينزل",محمد,2026-12-28\n'
+        '2,b,صفحة,https://example.com/b,"المروحة بتشتغل على الفاضي",محمد,2026-12-28\n')
     real = SG.http_status
     argv = sys.argv
     try:
         SG.http_status = lambda url: (403, '')
         sys.argv = ['source_gate.py', '--ep', full, '--check-http', '--quiet']
         rc_blocked = SG.main()
+        sys.argv = ['source_gate.py', '--ep', proofdir, '--check-http', '--quiet']
+        rc_proven = SG.main()
         SG.http_status = lambda url: (404, '')
         sys.argv = ['source_gate.py', '--ep', full, '--check-http', '--quiet']
         rc_dead = SG.main()
@@ -638,14 +648,15 @@ def check_source_gate(work):
         SG.http_status = real
         sys.argv = argv
     rejected = (rc_ok == 0 and rc_half == 3 and rc_none == 3 and rc_empty == 3
-                and rc_blocked == 0 and rc_dead == 3)
+                and rc_blocked == 3 and rc_proven == 0 and rc_dead == 3)
     return {'gate': 'source', 'rejected': rejected, 'rc_ok': rc_ok, 'rc_half': rc_half,
             'rc_none': rc_none, 'rc_empty': rc_empty,
-            'blocked_passes': rc_blocked == 0, 'dead_fails': rc_dead == 3,
+            'blocked_stopped': rc_blocked == 3, 'proven_passes': rc_proven == 0,
+            'dead_fails': rc_dead == 3,
             'why': 'سطر بلا مصدر ٣ · بلا sources.csv ٣ · سطور فاضية ٣ · '
-                   '403 عدّى (بيرفض الأداة) · 404 وقف' if rejected
-                   else 'ok=%s half=%s none=%s empty=%s blocked=%s dead=%s'
-                   % (rc_ok, rc_half, rc_none, rc_empty, rc_blocked, rc_dead)}
+                   '403 من غير إثبات ٣ · 403 باقتباس عدّى · 404 وقف' if rejected
+                   else 'ok=%s half=%s none=%s empty=%s blocked=%s proven=%s dead=%s'
+                   % (rc_ok, rc_half, rc_none, rc_empty, rc_blocked, rc_proven, rc_dead)}
 
 
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
