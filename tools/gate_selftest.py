@@ -1368,6 +1368,55 @@ def check_wer_brief(work):
                        ('boundary', boundary), ('weak_separated', weak_separated)] if not v)}
 
 
+def check_wer_stale(work):
+    """التفريغ الأقدم من النص: السطر ميتحسبش، ويتقال لوحده.
+
+    لو نص السطر اتغيّر بعد ما الصوت اتسجل، أي WER عليه بيقارن صوت بنص تاني →
+    بيطلع ١٠٠٪ → حد يعيد تسجيل سطر سليم. إعادة تسجيل سطر سليم أسوأ من سيبان
+    سطر وحش: بتكسر ماستر مضمون وتصرف وقت.
+    """
+    import shutil, importlib, csv as _csv
+    sys.path.insert(0, HERE)
+    import wer as W
+    importlib.reload(W)
+    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
+    if not os.path.isdir(src):
+        return {'gate': 'wer_stale', 'skipped': 'مفيش حلقة اختبار'}
+    ep = os.path.join(work, 'st_ep')
+    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    vm = os.path.join(HERE, 'vo_manifest.py')
+    rc_b, out_b = run([vm, '--build', ep])
+    if rc_b != 0:
+        return {'gate': 'wer_stale', 'rejected': False, 'why': 'بناء المانيفست فشل: ' + (out_b or '')[-160:]}
+    cards = os.path.join(ep, 'cards.csv')
+    rows = list(_csv.reader(open(cards, encoding='utf-8-sig')))
+    col = rows[0].index('sub') if 'sub' in rows[0] else len(rows[0]) - 1
+    rows[1][col] = rows[1][col] + ' وزيادة'
+    with open(cards, 'w', encoding='utf-8', newline='') as f:
+        _csv.writer(f).writerows(rows)
+    stale, hard, man = W._stale_lines(ep)
+    detects = stale == {1} and not hard
+    # صوت متغيّر = مش قديم، ده مش موثّق → لازم يوقف
+    wav = sorted(f for f in os.listdir(os.path.join(ep, 'vo')) if f.endswith('.wav'))[0]
+    p2 = os.path.join(ep, 'vo', wav)
+    b = bytearray(open(p2, 'rb').read())
+    b[min(5000, len(b) - 1)] ^= 0xFF
+    open(p2, 'wb').write(b)
+    _s2, hard2, _m2 = W._stale_lines(ep)
+    audio_hard = bool(hard2)
+    # وكل السطور قديمة = الحلقة «مش مقاسة» مش «نضيفة»
+    txt, rc = W.brief([{'card': 1, 'wer': 1.0, 'errors': 3, 'ref_words': 3,
+                        'ref': 'نص', 'hyp': 'x', 'dur': 2.0, 'stale': True}], 'ep', 'm')
+    not_measured = rc == 2 and 'مش مقاسة' in txt
+    ok = detects and audio_hard and not_measured
+    return {'gate': 'wer_stale', 'rejected': ok, 'detects_stale': detects,
+            'audio_hard': audio_hard, 'not_measured': not_measured,
+            'why': 'السطر القديم بيتشال · الصوت المتغيّر بيوقف · والكل قديم = مش مقاسة'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('detects_stale', detects), ('audio_hard', audio_hard),
+                       ('not_measured', not_measured)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1379,7 +1428,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale,
           check_input_audit,
           check_worker_smoke]
 

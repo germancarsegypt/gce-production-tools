@@ -246,12 +246,49 @@ def concat_vo(ep, man, workdir):
     return out
 
 
+def _stale_lines(ep):
+    """السطور اللي نصها اتغيّر بعد ما اتسجلت — (set, مشاكل تانية).
+
+    المانيفست بيحمل `text_sha256` للنص اللي الصوت اتولد منه. لو الكارت اتغيّر بعد
+    كده، السطر ده **صوته مش بتاع نصه الحالي**، وأي WER عليه بيقارن حاجة بحاجة
+    تانية. الحل: يتشال من الرقم ومن «اتسمع تاني»، ويتقال لوحده.
+
+    ولو فيه مشكلة تانية (بصمة ملف صوت مختلفة، مانيفست ناقص) — دي مش قديمة، دي
+    صوت مش موثّق، ولازم توقف.
+    """
+    import vo_manifest as VM
+    ok, problems, man = VM.verify(ep)
+    if ok:
+        return set(), [], man
+    stale = set()
+    hard = []
+    script_changed = False
+    for p in problems:
+        # «بصمة السكربت مختلفة» مش مشكلة لوحدها — التغيير بيظهر سطر سطر تحت.
+        # لو مظهرش ولا سطر، يبقى المانيفست نفسه مش متسق.
+        if 'نص الحلقة اتغيّر' in p or 'بصمة السكربت مختلفة' in p:
+            script_changed = True
+            continue
+        if 'نص السطر في المانيفست مختلف' in p:
+            m = re.search(r'سطر (\d+)', p)
+            if m:
+                stale.add(int(m.group(1)))
+                continue
+        hard.append(p)
+    if script_changed and not stale:
+        hard.append('بصمة السكربت مختلفة ومفيش سطر اتحدد — المانيفست مش متسق')
+    return stale, hard, man
+
+
 def from_ep_single(ep, model, lang):
     """حلقة كاملة في نداء تفريغ واحد — نفس بوابة السطر، بلا حد المعدل."""
     import vo_manifest as VM
-    ok, problems, man = VM.verify(ep)
-    if not ok:
-        print("الصوت مش موثّق — " + " · ".join(problems)[:300], file=sys.stderr); raise SystemExit(2)
+    stale, hard, man = _stale_lines(ep)
+    if hard:
+        print("الصوت مش موثّق — " + " · ".join(hard)[:300], file=sys.stderr); raise SystemExit(2)
+    if stale:
+        print("تنبيه: %d سطر نصهم اتغيّر بعد التسجيل — مش داخلين في الرقم: %s"
+              % (len(stale), "،".join(map(str, sorted(stale)))), file=sys.stderr)
     lines, err = VM.spoken_lines(ep)
     if err:
         print(err, file=sys.stderr); raise SystemExit(2)
@@ -284,6 +321,8 @@ def from_ep_single(ep, model, lang):
         row = one_pair(lines[n - 1], " ".join(buckets[n]))
         row["card"] = n
         row["dur"] = float(next(e["dur"] for e in man["lines"] if int(e["n"]) == n))
+        if n in stale:
+            row["stale"] = True
         rows.append(row)
     return rows
 
@@ -465,21 +504,30 @@ def brief(rows, ep, model, threshold=LINE_REDO):
 
     بيرجّع (نص التقرير, كود الخروج): ٠ نضيفة · ٣ فيه سطر محتاج إعادة.
     """
-    ranked = sorted((r for r in rows if r.get('wer') is not None),
-                    key=lambda r: r['wer'], reverse=True)
     # سطر فشل فيه نظامين مستقلين **بطرق مختلفة** = ضعف قياس، مش سطر وحش.
     # نظامين سمعوا حاجتين مختلفين معناها إن الصوت مش واضح للآلة، ومش دليل إن
     # السطر غلط. ده مايتحطش في «اتسمع تاني» — بيتحط في خانة تانية.
+    stale = [r for r in rows if r.get('stale')]
+    live = [r for r in rows if not r.get('stale')]
+    ranked = sorted((r for r in live if r.get('wer') is not None),
+                    key=lambda r: r['wer'], reverse=True)
+    head0 = '%s · %d سطر · %s' % (ep or '—', len(rows), model)
+    if rows and len(stale) == len(rows):
+        # كل السطور نصها اتغيّر بعد التسجيل: الحلقة **مش مقاسة**، ومش «نضيفة».
+        return (head0 + '\nمش مقاسة: كل السطور نصها اتغيّر بعد ما اتسجلت — '
+                'التفريغ بيتكلم عن نص تاني. أعد التسجيل أو أعد بناء المرجع.'), 2
+
     def weak(r):
         sec = r.get('second_hyp')
         return bool(sec) and r['wer'] >= threshold and (sec.strip() != (r.get('hyp') or '').strip())
 
     weak_rows = [r for r in ranked if weak(r)]
     bad = [r for r in ranked if r['wer'] >= threshold and not weak(r)]
-    head = '%s · %d سطر · WER %s · %s' % (
+    head = '%s · %d سطر%s · WER %s · %s' % (
         ep or '—', len(rows),
-        '—' if not rows or rows[0].get('wer') is None else '%.1f%%' % (
-            sum(r['errors'] for r in rows) / max(1, sum(r['ref_words'] for r in rows)) * 100),
+        (' (%d تفريغ قديم مستثنى)' % len(stale)) if stale else '',
+        '—' if not live or live[0].get('wer') is None else '%.1f%%' % (
+            sum(r['errors'] for r in live) / max(1, sum(r['ref_words'] for r in live)) * 100),
         model)
     def tag(r):
         bits = []
@@ -498,6 +546,9 @@ def brief(rows, ep, model, threshold=LINE_REDO):
     if weak_rows:
         lines.append('ضعف قياس (مش إعادة تسجيل): %s'
                      % ' · '.join('سطر %s' % r.get('card', '?') for r in weak_rows[:5]))
+    if stale:
+        lines.append('تفريغ قديم (متحسبش): %s'
+                     % ' · '.join('سطر %s' % r.get('card', '?') for r in stale[:5]))
     if not lines:
         return head + ' · نضيفة', 0
     return head + '\n' + '\n'.join(lines), 3
@@ -610,9 +661,12 @@ def from_ep(ep, model, lang, interval=0.0):
     الغلط السطر-بسطر بيتشاف بـ--vo/--line، لأن سطر واحد من ٦٠ بيغرق في المتوسط.
     """
     import vo_manifest as VM
-    ok, problems, man = VM.verify(ep)
-    if not ok:
-        print('الصوت مش موثّق — ' + ' · '.join(problems)[:300], file=sys.stderr); raise SystemExit(2)
+    stale, hard, man = _stale_lines(ep)
+    if hard:
+        print('الصوت مش موثّق — ' + ' · '.join(hard)[:300], file=sys.stderr); raise SystemExit(2)
+    if stale:
+        print('تنبيه: %d سطر نصهم اتغيّر بعد التسجيل — مش داخلين في الرقم: %s'
+              % (len(stale), '،'.join(map(str, sorted(stale)))), file=sys.stderr)
     lines, err = VM.spoken_lines(ep)
     if err:
         print(err, file=sys.stderr); raise SystemExit(2)
