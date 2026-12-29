@@ -91,3 +91,21 @@ python3 tools/failclosed_selftest.py          # ٥ اختبارات، ٠ فشل 
 - **الـprobe واحد لكل مرحلة، مش لكل عنصر.** لو الدورة فيها ٥ عناصر معلّقة، عنصر
   واحد بيجرّب والباقي بيستنى الدورة اللي بعدها — ده مقصود، بس لازم يتقال.
 - `claim_check.py` كان بيرجع **١** على الرفض (١ = وقعة في RULES 42). اتصلح لـ٣.
+
+## سلسلة الرفع في `gates/` — تنفيذها الحقيقي على البوكس
+
+`upload_gate.py` · `title_gate.py` · `prep_audio.py` · `gate1.py` · `dupcheck.py` ·
+`slot_check.py` (ومعاهم `label_gate.py` · `check_price_import.py` ·
+`legacy/sched_gate_publisher.py`) **بتقرا وتكتب في `/downloads/gce_state/` بمسارات
+مطلقة** — اللوجات · `access.json` · `token.json` · `channel_ids.tsv` ·
+`archive_index.tsv`. ومعظمها بينادي التاني بالمسار المطلق (مثال: `upload_gate`
+بينادي `/downloads/gce_state/title_gate.py`، و`gate1` بينادي `slot_check.py`
+و`dupcheck.py`).
+
+**يعني:** الـCI بيشغّل **الاختبارات السلبية بس** (`tools/gates_selftest.py`، ٣٨ حالة)
+والفحص النحوي — مش البوابات نفسها. **التنفيذ الحقيقي على بوكس النشر** لحد ما
+المسارات تتحوّل لمتغيرات بيئة (`GCE_STATE`) في كوميت منفصل بعد ما الأصول تتثبت.
+
+**`gate1.py` مساره الأصلي `/downloads/gate1.py` مش جوّه `gce_state`**، و`upload_gate`
+بيناديه بالمسار المطلق ده. اتنقل زي ما هو — لو المسار اتغيّر، سطر النداء في
+`upload_gate` لازم يتغيّر معاه في نفس الكوميت.

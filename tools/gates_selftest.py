@@ -24,6 +24,14 @@ LABEL = os.path.join(REPO, 'gates', 'label_gate.py')
 PRICE = os.path.join(REPO, 'gates', 'check_price_import.py')
 SCHED = os.path.join(REPO, 'gates', 'legacy', 'sched_gate_publisher.py')
 SLOTS = os.path.join(REPO, 'tools', 'sched_gate.py')
+# سلسلة الرفع (٦): بتقرا وتكتب في /downloads/gce_state بمسارات مطلقة — الاختبار
+# هنا بيغطي الرفض اللي مابيحتاجش شبكة، والتنفيذ الحقيقي على البوكس.
+TG = os.path.join(REPO, 'gates', 'title_gate.py')
+UP = os.path.join(REPO, 'gates', 'upload_gate.py')
+PA = os.path.join(REPO, 'gates', 'prep_audio.py')
+DC = os.path.join(REPO, 'gates', 'dupcheck.py')
+SC = os.path.join(REPO, 'gates', 'slot_check.py')
+G1 = os.path.join(REPO, 'gates', 'gate1.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -45,7 +53,7 @@ def expect(name, cmd, want_rc, want_text):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -134,6 +142,35 @@ def main():
         expect('slots: مش JSON يرفض', [SLOTS, '--path', good], 3, 'JSON')
         # ملف غايب = مفيش مدخل (٢) مش رفض — والظرف بيقول كده.
         expect('slots: ملف غايب = مفيش مدخل', [SLOTS, '--path', os.path.join(sd, 'nope.json')], 2, 'مفيش')
+
+        # ---- سلسلة الرفع: title_gate · upload_gate · prep_audio · dupcheck · slot_check · gate1 ----
+        idx = os.path.join(sd, 'titles.tsv')
+        open(idx, 'w', encoding='utf-8').write('')
+        emptyf = os.path.join(sd, 'empty.txt')
+        open(emptyf, 'w', encoding='utf-8').write('')
+        expect('title: فاضي يرفض', [TG, '--title', '', '--index', idx], 2, 'title is empty')
+        expect('title: وقت ساعة يرفض', [TG, '--title', '19:00', '--index', idx], 2, 'clock time')
+        expect('title: سليم يعدّي', [TG, '--title', 'الطنبورة بتشتغل إزاي', '--index', idx], 0, 'OK')
+        expect('title: وصف فاضي يرفض', [TG, '--title', 'عنوان سليم', '--desc-file',
+                                        emptyf, '--index', idx], 2, 'description is empty')
+        expect('upload: من غير مدخلات يرفض', [UP], 3, 'usage')
+        tf = os.path.join(sd, 't.txt'); open(tf, 'w', encoding='utf-8').write('')
+        expect('upload: عنوان فاضي يرفض', [UP, '/tmp/x.mp4', tf, emptyf,
+                                          '2027-01-01T00:00:00'], 3, 'title is empty')
+        # الفيكستشر بيتولّد هنا مش في /tmp المسبق — وإلا الاختبار بيدور على ملف
+        # مش موجود على صندوق نضيف.
+        for rate, out in ((24000, '/tmp/gates_a24.wav'), (48000, '/tmp/gates_a48.wav')):
+            if not os.path.exists(out):
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                                'sine=frequency=440:duration=1', '-ar', str(rate), '-ac', '1', out],
+                               capture_output=True, text=True)
+                made.append(out)
+        expect('prep_audio: من غير مدخل يرفض', [PA], 3, 'usage')
+        expect('prep_audio: ٢٤ كيلو هرتز يرفض', [PA, '/tmp/gates_a24.wav', '--check-only'], 2, 'in_rate')
+        expect('prep_audio: ٤٨ كيلو هرتز يعدّي', [PA, '/tmp/gates_a48.wav', '--check-only'], 0, 'ok')
+        expect('dupcheck: ملف غايب = خطأ', [DC, '/tmp/gates_nope.mp4'], 1, 'not found')
+        expect('slot_check: من غير مدخل يرفض', [SC], 2, 'usage')
+        expect('gate1: ملف غايب يرفض', [G1, '/tmp/gates_nope.mp4'], 3, 'exists')
 
         for name, post, want_rc, want_text in cases:
             p = '/tmp/sched_case.json'
