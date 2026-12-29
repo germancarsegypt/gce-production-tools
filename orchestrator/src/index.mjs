@@ -17,7 +17,7 @@ const json = (o, s = 200) =>
     headers: { "content-type": "application/json; charset=utf-8" },
   });
 
-const BUILD = "2026-12-23T20:50Z-orch1";
+const BUILD = "2026-12-30T01:20Z-orch2-workersai";
 const nowIso = () => new Date().toISOString();
 const nowMs = () => Date.now();
 
@@ -111,18 +111,52 @@ async function route(env, inp) {
   const system = inp.system || "You are a helpful assistant.";
   let attempts = Number(inp.attempts || 0);
   const tried = new Set();
+  // force_fail: مزوّدين نتعامل معاهم كأنهم واقعين — لإثبات البديل بنداء حقيقي
+  // على نفس الـendpoint، مش بإدخال في الكونفيج.
+  const skip = new Set(Array.isArray(inp.force_fail) ? inp.force_fail.map(String) : []);
 
   while (attempts < 5) {
     const rows = await ledger(env);
     const t = Date.now();
+    // الترتيب: سلسلة خطوة السكربت (Gemini → Groq → Workers AI → …) الأول،
+    // وبعدين أي مزوّد تاني في الجدول بترتيب الجودة. قبل كده كان الترتيب
+    // quality_rank بس — وGemini كان rank 6 (آخر واحد) فيبقى «الأساسي» اسم على
+    // الورق. الـchain هي اللي البايبلاين بيمشي عليها فعلاً.
+    const pref = STEPS.script.chain;
+    const prefIdx = (name) => { const i = pref.indexOf(name); return i === -1 ? 999 : i; };
     const cands = rows.map(r => candidate(r, tier, t)).filter(Boolean)
-      .filter(c => !tried.has(c.provider))
-      .sort((a, b) => Number(b.quality_rank) - Number(a.quality_rank));
+      .filter(c => !tried.has(c.provider) && !skip.has(c.provider))
+      .sort((a, b) => (prefIdx(a.provider) - prefIdx(b.provider)) ||
+                      (Number(b.quality_rank) - Number(a.quality_rank)));
     if (!cands.length) {
-      return { status: attempts ? "cascade_exhausted" : "no_provider", task_tier: tier, attempts, tried: [...tried] };
+      return { status: attempts ? "cascade_exhausted" : "no_provider", task_tier: tier,
+               attempts, tried: [...tried], forced: [...skip] };
     }
     const p = cands[0];
     tried.add(p.provider);
+
+    // Workers AI: تنفيذ مخصوص (بيجرّب صف D1، وبعده موديلات احتياطية على نفس الحساب).
+    if (p.provider === "cloudflare") {
+      const tcf = Date.now();
+      try {
+        const out = await cfAiText(env, { prompt: inp.prompt || "", system, max_tokens: maxTokens, temperature });
+        const ms = Date.now() - tcf;
+        const tokens = Number(out.tokens || 0);
+        await logCall(env, { provider: "cloudflare", model: out.model, task_tier: tier, status: "success", http_code: 200, tokens, ms });
+        const rem = Number(p.quota_tokens) > 0
+          ? Math.round(100 * (1 - (p.used + tokens) / Number(p.quota_tokens))) : null;
+        return { status: "ok", provider: "cloudflare", model: out.model, text: out.text,
+                 tokens, remaining_pct: rem, attempts, tried: [...tried], forced: [...skip], via: out.via };
+      } catch (e) {
+        const ms = Date.now() - tcf;
+        await logCall(env, { provider: "cloudflare", model: p.model, task_tier: tier,
+                             status: e.kind === "auth" ? "no_key" : "error", http_code: e.code || 0, ms,
+                             error: String(e.message || e).slice(0, 300) });
+        attempts++;
+        continue;
+      }
+    }
+
     const keyName = `${String(p.credential_name || p.provider).toUpperCase()}_KEY`;
     const key = env[keyName];
     if (!key) {
@@ -156,10 +190,20 @@ async function route(env, inp) {
     const ms = Date.now() - t0;
     const remaining = Math.round(100 * (1 - (p.used + tokens) / Number(p.quota_tokens)));
 
+    // 2xx بنص فاضي = مش نجاح. الموديلات اللي بتصرف السقف على reasoning بترجّع
+    // 200 وcontent فاضي (finish_reason=length) — وكان الراوتر بيسلّم "" كأنه رد.
+    // الطلب اللي بياخد رد فاضي لازم يكمّل على اللي بعده.
+    if (code >= 200 && code < 300 && !String(text || "").trim()) {
+      await logCall(env, { provider: p.provider, model: p.model, task_tier: tier, status: "empty", http_code: code, ms, error: "رد فاضي" });
+      attempts++;
+      continue;
+    }
+
     if (code >= 200 && code < 300) {
       await bump(env, p.provider, tokens, "active", null);
       await logCall(env, { provider: p.provider, model: p.model, task_tier: tier, status: "success", http_code: code, tokens, ms });
-      return { status: "ok", provider: p.provider, model: p.model, text, tokens, remaining_pct: remaining, attempts };
+      return { status: "ok", provider: p.provider, model: p.model, text, tokens, remaining_pct: remaining,
+               attempts, tried: [...tried], forced: [...skip] };
     }
     if (code === 429) {
       await logCall(env, { provider: p.provider, model: p.model, task_tier: tier, status: "rate_limit", http_code: code, ms, error: "429" });
@@ -180,7 +224,8 @@ async function route(env, inp) {
     await logCall(env, { provider: p.provider, model: p.model, task_tier: tier, status: "depleted", http_code: code, ms, error: msg });
     attempts++;
   }
-  return { status: "waiting_human", reason: "cascade exhausted after 5 attempts", task_tier: tier, tried: [...tried] };
+  return { status: "waiting_human", reason: "cascade exhausted after 5 attempts", task_tier: tier,
+           tried: [...tried], forced: [...skip] };
 }
 
 /* ==================================================================== */
@@ -290,9 +335,163 @@ async function llmCall(env, providerName, inp) {
   return { text, model: row.model, tokens: Number(body?.usage?.total_tokens || 0), ms: nowMs() - t0 };
 }
 
-for (const name of ["gemini", "groq", "cloudflare", "openrouter", "cohere", "github"]) {
+for (const name of ["gemini", "groq", "openrouter", "cohere", "github"]) {
   IMPL[name] = { kind: "llm", run: (env, inp) => llmCall(env, name, inp) };
 }
+
+/* ---------- نص: Cloudflare Workers AI — البديل التالت ----------
+ * ليه تنفيذ مخصوص ومش سطر واحد في الجدول: Workers AI ليه مسارين
+ * (OpenAI-compatible و native ai/run)، والموديل في D1 ممكن يتشال من الحساب
+ * في أي وقت. الصف الواحد في الجدول بيقف لوحده لو الموديل مات — وده بالظبط
+ * اللي بيخلّي «بديل» يبقى موجود على الورق ومش بيرد.
+ *
+ * الترتيب: نفس اللي كان شغّال (صف D1 على llmCall) → نفس الموديل على
+ * الـOpenAI-compatible → موديلات احتياطية على نفس الحساب → الـnative endpoint.
+ * كل مسار بيتسجل، ولو كله وقع الخطأ بيقول المسارات اللي اتجربت.
+ */
+/* سقف النيورونات اليومي لمسار النص على Workers AI.
+ * السبب: حساب Cloudflare بيقول default_usage_model = standard، يعني ممكن يكون
+ * على خطة Workers المدفوعة — والنيورون فوق الـ١٠٬٠٠٠ المجانية بيتحاسب عليه.
+ * قاعدة محمد: صفر مصروف. فالمسار ده بيتوقف لوحده عند السقف وبيسيب السلسلة تكمل
+ * على OpenRouter/Cohere، بدل ما يكمّل بصمت على فلوس.
+ * الرقم محسوب على القياس الحقيقي: ١٠٧ توكن = ١١٫٨٦ نيورون (~٠٫١١ لكل توكن).
+ */
+const AI_TEXT_CAP = (env) => Number(env.AI_TEXT_CAP || 3000);
+const estNeurons = (tokens, text, prompt) => {
+  const t = Number(tokens || 0) || Math.round(((text || "").length + (prompt || "").length) / 4);
+  return Math.ceil(t * 0.12) + 2;
+};
+
+async function aiTextSpent(env) {
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS ai_budget (day TEXT, provider TEXT, neurons REAL NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, updated_at TEXT, PRIMARY KEY (day, provider))`
+    ).run();
+    const row = await env.DB.prepare(
+      "SELECT neurons, calls FROM ai_budget WHERE day = ? AND provider = ?"
+    ).bind(day, "cloudflare_text").first();
+    return { day, neurons: Number(row?.neurons || 0), calls: Number(row?.calls || 0) };
+  } catch {
+    return { day, neurons: 0, calls: 0, error: true };
+  }
+}
+
+async function aiTextSpend(env, neurons) {
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO ai_budget (day, provider, neurons, calls, updated_at) VALUES (?,?,?,?,?)
+         ON CONFLICT(day, provider) DO UPDATE SET neurons = neurons + excluded.neurons, calls = calls + excluded.calls, updated_at = excluded.updated_at`
+    ).bind(day, "cloudflare_text", Number(neurons || 0), 1, nowIso()).run();
+  } catch { /* السقف مش بيرمي الطلب */ }
+}
+
+const CF_AI_MODELS = [
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/meta/llama-3.1-8b-instruct",
+];
+
+function cfAiTextOut(model, body, via) {
+  const text = (body?.choices?.[0]?.message?.content || body?.result?.response || "").trim();
+  const tokens = Number(body?.usage?.total_tokens || body?.result?.usage?.total_tokens || 0);
+  if (!text) throw new PErr(`cloudflare ${model} رجّع نص فاضي (${via})`, { kind: "error" });
+  return { text, model, tokens, via };
+}
+
+async function cfAiText(env, inp) {
+  const key = env.CF_AI_KEY;
+  const acct = env.CF_ACCOUNT;
+  const tried = [];
+
+  const cap = AI_TEXT_CAP(env);
+  const spent = await aiTextSpent(env);
+  if (spent.neurons >= cap) {
+    throw new PErr(`Workers AI: سقف النيورونات اليومي للنص خلص (${Math.round(spent.neurons)}/${cap})`, { kind: "no_key" });
+  }
+
+  // ١) الصف اللي في D1 زي ما هو — ده اللي كان شغّال، مش بنلمسه.
+  try {
+    const out = await llmCall(env, "cloudflare", inp);
+    await aiTextSpend(env, estNeurons(out.tokens, out.text, inp.prompt));
+    return { ...out, via: "d1" };
+  } catch (e) {
+    tried.push(`d1: ${String(e.message || e).slice(0, 120)}`);
+    if (e.kind === "no_key") throw e;
+  }
+
+  if (!key || !acct) throw new PErr("CF_AI_KEY/CF_ACCOUNT مش مضبوطين", { kind: "no_key" });
+  const row = (await ledger(env).catch(() => [])).find(r => r.provider === "cloudflare");
+  const models = [...new Set([row?.model, ...CF_AI_MODELS].filter(Boolean))];
+  const messages = [
+    { role: "system", content: inp.system || "You are a helpful assistant." },
+    { role: "user", content: inp.prompt || "" },
+  ];
+  const maxTokens = Number(inp.max_tokens || 900);
+  const temperature = Number(inp.temperature ?? 0.6);
+
+  for (const model of models) {
+    // ٢) OpenAI-compatible — نفس شكل رد OpenAI.
+    try {
+      const res = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${acct}/ai/v1/chat/completions`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+          body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature }),
+        }
+      );
+      const raw = await res.text();
+      let body = {};
+      try { body = JSON.parse(raw); } catch { body = { raw }; }
+      if (res.ok) {
+        const out = cfAiTextOut(model, body, "openai-compat");
+        await bump(env, "cloudflare", out.tokens, "active", null);
+        await aiTextSpend(env, estNeurons(out.tokens, out.text, inp.prompt));
+        return out;
+      }
+      tried.push(`compat ${model}: ${res.status} ${(body?.errors?.[0]?.message || body?.error?.message || raw || "").slice(0, 100)}`);
+      if (res.status === 401 || res.status === 403) {
+        throw new PErr(`cloudflare ${res.status}: المفتاح مش مسموح له Workers AI`, { code: res.status, kind: "auth" });
+      }
+    } catch (e) {
+      if (e instanceof PErr) throw e;
+      tried.push(`compat ${model}: ${String(e).slice(0, 100)}`);
+    }
+
+    // ٣) الـnative endpoint — بيرجّع {result:{response}} ومش دايماً OpenAI-compatible.
+    try {
+      const res = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${acct}/ai/run/${model}`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+          body: JSON.stringify({ messages, max_tokens: maxTokens, temperature }),
+        }
+      );
+      const raw = await res.text();
+      let body = {};
+      try { body = JSON.parse(raw); } catch { body = { raw }; }
+      if (res.ok) {
+        const out = cfAiTextOut(model, body, "native");
+        await bump(env, "cloudflare", out.tokens, "active", null);
+        await aiTextSpend(env, estNeurons(out.tokens, out.text, inp.prompt));
+        return out;
+      }
+      tried.push(`native ${model}: ${res.status} ${(body?.errors?.[0]?.message || raw || "").slice(0, 100)}`);
+      if (res.status === 401 || res.status === 403) {
+        throw new PErr(`cloudflare ${res.status}: المفتاح مش مسموح له Workers AI`, { code: res.status, kind: "auth" });
+      }
+    } catch (e) {
+      if (e instanceof PErr) throw e;
+      tried.push(`native ${model}: ${String(e).slice(0, 100)}`);
+    }
+  }
+
+  throw new PErr(`cloudflare: كل المسارات فشلت — ${tried.join(" | ").slice(0, 400)}`, { kind: "error" });
+}
+
+IMPL.cloudflare = { kind: "llm", run: (env, inp) => cfAiText(env, inp) };
 
 /* ---------- مصادر: سحب الصفحة + حكم ---------- */
 async function collectPages(urls, cache, viaJina = false) {
@@ -924,6 +1123,14 @@ export default {
         ok: true,
         build: BUILD,
         providers: rows.length,
+        workers_ai: {
+          models: CF_AI_MODELS,
+          text_neurons_today: (await aiTextSpent(env)).neurons,
+          row_model: (rows.find(r => r.provider === "cloudflare") || {}).model || null,
+          key: Boolean(env.CF_AI_KEY),
+          account: Boolean(env.CF_ACCOUNT),
+          text_neuron_cap: AI_TEXT_CAP(env),
+        },
         unattributed_total: unattributed.length,
         unattributed,
         unattributed_error,

@@ -19,6 +19,8 @@ EDGE_VOICE = "ar-EG-ShakirNeural"
 # فغيابه من الملف معناه النشر بيمسحه من الـworker — وده اللي بيخلي "الريبو متأخر"
 # خطر حقيقي مش شكلي. القيمة دي مقروءة من الـAPI مش من الذاكرة.
 HF_REPO = "germancarsegypt/gce-archive"
+# سقف نيورونات Workers AI لمسار النص في اليوم (صفر مصروف). الكود: AI_TEXT_CAP
+AI_TEXT_CAP = "3000"
 
 # الأسرار (بتتضبط مرة واحدة، وبتفضل مع كل نشر):
 #   ROUTER_TOKEN  GEMINI_KEY  GROQ_KEY  CF_AI_KEY  OPENROUTER_KEY  COHERE_KEY  GITHUB_KEY

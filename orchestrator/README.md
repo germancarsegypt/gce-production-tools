@@ -13,7 +13,7 @@
 
 | # | الخطوة | الأساسي | البديل | الحالة |
 |---|--------|---------|--------|--------|
-| ١ | سكربت | Gemini | Groq → Cloudflare Workers AI → OpenRouter → Cohere → GitHub Models | الأساسي والبديل الأول متجرّبين |
+| ١ | سكربت | Gemini | Groq → Cloudflare Workers AI → OpenRouter → Cohere → GitHub Models | التلاتة الأولى متجرّبين حي (٣٠ ديسمبر — إثبات تحت) |
 | ٢ | مصادر | سحب الصفحة مباشرة (بلا مفتاح) + حكم Gemini | الحكم على Groq → Cloudflare | متجرّب |
 | ٣ | صوت (إنتاج) | Edge TTS · `ar-EG-ShakirNeural` | الـworker: Gemini TTS → gtts | متجرّب حي (الصوتين في التقرير) |
 | ٣-ب | صوت (API) | Gemini TTS | gtts | متجرّب حي |
@@ -66,6 +66,40 @@
 Cloudflare Workers **بترفض** تفتح WebSocket لسيرفر مايكروسوفت (`TypeError: Fetch API cannot
 load: wss://speech.platform.bing.com...`). فمكان Edge هو وظيفة الرندر (الـrunner أو الجهاز)،
 والـworker بيمسك البديل. عشان كده الخطوة اسمها `voice` (إنتاج) و`tts` (API).
+
+### ٦) Workers AI كبديل تالت — إثبات بنداء حقيقي (٣٠ ديسمبر ٢٠٢٦)
+
+الطلب: لو Gemini وGroq وقعوا (كوتة أو ٤٢٩) الراوتر يرد من Workers AI برد حقيقي، مش خطأ.
+الإثبات على الـworker الشغّال نفسه، بـ`force_fail` (مزوّدين بنتعامل معاهم كأنهم واقعين) — مش بإدخال في الكونفيج.
+
+**أ) مسار البايبلاين `POST /step` (اللي `tools/providers.py` و`voice/tts.py` بينادوا عليه):**
+
+```json
+{"ok": true, "step": "script", "provider": "cloudflare", "fallback": true,
+ "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+ "text": "إزاي تعرف إن فلتر الهوا اتسد: يمكنك فحص فلتر الهواء بانتظام… كما يمكنك أيضًا ملاحظة أداء محرك السيارة…",
+ "tried": [{"provider": "gemini", "status": "forced_fail"}, {"provider": "groq", "status": "forced_fail"}]}
+```
+
+**ب) الراوتر النصي `POST /route` — نفس النداء بالظبط:**
+
+```json
+{"status": "ok", "provider": "cloudflare", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+ "via": "d1", "tokens": 129, "forced": ["gemini", "groq"],
+ "text": "إزاي تعرف إن فلتر الهوا اتسد: - انخفاض في أداء المحرك - زيادة في استهلاك الوقود …"}
+```
+
+**ج) النداء بيتسجل فعلًا في D1 وفي حساب Cloudflare:**
+
+- `step_runs`: `2026-12-29T23:12:44Z  script  cloudflare  ok  224 bytes`
+- Workers AI analytics (GraphQL): `@cf/meta/llama-3.3-70b-instruct-fp8-fast — 3 inferences — 30.87 neurons` يوم ٢٩ ديسمبر.
+- `providers.cloudflare.used_tokens` اتحرك من ٠ لـ٤٨٥ توكن.
+
+**د) عادي لسه Gemini الأول:** `POST /route` بلا `force_fail` بيرجع `provider: "gemini"`. قبل التعديل كان بيرجع `cohere`، لأن ترتيب `/route` كان `quality_rank` بس وGemini كان rank ٦ (آخر واحد).
+
+**هـ) سقف صرف:** `ai_budget` في D1 بيحسب نيورونات مسار النص بالتقريب المقيس (١٠٧ توكن ≈ ١١٫٩ نيورون). عند `AI_TEXT_CAP` (٣٠٠٠/يوم) Workers AI بيتخطّى لوحده والسلسلة تكمّل على OpenRouter/Cohere — صفر مصروف. اتجرّب بسقف ١: الراوتر رد من `openrouter`، ومسجّلش على Workers AI حاجة.
+
+**و) تصليح جانبي ظهر أثناء الإثبات:** `/route` كان بيسلّم `status: "ok"` و`text: ""` لما المزوّد يرد ٢٠٠ بمحتوى فاضي (موديلات reasoning بتحرق السقف). بقى الرد الفاضي بيتسجل `empty` والسلسلة تكمّل.
 
 ## التشغيل
 
