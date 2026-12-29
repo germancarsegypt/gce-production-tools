@@ -43,7 +43,14 @@ def check_text_gate(work):
              or _find('/tmp/*/out/*_cards.json') or _find('/tmp/*/*_cards.json'))
     if not (os.path.exists(video) and os.path.exists(cards)):
         return {'gate': 'text_gate', 'skipped': 'مفيش فيديو/كارتس للاختبار'}
-    data = json.load(open(cards, encoding='utf-8'))
+    try:
+        data = json.load(open(cards, encoding='utf-8'))
+    except Exception as e:  # noqa: BLE001
+        return {'gate': 'text_gate', 'skipped': 'كارتس مش مقروءة (%s)' % str(e)[:80]}
+    if not isinstance(data, list) or len(data) < 5:
+        return {'gate': 'text_gate',
+                'skipped': 'كارتس مش حلقة (%s سطر) — العنوان البايظ مش هيتقاس'
+                           % (len(data) if isinstance(data, list) else type(data).__name__)}
     bad = os.path.join(work, 'bad_cards.json')
     data[0] = dict(data[0], title='عنوان مش موجود على الشاشة خالص')
     json.dump(data, open(bad, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -1503,7 +1510,39 @@ def check_card_measure(work):
                        ('empty_refused', empty_fails)] if not v)}
 
 
-CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
+def format_row(r):
+    """حالة السطر ونصّه. **مفيش «عدّى!» بلا سبب، والاستثناء «وقع!» مش «عدّى!».**
+
+    اللي حصل في CI: بوابة رمت استثناء، فالسطر طلع `عدّى!` بلا أي تفصيل — يعني
+    الفشل اتقري نجاح، والرسالة (اللي هي نص البوابة) كانت فاضية. الاتنين اتصلحوا هنا،
+    وفي `check_selftest_honest` بوابة بتمنع رجوعهم.
+    """
+    if r.get('skipped'):
+        return 'SKIP', r['skipped']
+    if r.get('error'):
+        return 'وقع!', 'استثناء: %s' % r['error']
+    if r.get('rejected'):
+        return 'رفض', (r.get('why') or r.get('kind') or r.get('flags') or '')
+    detail = r.get('why') or r.get('kind') or r.get('flags') or ''
+    if not detail:
+        detail = 'الأداة رجعت %s على مدخل بايظ ومقالتش ليه' % r.get('rc')
+    return 'عدّى!', detail
+
+
+def check_selftest_honest(work):
+    """البوابة على الطبع: استثناء مايتقريش نجاح، والنجاح لازم يقول سبب."""
+    exc = format_row({'gate': 'x', 'rejected': False, 'error': 'IndexError: list index'})
+    silent = format_row({'gate': 'y', 'rejected': False, 'rc': 0})
+    ok = format_row({'gate': 'z', 'rejected': True, 'why': 'اتقفش'})
+    return {'gate': 'selftest_honest',
+            'rejected': exc[0] == 'وقع!' and 'IndexError' in exc[1]
+                        and silent[0] == 'عدّى!' and '0' in silent[1]
+                        and ok[0] == 'رفض',
+            'kinds': [exc[0], silent[0], ok[0]],
+            'why': 'استثناء = وقع! · نجاح بلا سبب بيقول كود الأداة · الرفض زي ما هو'}
+
+
+CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
           check_wer_floor,
@@ -1540,14 +1579,14 @@ def main():
         print(json.dumps({'checks': rows, 'failed': len(bad)}, ensure_ascii=False, indent=1))
     else:
         for r in rows:
-            if r.get('skipped'):
-                print('  %-22s SKIP  %s' % (r['gate'], r['skipped']))
-            else:
-                print('  %-22s %-5s %s' % (r['gate'], 'رفض' if r['rejected'] else 'عدّى!',
-                                           r.get('why') or r.get('kind') or r.get('flags') or ''))
-        print('%d بوابة · %d رفضت البايظ · %d عدّت البايظ'
-              % (len(rows), len(rows) - len(bad) - len([r for r in rows if r.get('skipped')]),
-                 len(bad)))
+            st, detail = format_row(r)
+            print('  %-22s %-5s %s' % (r['gate'], st, detail))
+        skips = [r for r in rows if r.get('skipped')]
+        line = ('%d بوابة · %d رفضت البايظ · %d عدّت البايظ'
+                % (len(rows), len(rows) - len(bad) - len(skips), len(bad)))
+        if skips:
+            line += ' · %d مش قادرة تشتغل هنا (مدخل ناقص)' % len(skips)
+        print(line)
     return 3 if bad else 0
 
 
