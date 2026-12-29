@@ -1,0 +1,67 @@
+name: gate-selftest
+
+# البوابات (tools/gate_selftest.py) كانت بتشتغل على مكنة اللي بيكتبها وبس.
+# ٤٠ بوابة بترفض البايظ — ومحدش بيسألها في CI، يعني كوميت بيوسّع بوابة أو بيكسرها
+# بيعدّي من غير ما حد يشوف. الووركفلو ده بيسأل نفس السؤال على كل دفعة.
+#
+# **مش بديل عن tool-suite:** السويت بيجرّب الأدوات على شغل حقيقي مرة في اليوم،
+# وده بيسأل «البوابة لسه بترفض البايظ؟» على كل تغيير في tools/ أو الوركفلوز.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - '.github/workflows/gate-selftest.yml'
+  pull_request:
+    paths:
+      - 'tools/**'
+      - '.github/workflows/gate-selftest.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    # نفس تثبيت tool-suite: بوابة النص اتظبطت على tesseract 4.1.1 + tessdata_fast.
+    # على 24.04 (5.x) نفس الفريم بيتقري غلط، والبوابة ترفض سليم.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: سطّب اللي البوابات محتاجاه
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra \
+            tesseract-ocr tesseract-ocr-ara
+          python3 -m pip install -q --upgrade pip
+          python3 -m pip install -q numpy opencv-python-headless pillow videohash
+          sudo mkdir -p /downloads && sudo chmod 777 /downloads
+          sudo mkdir -p /workspace/tessdata && sudo chmod 777 /workspace/tessdata
+          for L in ara eng; do
+            sudo curl -fsSL -o "/workspace/tessdata/$L.traineddata" \
+              "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$L.traineddata"
+          done
+          SYS=$(dirname "$(find /usr/share -name 'eng.traineddata' 2>/dev/null | head -1)")
+          if [ -n "$SYS" ] && [ -d "$SYS" ]; then
+            sudo cp /workspace/tessdata/*.traineddata "$SYS"/
+          fi
+
+      - name: البوابات
+        run: |
+          set -o pipefail
+          python3 tools/gate_selftest.py | tee gates.log
+
+      - name: مفيش سر في الشجرة
+        run: python3 tools/secret_scan.py
+
+      - name: أكواد الخروج (١ = وقعة، مش رفض)
+        run: python3 tools/exit_code_audit.py --dir tools
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-selftest
+          path: gates.log
+          retention-days: 14
