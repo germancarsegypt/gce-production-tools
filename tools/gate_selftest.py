@@ -41,7 +41,9 @@ def check_text_gate(work):
     cards = (os.environ.get('GCE_SELFTEST_CARDS')
              or ('/tmp/pp2out2/pp2_cards.json' if os.path.exists('/tmp/pp2out2/pp2_cards.json') else None)
              or _find('/tmp/*/out/*_cards.json') or _find('/tmp/*/*_cards.json'))
-    if not (os.path.exists(video) and os.path.exists(cards)):
+    # `os.path.exists(None)` بيرمي TypeError مش بيرجع False — فبوابة من غير فيديو
+    # كانت بتوقع بدل ما تقول «مفيش مدخل». الحارس بيسبق النداء.
+    if not (video and cards and os.path.exists(video) and os.path.exists(cards)):
         return {'gate': 'text_gate', 'skipped': 'مفيش فيديو/كارتس للاختبار'}
     try:
         data = json.load(open(cards, encoding='utf-8'))
