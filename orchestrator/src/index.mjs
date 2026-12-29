@@ -47,6 +47,29 @@ function candidate(p, tier, nowMs) {
   return { ...p, used };
 }
 
+/**
+ * الاستخدام اللي مش منسوب لمزوّد. `bump()` بتتنادى باسم التطبيق (groq_whisper ·
+ * gemini_tts · edge …) والجدول فيه صفوف بأسماء المزوّدين — فالـUPDATE بيمسّ صفر
+ * صفوف وبيرجع نجاح، والاستخدام يتوه في صمت.
+ *
+ * القرار: مانكسرش مسار الطلب (مفيش throw)، بنسجّل الاسم في جدول لوحده، وبنطبع
+ * تحذير، و/health بيقول الأسماء دي. الاستخدام يفضل محسوب حتى لو مش منسوب.
+ */
+async function noteUnattributed(env, provider, tokens) {
+  try {
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS unattributed (provider TEXT PRIMARY KEY, calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, updated_at TEXT)`
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO unattributed (provider, calls, tokens, updated_at) VALUES (?, 1, ?, ?)
+         ON CONFLICT(provider) DO UPDATE SET calls = calls + 1, tokens = tokens + excluded.tokens, updated_at = excluded.updated_at`
+    ).bind(provider, Number(tokens || 0), nowIso()).run();
+    console.warn(`[bump] مفيش صف للمزوّد "${provider}" — الاستخدام اتسجل في unattributed`);
+  } catch (e) {
+    console.error(`[bump] فشل تسجيل unattributed لـ"${provider}": ${e}`);
+  }
+}
+
 async function bump(env, provider, tokens, status, resetUtc) {
   // تصفير الكوتة اليومية. قبل كده: used_tokens كان بيكبر للأبد وreset_utc
   // ما بيتقدّمش — والصفوف اللي reset_utc بتاعها '00:00' أو NULL كانت أسوأ:
@@ -65,9 +88,13 @@ async function bump(env, provider, tokens, status, resetUtc) {
     nowMs: Date.now(),
     explicitReset: resetUtc || null,
   });
-  await env.DB.prepare(
+  const res = await env.DB.prepare(
     `UPDATE providers SET used_tokens = ?, status = ?, reset_utc = COALESCE(?, reset_utc), updated_at = ? WHERE provider = ?`
   ).bind(plan.used, status, plan.reset, now, provider).run();
+  // `changes = 0` معناه الـUPDATE مالمسش صف — يعني اسم المزوّد مش في الجدول.
+  // ده مش نجاح: كان بيقري كأنه كتب، والعداد ما بيتحركش.
+  const changed = res?.meta?.changes;
+  if (changed === 0) await noteUnattributed(env, provider, tokens);
 }
 
 async function logCall(env, row) {
@@ -833,6 +860,17 @@ async function runStep(env, step, input, opts = {}) {
         request_id: opts.request_id, step, provider: name, status: "ok", ms,
         bytes: out?.bytes ? out.bytes.length : (out?.text ? out.text.length : 0),
       });
+      // `bump` كان بيتنادى في مسار /route بس. مسار /step — اللي البايبلاين كله
+      // بيستخدمه — ماكانش بيعدّي على bump خالص، فكل استخدام الصوت/الصورة/التفريغ
+      // كان مش محسوب. العدّاد لازم يتنادى من المسارين، وإلا الحقل شكله صح ومش
+      // بيعمل حاجة.
+      // مش بنبلعها: لو الـbump وقع بنطبع تحذير بدل ما يختفي.
+      try {
+        await bump(env, name, Number(out?.tokens || out?.usage?.total_tokens || 0),
+                   "active", null);
+      } catch (e) {
+        console.warn(`[step] bump وقع لـ${name}: ${e}`);
+      }
       return {
         step, provider: name, fallback: tried.length > 0, tried,
         ms, voice: out?.voice, model: out?.model, format: out?.format,
@@ -873,10 +911,22 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       const rows = await ledger(env).catch(() => []);
+      let unattributed = [], unattributed_error = null;
+      try {
+        const un = await env.DB.prepare(
+          "SELECT provider, calls, tokens FROM unattributed ORDER BY calls DESC"
+        ).all();
+        unattributed = un.results || [];
+      } catch (e) {
+        unattributed_error = String(e?.message || e);
+      }
       return json({
         ok: true,
         build: BUILD,
         providers: rows.length,
+        unattributed_total: unattributed.length,
+        unattributed,
+        unattributed_error,
         steps: Object.fromEntries(
           Object.entries(STEPS).map(([k, v]) => [k, v.chain.map(p =>
             `${p}:${ready(env, p) ? "ready" : "missing"}:${PROVIDERS[p]?.status || "unknown"}`)])
