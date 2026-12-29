@@ -53,6 +53,61 @@ def accessor(js, bin_, idx):
     return out
 
 
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _trs(node):
+    if 'matrix' in node:
+        m = node['matrix']
+        return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
+    t = node.get('translation', [0, 0, 0])
+    q = node.get('rotation', [0, 0, 0, 1])
+    s = node.get('scale', [1, 1, 1])
+    x, y, z, w = q
+    R = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[R[0][0] * s[0], R[0][1] * s[1], R[0][2] * s[2], t[0]],
+            [R[1][0] * s[0], R[1][1] * s[1], R[1][2] * s[2], t[1]],
+            [R[2][0] * s[0], R[2][1] * s[1], R[2][2] * s[2], t[2]],
+            [0, 0, 0, 1]]
+
+
+def _apply(m, p):
+    return (m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
+            m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
+            m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3])
+
+
+def world_meshes(js):
+    """(اسم الميش، مصفوفة العالم) لكل عقدة بتشاور على ميش.
+
+    **من غير المصفوفات دي القياس بين ملفين غلط**: عقدة فيها scale أو translation
+    بتفضل متجاهَلة، والأجزاء بتطلع في مكان غلط — حصل فعلاً: المسافة بين البيستون
+    والصباب طلعت ١٨٩ مم بدل ١١٫٦ مم.
+    """
+    out = []
+    nodes = js.get('nodes') or []
+    I = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+    scene = (js.get('scenes') or [{}])[js.get('scene', 0)] if js.get('scenes') else {}
+    roots = scene.get('nodes') or list(range(len(nodes)))
+
+    def walk(i, parent):
+        n = nodes[i]
+        m = _mul(parent, _trs(n))
+        if 'mesh' in n:
+            out.append((n['mesh'], m))
+        for c in n.get('children', []):
+            walk(c, m)
+
+    for r in roots:
+        walk(r, I)
+    if not out:
+        out = [(i, I) for i in range(len(js.get('meshes') or []))]
+    return out
+
+
 def weld(tris, tol):
     """tris: قايمة مثلثات، كل مثلث ٣ إحداثيات. بيرجّع (رؤوس مدمجة، مثلثات بالفهارس)."""
     key = lambda p: (round(p[0] / tol), round(p[1] / tol), round(p[2] / tol))
@@ -85,14 +140,17 @@ def main():
         print('مش قادر يقرا GLB: %s' % e, file=sys.stderr)
         return 2
     groups = []
-    for mesh in js.get('meshes', []):
-        name = (mesh.get('name') or 'mesh').replace(' ', '_')
+    meshes = js.get('meshes') or []
+    for mi, M in world_meshes(js):
+        mesh = meshes[mi]
+        name = (mesh.get('name') or 'mesh%d' % mi).replace(' ', '_')
         tris = []
         for prim in mesh.get('primitives', []):
             pos = accessor(js, bin_, prim['attributes']['POSITION'])
             # GLB بيتقرا Y-up؛ OBJ بيتقرا Z-up. من غير التحويل ده المحاور بتتبدّل
             # والقياس بيطلع على جسم مقلوب.
-            pos = [(p[0], p[2], -p[1]) for p in pos]
+            pos = [_apply(M, p) for p in pos]
+            pos = [(p[0], -p[2], p[1]) for p in pos]   # Y-up → Z-up، بنفس اتجاه Bob
             if 'indices' in prim:
                 idx = accessor(js, bin_, prim['indices'])
                 for i in range(0, len(idx) - 2, 3):
