@@ -44,6 +44,8 @@ def main():
     ap.add_argument('--b', required=True, help='إيصال الصوت التاني')
     ap.add_argument('--name-a', default='A')
     ap.add_argument('--name-b', default='B')
+    ap.add_argument('--skip', default='',
+                    help='أرقام سطور مستثناة (مفصولة بفاصلة) — النص اتغيّر بين النسختين')
     ap.add_argument('--json', default='', help='تقرير المقارنة JSON')
     a = ap.parse_args()
     da, ea = load(a.a)
@@ -63,15 +65,34 @@ def main():
         print('GATE: السكربت مختلف (%s مقابل %s) — الفرق بين الرقمين فرق نص مش فرق صوت'
               % (sa[:12], sb[:12]), file=sys.stderr)
         return 3
-    print('نفس السكربت: %s · %s سطر · %s' % (sa[:12], da.get('lines'), da.get('model')))
+    skip = {int(x) for x in __import__('re').findall(r'\d+', a.skip or '')}
+    print('نفس السكربت: %s · %s سطر · %s%s'
+          % (sa[:12], da.get('lines'), da.get('model'),
+             (' · مستثنى: ' + '،'.join(map(str, sorted(skip)))) if skip else ''))
     for nm, d in ((a.name_a, da), (a.name_b, db)):
         print('%-8s %s%s' % (nm, pct(d.get('wer')),
                              '' if d.get('num_norm') else '  (بدون تطبيع)'))
     delta = float(da['wer']) - float(db['wer'])
+    if skip:
+        # الرقم الكلي بيبقى غلط لو السطور اللي نصها مختلف داخلة فيه — بنعيد
+        # الحساب على السطور المشتركة بس، من صفوف الإيصال.
+        la_all, lb_all = per_line(da), per_line(db)
+        keep = [n for n in sorted(set(la_all) & set(lb_all)) if n not in skip
+                and la_all[n] is not None and lb_all[n] is not None]
+        if keep:
+            # المتوسط الموزون بعدد كلمات كل سطر مش متاح من الإيصال؛ بنستخدم
+            # متوسط السطور ونقول إنه كده.
+            wa = sum(la_all[n] for n in keep) / len(keep)
+            wb = sum(lb_all[n] for n in keep) / len(keep)
+            print('على %d سطر مشترك (متوسط السطور، مش موزون بالكلمات):' % len(keep))
+            print('%-8s %s' % (a.name_a, pct(wa)))
+            print('%-8s %s' % (a.name_b, pct(wb)))
+            delta = wa - wb
+            da, db = dict(da, wer=wa), dict(db, wer=wb)
     better = a.name_b if delta > 0 else a.name_a
     print('الفرق: %+.1f نقطة %s' % (delta * 100, ('لصالح ' + better) if abs(delta) >= 0.0005 else '— متعادل'))
     la, lb = per_line(da), per_line(db)
-    common = sorted(set(la) & set(lb))
+    common = [n for n in sorted(set(la) & set(lb)) if n not in skip]
     diffs = [(la[n] - lb[n], n) for n in common if la[n] is not None and lb[n] is not None]
     if diffs:
         diffs.sort()   # الأصغر = الصوت الأول أحسن فيه

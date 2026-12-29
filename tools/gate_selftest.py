@@ -1278,19 +1278,24 @@ def check_wer_compare(work):
     tool = os.path.join(HERE, 'wer_compare.py')
     rc_ok, out_ok = run([tool, '--a', pa, '--b', pb])
     compares = rc_ok == 0 and 'الفرق' in (out_ok or '') and 'سطر' in (out_ok or '')
+    # السطور اللي نصها اتغيّر بين النسختين بتتستثنى من الرقم ومن قوايم الأحسن/الأسوأ
+    rc_sk, out_sk = run([tool, '--a', pa, '--b', pb, '--skip', '1'])
+    skip_works = rc_sk == 0 and 'مستثنى' in (out_sk or '') and 'سطر 1 ' not in (out_sk or '')
     rc_diff, _ = run([tool, '--a', pa, '--b', pc])
     refuses_other_script = rc_diff == 3
     rc_nosha, _ = run([tool, '--a', pa, '--b', pd])
     refuses_no_sha = rc_nosha == 3
     rc_missing, _ = run([tool, '--a', pa, '--b', os.path.join(work, 'nope.json')])
     missing_ok = rc_missing == 2
-    ok = compares and refuses_other_script and refuses_no_sha and missing_ok
+    ok = compares and skip_works and refuses_other_script and refuses_no_sha and missing_ok
     return {'gate': 'wer_compare', 'rejected': ok, 'compares': compares,
+            'skip_works': skip_works,
             'other_script': refuses_other_script, 'no_sha': refuses_no_sha,
             'missing_file': missing_ok,
-            'why': 'بيقارن نفس السكربت · بيرفض سكربت تاني · وبيرفض إيصال بلا بصمة'
+            'why': 'بيقارن نفس السكربت · بيستثني السطور المتغيّرة · بيرفض سكربت تاني · وبيرفض إيصال بلا بصمة'
                    if ok else 'ناقص: ' + ', '.join(k for k, v in [
-                       ('compares', compares), ('other_script', refuses_other_script),
+                       ('compares', compares), ('skip_works', skip_works),
+                       ('other_script', refuses_other_script),
                        ('no_sha', refuses_no_sha), ('missing_file', missing_ok)] if not v)}
 
 
