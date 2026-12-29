@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -280,12 +281,23 @@ def lexicon_chain(d):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default='/tmp/gce-suite')
+    # الافتراضي مجلد جديد كل مرة. مجلد ثابت معناه تشغيل مقطوع بيسيب بقايا،
+    # والتشغيل اللي بعده بيقيس على حالة مش نضيفة — وحصل فعلًا: video_qc اتهرّس
+    # في تشغيل تاني على /tmp/suite41 بسبب بقايا تشغيل مقطوع، وبان كأنه عيب في
+    # الأداة. قياس على صندوق مش نضيف مش قياس.
+    ap.add_argument('--out', default='', help='افتراضي: مجلد مؤقت جديد كل تشغيل')
+    ap.add_argument('--reuse', action='store_true',
+                    help='اشتغل في --out الموجود بالرغم من إن فيه نتايج قديمة')
     ap.add_argument('--only', default=None)
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
-    d = a.out
+    d = a.out or tempfile.mkdtemp(prefix='gce-suite-')
+    if a.out and os.path.isdir(d) and os.listdir(d) and not a.reuse:
+        print('المجلد %s فيه نتايج تشغيل قديم — التشغيل فوقه بيدّي نتيجة مش صادقة. '
+              'استخدم مجلد جديد، أو --reuse لو قاصد تكمل عليه.' % d, file=sys.stderr)
+        return 2
     os.makedirs(d, exist_ok=True)
+    print('مجلد التشغيل: %s' % d, flush=True)
     clip, png, lines, src = fixtures(os.path.join(d, 'in'))
     only = {x.strip() for x in a.only.split(',')} if a.only else None
     rows = []

@@ -764,6 +764,28 @@ def check_suite_state(work):
                    if not wrong else ' · '.join(wrong)}
 
 
+def check_suite_isolation(work):
+    """السلسلة على مجلد فيه بقايا: لازم ترفض — قياس على صندوق مش نضيف مش قياس.
+
+    حصل فعلًا: تشغيل مقطوع ساب بقايا في /tmp/suite41، والتشغيل اللي بعده طلّع
+    `video_qc CRASH` و`silence_cut CRASH`، وبانوا كأنهم عيب في الأداتين. على مجلد
+    نضيف الاتنين بيرجّعوا ٣ و٠ عادي.
+    """
+    d = os.path.join(work, 'dirty_suite')
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, 'old_result.json'), 'w', encoding='utf-8').write('{}')
+    su = os.path.join(HERE, 'suite.py')
+    rc_dirty, out = run([su, '--out', d, '--only', 'kicker_audit'])
+    rc_reuse, _ = run([su, '--out', d, '--only', 'kicker_audit', '--reuse'], timeout=300)
+    rc_fresh, _ = run([su, '--only', 'kicker_audit'], timeout=300)
+    rejected = rc_dirty == 2 and rc_reuse == 0 and rc_fresh == 0
+    return {'gate': 'suite_isolation', 'rejected': rejected,
+            'rc_dirty': rc_dirty, 'rc_reuse': rc_reuse, 'rc_fresh': rc_fresh,
+            'why': 'مجلد فيه بقايا اتوقف · --reuse كمّل · الافتراضي مجلد جديد وعدّى'
+                   if rejected else 'dirty=%s reuse=%s fresh=%s %s'
+                   % (rc_dirty, rc_reuse, rc_fresh, (out or '')[-140:])}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -773,7 +795,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_claim_source,
           check_source_gate,
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
-          check_suite_state]
+          check_suite_state,
+          check_suite_isolation]
 
 
 def main():
