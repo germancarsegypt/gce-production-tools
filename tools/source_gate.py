@@ -17,6 +17,10 @@
     `sources.csv` — وقتها الصف بيعدّي. مفيش براوزر جوه البوابة: البوابة بتتحقق من
     **وجود إثبات**، مش من إن أداة جرت. 404/410/5xx/مش موصول = رابط ميت → فشل.
   * مفيش سطور أو مفيش ملف سطور → فشل، مش «نضيف».
+  * **مفيش عمود `ar`** (إعادة صياغة عربية للمصدر) → فشل: مفيش مقارنة.
+  * **كل رقم وكل اسم فني في السطر لازم يظهر في `ar`** — «ضغط الزيت ٢٠٠ بار» على
+    صياغة «الضغط الهيدروليكي ٢٠٠ بار» **بيفشل**، لأن «الزيت» مش في الصياغة.
+    ده اللي بيمنع البوابة من إنها تقول «كل سطر له مصدر» وهي مش بتقارن الكلام.
 """
 import argparse
 import os
@@ -30,6 +34,52 @@ import lines_io  # noqa: E402
 
 BLOCKED = (401, 403, 429)
 URL_RE = re.compile(r'^https?://', re.I)
+
+
+
+# ---------------------------------------------------------------- المقارنة
+# «السطر له مصدر» مش نفس «السطر مصدره بيقول كده». الشرط هنا: كل رقم وكل اسم فني
+# في السطر لازم يظهر في **الصياغة العربية** اللي كاتبها اللي قرا المصدر. المقارنة
+# عربي-بعربي، فمقارنة الكلمات بقت ممكنة من غير ترجمة ولا موديل.
+AR = re.compile(r'[\u0621-\u064A]+')
+DIGITS = re.compile(r'[0-9\u0660-\u0669]+')
+_EASTERN = str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')
+
+
+def norm_token(t):
+    """توحيد بسيط: تشكيل برّه، أ إ آ→ا، ى→ي، ة→ه، و«ال» التعريف بتتشال من الطرفين."""
+    t = t.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي')
+    t = t.replace('ة', 'ه').replace('ـ', '')
+    t = re.sub(r'[\u064B-\u0652]', '', t)
+    return t
+
+
+def tokens_of(text):
+    return [norm_token(m) for m in AR.findall(text or '')]
+
+
+def numbers_of(text):
+    return [m.translate(_EASTERN) for m in DIGITS.findall(text or '')]
+
+
+def load_terms(path):
+    """قايمة الأسماء الفنية (كلمة في كل سطر، بالتعريف وبدونه)."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        return {norm_token(l.strip()) for l in f if l.strip()}
+
+
+def compare(line, ar, terms):
+    """(أرقام ناقصة، أسماء ناقصة) — اللي في السطر ومش في الصياغة العربية."""
+    have_tok = set(tokens_of(ar))
+    have_num = set(numbers_of(ar))
+    miss_num = [n for n in numbers_of(line) if n not in have_num]
+    miss_name = []
+    for t in tokens_of(line):
+        if t in terms and t not in have_tok and t not in miss_name:
+            miss_name.append(t)
+    return miss_num, miss_name
 
 
 def read_sources(ep):
@@ -50,16 +100,18 @@ def read_sources(ep):
     return rows, p
 
 
-PROOF_COLS = ('quote', 'read_by', 'read_at')
+PROOF_COLS = ('read_by', 'read_at')
 
 
 def proof(row):
     """إثبات القراية: اقتباس مكتوب + مين قراه + إمتى.
 
     البوابة مابتقبلش «براوزر اشتغل» — بتقبل إن حد قرا المصدر وكتب منه. الفرق بين
-    بوابة بتتحقق من وجود إثبات وبوابة بتقول إنها اشتغلت.
+    بوابة بتتحقق من وجود إثبات وبوابة بتقول إنها اشتغلت. الاقتباس اسمه `quote_en`
+    (أو `quote` في الصفوف القديمة).
     """
-    return all((row.get(c) or '').strip() for c in PROOF_COLS)
+    quote = (row.get('quote_en') or row.get('quote') or '').strip()
+    return bool(quote) and all((row.get(c) or '').strip() for c in PROOF_COLS)
 
 
 def http_status(url):
@@ -81,6 +133,8 @@ def main():
     ap = argparse.ArgumentParser(description='كل سطر له مصدر، وإلا مفيش نشر')
     ap.add_argument('--ep', required=True, help='مجلد الحلقة (فيه lines.txt وsources.csv)')
     ap.add_argument('--check-http', action='store_true', help='اتأكد إن كل رابط بيرد')
+    ap.add_argument('--terms', default='',
+                    help='قايمة الأسماء الفنية (افتراضي: terms_ar.txt جنب السكربت)')
     ap.add_argument('--quiet', action='store_true')
     a = ap.parse_args()
 
@@ -97,6 +151,11 @@ def main():
         print('مفيش sources.csv في %s — كل سطر مالوش مصدر' % a.ep)
         return 3
 
+    # فحص التغطية: السطر مقابل الصياغة العربية
+    terms_path = a.terms or os.path.join(HERE, 'terms_ar.txt')
+    terms = load_terms(terms_path)
+    no_ar, mismatch = [], []
+
     missing, nolink, extra = [], [], []
     for n in range(1, len(lines) + 1):
         r = rows.get(n)
@@ -105,6 +164,22 @@ def main():
         elif not URL_RE.match(r.get('url') or ''):
             nolink.append(n)
     extra = sorted(n for n in rows if n < 1 or n > len(lines))
+
+    # مفيش قايمة مصطلحات = فحص الأسماء ماحصلش. بوابة بتعدّي على فحص مات = مش بوابة.
+    if terms is None:
+        print('قايمة المصطلحات مش موجودة (%s) — فحص الأسماء ماحصلش' % terms_path)
+        return 3
+    for n in range(1, len(lines) + 1):
+        r = rows.get(n)
+        if r is None:
+            continue
+        ar = (r.get('ar') or '').strip()
+        if not ar:
+            no_ar.append(n)
+            continue
+        mn, mi = compare(lines[n - 1], ar, terms)
+        if mn or mi:
+            mismatch.append((n, mn, mi))
 
     blocked, dead, proven = [], [], []
     if a.check_http:
@@ -125,7 +200,7 @@ def main():
                 dead.append((n, code or why, r['url']))
 
     # المحجوب من غير إثبات = السطر مش جاهز للنشر. مش عدّاد ومش «نضيف».
-    bad = bool(missing or nolink or extra or dead or blocked)
+    bad = bool(missing or nolink or extra or dead or blocked or no_ar or mismatch)
     if not a.quiet:
         print('%d سطر · %d مصدر · ناقص %d · من غير رابط %d · مصدر لسطر مش موجود %d'
               % (len(lines), len(rows), len(missing), len(nolink), len(extra)))
@@ -144,6 +219,15 @@ def main():
                   % (n, code))
         for n, why, url in dead:
             print('  سطر %-3d رابط ميت (%s): %s' % (n, why, url[:70]))
+        for n in no_ar:
+            print('  سطر %-3d مفيش صياغة عربية للمصدر — مفيش مقارنة' % n)
+        for n, mn, mi in mismatch:
+            parts = []
+            if mi:
+                parts.append('أسماء مش في الصياغة: %s' % '، '.join(mi[:4]))
+            if mn:
+                parts.append('أرقام مش في الصياغة: %s' % '، '.join(mn[:4]))
+            print('  سطر %-3d المصدر مش بيثبت السطر — %s' % (n, ' · '.join(parts)))
         if not bad:
             print('كل سطر له مصدر برابط شغال' if a.check_http else 'كل سطر له مصدر برابط')
     return 3 if bad else 0

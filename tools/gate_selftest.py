@@ -606,12 +606,13 @@ def check_source_gate(work):
     os.makedirs(full, exist_ok=True)
     open(os.path.join(full, 'lines.txt'), 'w', encoding='utf-8').write('سطر أول\nسطر تاني\n')
     open(os.path.join(full, 'sources.csv'), 'w', encoding='utf-8').write(
-        'line,kind,text,url\n1,a,صفحة,https://example.com/a\n2,b,صفحة,https://example.com/b\n')
+        'line,kind,text,url,ar\n1,a,صفحة,https://example.com/a,سطر أول\n'
+        '2,b,صفحة,https://example.com/b,سطر تاني\n')
     half = os.path.join(work, 'sg_half')
     os.makedirs(half, exist_ok=True)
     shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(half, 'lines.txt'))
     open(os.path.join(half, 'sources.csv'), 'w', encoding='utf-8').write(
-        'line,kind,text,url\n1,a,صفحة,https://example.com/a\n')
+        'line,kind,text,url,ar\n1,a,صفحة,https://example.com/a,سطر أول\n')
     none = os.path.join(work, 'sg_none')
     os.makedirs(none, exist_ok=True)
     shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(none, 'lines.txt'))
@@ -630,9 +631,9 @@ def check_source_gate(work):
     os.makedirs(proofdir, exist_ok=True)
     shutil.copy2(os.path.join(full, 'lines.txt'), os.path.join(proofdir, 'lines.txt'))
     open(os.path.join(proofdir, 'sources.csv'), 'w', encoding='utf-8').write(
-        'line,kind,text,url,quote,read_by,read_at\n'
-        '1,a,صفحة,https://example.com/a,"المؤشر بيطلع وينزل",محمد,2026-12-28\n'
-        '2,b,صفحة,https://example.com/b,"المروحة بتشتغل على الفاضي",محمد,2026-12-28\n')
+        'line,kind,text,url,quote_en,ar,read_by,read_at\n'
+        '1,a,صفحة,https://example.com/a,q,سطر أول,محمد,2026-12-28\n'
+        '2,b,صفحة,https://example.com/b,q,سطر تاني,محمد,2026-12-28\n')
     real = SG.http_status
     argv = sys.argv
     try:
