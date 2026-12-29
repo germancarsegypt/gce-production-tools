@@ -1005,6 +1005,45 @@ def check_vo_lines_source(work):
                        ('source_mismatch', source_mismatch), ('text_changed', text_changed)] if not v)}
 
 
+def check_exit_code_audit(work):
+    """فحص أكواد الخروج نفسه: لازم يمسك الوقعة اللي شكلها رفض، وميعدّيش النضيف.
+
+    الفحص ده هو اللي بيتنقل لريبو تاني (RULES 42). لو هو نفسه بيعدّي على ملف
+    فيه `sys.exit('رسالة')`، يبقى مفيش أداة تتنقل.
+    """
+    import json as _json
+    bad_dir = os.path.join(work, 'ec_bad')
+    ok_dir = os.path.join(work, 'ec_ok')
+    os.makedirs(bad_dir, exist_ok=True)
+    os.makedirs(ok_dir, exist_ok=True)
+    with open(os.path.join(bad_dir, 'a.py'), 'w', encoding='utf-8') as f:
+        f.write("import sys\nsys.exit('رسالة')\n")
+    with open(os.path.join(bad_dir, 'b.py'), 'w', encoding='utf-8') as f:
+        f.write("def f():\n    return sys.stderr\n")
+    with open(os.path.join(bad_dir, 'c.py'), 'w', encoding='utf-8') as f:
+        f.write("import sys\nsys.exit(1)\n")
+    with open(os.path.join(bad_dir, 'd.py'), 'w', encoding='utf-8') as f:
+        f.write("def main():\n    return 0\n\nmain()\n")
+    with open(os.path.join(ok_dir, 'good.py'), 'w', encoding='utf-8') as f:
+        f.write("import sys\n\ndef main():\n    print('تمام')\n    return 0\n\n"
+                "if __name__ == '__main__':\n    sys.exit(main())\n")
+    tool = os.path.join(HERE, 'exit_code_audit.py')
+    rc_bad, out_bad = run([tool, '--dir', bad_dir, '--json', os.path.join(work, 'ec.json')])
+    rc_ok, out_ok = run([tool, '--dir', ok_dir])
+    kinds = set()
+    try:
+        kinds = set(_json.load(open(os.path.join(work, 'ec.json'), encoding='utf-8'))['counts'])
+    except Exception:  # noqa: BLE001
+        kinds = set()
+    caught = rc_bad == 3 and {'refusal_exit_1', 'missing_import_sys', 'explicit_exit_1',
+                              'main_without_exit'} <= kinds
+    clean = rc_ok == 0
+    return {'gate': 'exit_code_audit', 'rejected': caught and clean,
+            'caught': caught, 'clean_passes': clean, 'kinds': sorted(kinds),
+            'why': 'مسك ٤ أنواع (رسالة/١ صريحة/sys بلا import/main بلا exit) والنضيف عدّى'
+                   if (caught and clean) else ((out_bad or out_ok or '')[-200:])}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1016,7 +1055,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes,
+          check_exit_codes, check_exit_code_audit,
           check_input_audit,
           check_worker_smoke]
 

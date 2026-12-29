@@ -28,8 +28,9 @@ def frame(video, at, out):
         # ffmpeg بينجح وبيطلع صفر بايت لو الـseek بعد آخر الفيديو. قبل كده كان بيوصل
         # للخطأ بعد كده على شكل FileNotFoundError على ملف مؤقت — رسالة مالهاش معنى
         # للمستخدم. دلوقتي بتقول السبب.
-        raise SystemExit('مفيش فريم عند %ss في %s — الـseek بعد آخر الفيديو'
-                         % (at, os.path.basename(video)))
+        print('مفيش فريم عند %ss في %s — الـseek بعد آخر الفيديو'
+              % (at, os.path.basename(video)), file=sys.stderr)
+        raise SystemExit(2)
     return out
 
 

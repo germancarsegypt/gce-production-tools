@@ -94,8 +94,10 @@ def asr_backend():
         return {"kind": "groq", "key": key}
     if url and tok:
         return {"kind": "router", "url": url, "token": tok}
-    raise SystemExit("مفيش طريقة تفريغ: مفيش مفتاح Groq ومفيش GCE_ROUTER_URL/TOKEN. "
-                     "حط GROQ_API_KEY، أو GCE_ROUTER_URL + GCE_ROUTER_TOKEN (توكن الراوتر مش مفتاح المزوّد).")
+    print("مفيش طريقة تفريغ: مفيش مفتاح Groq ومفيش GCE_ROUTER_URL/TOKEN. "
+          "حط GROQ_API_KEY، أو GCE_ROUTER_URL + GCE_ROUTER_TOKEN (توكن الراوتر مش مفتاح المزوّد).",
+          file=sys.stderr)
+    raise SystemExit(2)
 
 
 def transcribe_via(backend, path, model, lang):
