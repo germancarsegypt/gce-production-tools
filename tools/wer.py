@@ -283,6 +283,7 @@ def from_ep_single(ep, model, lang):
     for n, _, _ in bounds:
         row = one_pair(lines[n - 1], " ".join(buckets[n]))
         row["card"] = n
+        row["dur"] = float(next(e["dur"] for e in man["lines"] if int(e["n"]) == n))
         rows.append(row)
     return rows
 
@@ -451,6 +452,7 @@ def one_pair(ref_text, hyp_text, names=None):
 
 
 LINE_REDO = 0.35   # فوق كده السطر «اتسمع تاني» — مش نص يتعدّل
+SHORT_LINE = 2.0   # تحت كده كلمة واحدة = السطر كله: يتشاف بالعين قبل التسجيل
 
 
 def brief(rows, ep, model, threshold=LINE_REDO):
@@ -465,17 +467,40 @@ def brief(rows, ep, model, threshold=LINE_REDO):
     """
     ranked = sorted((r for r in rows if r.get('wer') is not None),
                     key=lambda r: r['wer'], reverse=True)
-    bad = [r for r in ranked if r['wer'] >= threshold]
+    # سطر فشل فيه نظامين مستقلين **بطرق مختلفة** = ضعف قياس، مش سطر وحش.
+    # نظامين سمعوا حاجتين مختلفين معناها إن الصوت مش واضح للآلة، ومش دليل إن
+    # السطر غلط. ده مايتحطش في «اتسمع تاني» — بيتحط في خانة تانية.
+    def weak(r):
+        sec = r.get('second_hyp')
+        return bool(sec) and r['wer'] >= threshold and (sec.strip() != (r.get('hyp') or '').strip())
+
+    weak_rows = [r for r in ranked if weak(r)]
+    bad = [r for r in ranked if r['wer'] >= threshold and not weak(r)]
     head = '%s · %d سطر · WER %s · %s' % (
         ep or '—', len(rows),
         '—' if not rows or rows[0].get('wer') is None else '%.1f%%' % (
             sum(r['errors'] for r in rows) / max(1, sum(r['ref_words'] for r in rows)) * 100),
         model)
-    if not bad:
+    def tag(r):
+        bits = []
+        if r.get('dur') is not None:
+            bits.append('%.1f ث' % float(r['dur']))
+        bits.append('%d كلمة' % len((r.get('ref') or '').split()))
+        if float(r.get('dur') or 99) < SHORT_LINE and len((r.get('ref') or '').split()) <= 6:
+            bits.append('قصير — كلمة واحدة = السطر كله')
+        return ' · '.join(bits)
+
+    lines = []
+    if bad:
+        worst = ' · '.join('سطر %s (%.0f%% · %s)' % (r.get('card', '?'), r['wer'] * 100, tag(r))
+                           for r in bad[:3])
+        lines.append('اتسمع تاني: %d سطر · أسوأ ٣: %s' % (len(bad), worst))
+    if weak_rows:
+        lines.append('ضعف قياس (مش إعادة تسجيل): %s'
+                     % ' · '.join('سطر %s' % r.get('card', '?') for r in weak_rows[:5]))
+    if not lines:
         return head + ' · نضيفة', 0
-    worst = ' · '.join('سطر %s (%.0f%%)' % (r.get('card', '?'), r['wer'] * 100)
-                       for r in ranked[:3])
-    return head + '\nاتسمع تاني: %d سطر · أسوأ ٣: %s' % (len(bad), worst), 3
+    return head + '\n' + '\n'.join(lines), 3
 
 
 def floor_check(path, model, lang, max_age_days):
@@ -681,6 +706,9 @@ def main():
                     help='أقصى عمر للأرضية بالأيام قبل ما تتحسب قديمة (افتراضي 30)')
     ap.add_argument('--brief', action='store_true',
                     help='تقرير مختصر: الحلقة + أسوأ ٣ سطور، أو «نضيفة» (خروج ٣ لو فيه سطر محتاج إعادة)')
+    ap.add_argument('--second-model', default='',
+                    help='موديل تاني للسطور المتخطية العتبة بس — نظامين غلطوا بطرق '
+                         'مختلفة = ضعف قياس مش سطر وحش (بيكلّف طلب لكل سطر متخطي)')
     ap.add_argument('--redo-above', type=float, default=LINE_REDO,
                     help='عتبة «اتسمع تاني» للسطر (افتراضي %.2f)' % LINE_REDO)
     ap.add_argument('--no-num-norm', action='store_true',
@@ -733,6 +761,30 @@ def main():
             print('مفيش كارت بالرقم %s' % a.line, file=sys.stderr); raise SystemExit(2)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
+    if a.second_model and a.ep and rows:
+        # الرأي التاني بيتطلب للسطور المتخطية العتبة بس — مش للحلقة كلها.
+        try:
+            import vo_manifest as VM
+            ok2, _pr2, man2 = VM.verify(a.ep)
+            if ok2:
+                vo_dir = VM.resolve_vo(a.ep)
+                files = {int(e["n"]): e["file"] for e in man2["lines"]}
+                for r in rows:
+                    if r.get("wer") is None or r["wer"] < a.redo_above:
+                        continue
+                    card = int(r.get("card") or 0)
+                    if card not in files:
+                        continue
+                    try:
+                        r["second_hyp"] = transcribe(os.path.join(vo_dir, files[card]),
+                                                     asr_backend(), a.second_model, a.lang,
+                                                     min_interval=a.interval)
+                        r["second_model"] = a.second_model
+                    except Exception as e:  # noqa: BLE001
+                        r["second_error"] = str(e)[:120]
+        except Exception as e:  # noqa: BLE001
+            print("الرأي التاني اتفشل: %s" % str(e)[:160], file=sys.stderr)
+
     if a.brief:
         txt, rc_b = brief(rows, os.path.basename((a.ep or '').rstrip('/')) or a.ep,
                           a.model, a.redo_above)

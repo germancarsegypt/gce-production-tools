@@ -1351,13 +1351,21 @@ def check_wer_brief(work):
     # الحد بالظبط بيتحسب (>=) — السطر ١١ عند ٠٫٣٥ لازم يتحسب
     edge = W.brief([{'card': 3, 'wer': 0.35, 'errors': 4, 'ref_words': 11}], 'ep1', 'm')
     boundary = edge[1] == 3
-    ok = clean_says and flags and boundary
+    # نظامين غلطوا بطرق مختلفة = ضعف قياس، مايتحطش في «اتسمع تاني»
+    two = [{'card': 8, 'wer': 1.0, 'errors': 3, 'ref_words': 3, 'dur': 1.65,
+            'ref': 'وكانت بتنزل بطولين', 'hyp': 'بتنزل بيته ليل', 'second_hyp': 'بيته ليه'},
+           {'card': 9, 'wer': 0.9, 'errors': 5, 'ref_words': 6, 'dur': 3.1,
+            'ref': 'سطر فيه مشكلة حقيقية', 'hyp': 'سطر مشكله', 'dur2': 3.1}]
+    txt_two, rc_two = W.brief(two, 'ep1', 'm')
+    weak_separated = ('ضعف قياس' in txt_two and 'سطر 8' in txt_two.split('اتسمع تاني')[-1]
+                      if 'اتسمع تاني' in txt_two else 'ضعف قياس' in txt_two)
+    ok = clean_says and flags and boundary and weak_separated
     return {'gate': 'wer_brief', 'rejected': ok, 'clean_says': clean_says,
-            'flags_worst': flags, 'boundary': boundary,
-            'why': 'نضيفة · أسوأ ٣ بأرقامهم · والحد بالظبط بيتحسب'
+            'flags_worst': flags, 'boundary': boundary, 'weak_separated': weak_separated,
+            'why': 'نضيفة · أسوأ ٣ بأرقامهم · الحد بالظبط · وضعف القياس منفصل عن «اتسمع تاني»'
                    if ok else 'ناقص: ' + ', '.join(k for k, v in [
                        ('clean_says', clean_says), ('flags_worst', flags),
-                       ('boundary', boundary)] if not v)}
+                       ('boundary', boundary), ('weak_separated', weak_separated)] if not v)}
 
 
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
