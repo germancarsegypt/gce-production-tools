@@ -31,6 +31,10 @@ REPO_REMOTE = '~/gce'
 REMOTE_PY = os.environ.get('LIGHTNING_PY',
                            '/home/zeus/miniconda3/envs/cloudspace/bin/python3')
 REQUIRED = [('cards.csv', 'كروت الحلقة'), ('lines.txt', 'السطور'), ('vo', 'الصوت')]
+# الـsidecars اللي بترجع مع الفيديو — قايمة واحدة، عشان ملف يتنسى ما يبقاش عيب صامت.
+# `wer` فيها: رقم فحص الصوت لازم يسافر مع الحلقة، مش يفضل في الطرفية.
+SIDECARS = ['{ep}_final.mp4', '{ep}_cards.json', '{ep}_qc.json', '{ep}_timing.json',
+            '{ep}_wer.json']
 
 
 def ssh_base(host):
@@ -88,19 +92,36 @@ def check_pack(pack):
     except Exception as e:  # noqa: BLE001 — سبب المانيفست لازم يبان، مش يتحول لاستثناء
         missing.append({'item': 'vo_manifest', 'label': str(e)[:200]})
     # فحص الصوت بيتعمل هنا (المكنة اللي فيها المفتاح) قبل أي رفع — الرندر البعيد
-    # بياخد GCE_VOICE_QC=off لأنه مش هيقدر يوصّل Groq.
+    # بياخد GCE_VOICE_QC=off لأنه مش هيقدر يوصّل Groq. والرقم بيتكتب في إيصال،
+    # لأن الرندر البعيد مش بيرجّعه: من غير الإيصال الرقم بيضيع مع الرن.
+    wer = None
     if not missing and os.environ.get('GCE_VOICE_QC', 'on').lower() not in ('off', '0', 'no'):
+        wer_out = os.path.join(pack, 'wer.json')
         qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wer.py'),
                              '--ep', pack,
                              '--max-line-wer', os.environ.get('GCE_VOICE_QC_LINE_MAX', '0.8'),
-                             '--max-wer', os.environ.get('GCE_VOICE_QC_MAX', '0.6')],
+                             '--max-wer', os.environ.get('GCE_VOICE_QC_MAX', '0.6'),
+                             '--out', wer_out],
                             capture_output=True, text=True)
         if qc.returncode != 0:
             missing.append({'item': 'voice_qc',
                             'label': ('الصوت مش مطابق للسكربت' if qc.returncode == 3
                                       else 'فحص الصوت مش قادر يشتغل') +
                                      ': ' + ((qc.stdout or qc.stderr or '').strip().splitlines() or [''])[-1][:200]})
-    return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': wavs}
+        elif not os.path.exists(wer_out):
+            missing.append({'item': 'wer.json',
+                            'label': 'فحص الصوت عدّى والرقم مش متسجل — مش هرندر من غير رقم'})
+        else:
+            try:
+                import json as _j
+                w = _j.load(open(wer_out, encoding='utf-8'))
+                wer = {'wer': w.get('wer'), 'wer_named': w.get('wer_named'),
+                       'lines': w.get('lines'), 'model': w.get('model'),
+                       'worst_line': w.get('worst_line')}
+            except Exception as e:  # noqa: BLE001
+                missing.append({'item': 'wer.json', 'label': 'الإيصال مش مقروء: %s' % str(e)[:120]})
+    return {'pack': pack, 'ok': not missing, 'missing': missing, 'wavs': wavs,
+            'wer': wer}
 
 
 def render(host, pack, out, base='/tmp/gce_render', keep=False):
@@ -128,13 +149,34 @@ def render(host, pack, out, base='/tmp/gce_render', keep=False):
     # render30 بيكتب في out/ جوه الريبو (مش جوه مجلد الحلقة)
     out_remote = '%s/out' % REPO_REMOTE
     pull_remote = '%s/out_pull' % remote_dir
-    cmd = ('mkdir -p {pd} && cp -f {o}/{ep}_final.mp4 {o}/{ep}_cards.json {o}/{ep}_qc.json '
-           '{o}/{ep}_timing.json {pd}/ 2>/dev/null; '
+    copies = ' '.join('{o}/' + sc.format(ep=ep) for sc in SIDECARS)
+    cmd = ('mkdir -p {pd} && cp -f ' + copies + ' {pd}/ 2>/dev/null; '
            'cp -rf {o}/title_frames {pd}/ 2>/dev/null; ls {pd}').format(
         pd=pull_remote, o=out_remote, ep=ep)
     log['stages']['collect'] = remote(host, cmd)
     log['stages']['pull'] = pull_dir(host, remote_dir + '/out_pull', out)
     log['seconds'] = round(time.time() - t0, 1)
+
+    # رقم فحص الصوت: من الفحص المحلي (قبل الرفع) أو من إيصال الرندر لو رجع.
+    # واحد منهم لازم يكون موجود — حلقة بترجع من غير رقم = تقرير من غير المعلومة.
+    log['wer'] = chk.get('wer')
+    local_wer = os.path.join(out, '%s_wer.json' % ep)
+    try:
+        import json as _j
+        if log['wer'] is None and os.path.exists(local_wer):
+            w = _j.load(open(local_wer, encoding='utf-8'))
+            log['wer'] = {'wer': w.get('wer'), 'wer_named': w.get('wer_named'),
+                          'lines': w.get('lines'), 'model': w.get('model'),
+                          'worst_line': w.get('worst_line')}
+        if log['wer'] is not None:
+            os.makedirs(out, exist_ok=True)
+            with open(local_wer, 'w', encoding='utf-8') as fh:
+                _j.dump(dict(log['wer'], episode=ep), fh, ensure_ascii=False, indent=1)
+    except Exception as e:  # noqa: BLE001
+        log['wer_error'] = str(e)[:200]
+    if log['wer'] is None:
+        log['wer_missing'] = True
+        print('تحذير: مفيش رقم WER للحلقة %s — التقرير هيطلع من غير الرقم' % ep, file=sys.stderr)
 
     local_mp4 = os.path.join(out, '%s_final.mp4' % ep)
     log['video'] = local_mp4 if os.path.exists(local_mp4) else None

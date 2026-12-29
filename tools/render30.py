@@ -291,6 +291,7 @@ def main():
     # النص فعلاً**. الاتنين مش حاجة واحدة — صوت حلقة تانية ممكن يبقى سليم ومش موثّق
     # لنص الحلقة دي. الفحص بيوقف الرندر مش بيبلّغ بعده.
     # GCE_VOICE_QC=off للاستثناء الصريح (وبيتكتب في السجل إنه اتشال).
+    wer_summary = None
     if (os.environ.get("GCE_VOICE_QC", "on").lower() not in ("off", "0", "no")
             and "--no-voice-qc" not in sys.argv):
         qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "wer.py"),
@@ -313,6 +314,24 @@ def main():
                   "استثناء صريح: GCE_VOICE_QC=off" % qc.returncode, flush=True)
             print((qc.stdout or qc.stderr or "")[-400:], flush=True)
             return 4
+        # الرقم في التقرير، مش في الطرفية بس. الإيصال هو الحاجة اللي بتسافر مع
+        # الحلقة (وlightning_run بيرجّعه)، والطرفية بتضيع مع الرن.
+        wer_receipt = os.path.join(os.environ.get("GCE_OUT", "out"),
+                                   "%s_wer.json" % os.path.basename(ep.rstrip("/")))
+        try:
+            wr = json.load(open(wer_receipt, encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            print("GATE: إيصال فحص الصوت مش مقروء (%s: %s) — الفحص عدّى والرقم مش متسجل"
+                  % (wer_receipt, e), flush=True)
+            return 4
+        wer_summary = {"wer": wr.get("wer"), "wer_named": wr.get("wer_named"),
+                       "lines": wr.get("lines"), "model": wr.get("model"),
+                       "worst_line": wr.get("worst_line"), "at": wr.get("at"),
+                       "receipt": os.path.basename(wer_receipt)}
+        print("WER %s · بعد الأسماء %s · %s سطر · %s"
+              % ("—" if wr.get("wer") is None else "%.1f%%" % (float(wr["wer"]) * 100),
+                 "—" if wr.get("wer_named") is None else "%.1f%%" % (float(wr["wer_named"]) * 100),
+                 wr.get("lines"), wr.get("model")), flush=True)
     else:
         print("voice_qc: متخطّى صراحةً (GCE_VOICE_QC=off) — الصوت مش متفحص", flush=True)
 
@@ -537,7 +556,7 @@ def main():
                "seconds_per_out_second": round(total / max(0.1, dur(out)), 2),
                "stages": {"cards_and_shots": t_shots,
                           "rest": round(total - t_shots, 1)},
-               "fps": FPS}
+               "fps": FPS, "wer": wer_summary}
         rp = os.path.join(os.environ.get("GCE_OUT", "out"), "%s_timing.json" % name)
         os.makedirs(os.path.dirname(rp) or ".", exist_ok=True)
         with open(rp, "w", encoding="utf-8") as fh:

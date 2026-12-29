@@ -1044,6 +1044,62 @@ def check_exit_code_audit(work):
                    if (caught and clean) else ((out_bad or out_ok or '')[-200:])}
 
 
+def check_wer_receipt(work):
+    """رقم WER لازم يتسجل في إيصال بيسافر مع الحلقة — مش يتطبع في الطرفية ويضيع.
+
+    الرندر البعيد بيمشي بـ`GCE_VOICE_QC=off` (مفيش مفاتيح على الستوديو)، فالرقم
+    بيتقاس على المكنة اللي فيها المفتاح. من غير إيصال، الرقم بيضيع مع الرن،
+    والتقرير بيطلع من غير المعلومة اللي الفحص اتعمل عشانها.
+    """
+    import json as _json
+    pairs = os.path.join(work, 'pairs.json')
+    with open(pairs, 'w', encoding='utf-8') as f:
+        _json.dump([{'ref': 'الموتور بيسخن والزيت ناقص', 'hyp': 'الموتور بيسخن والزيت ناقص'},
+                    {'ref': 'غير الزيت كل عشر آلاف كيلو', 'hyp': 'غير الزيت كل عشر آلاف'}],
+                   f, ensure_ascii=False)
+    tool = os.path.join(HERE, 'wer.py')
+    out = os.path.join(work, 'wer_ok.json')
+    rc_ok, out_ok = run([tool, '--pairs', pairs, '--out', out])
+    got = {}
+    try:
+        got = _json.load(open(out, encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        got = {}
+    receipt_written = bool(rc_ok == 0 and isinstance(got.get('wer'), float)
+                           and got.get('lines') == 2 and got.get('model'))
+    # ٢) البوابة اللي بتفشل لازم تتسجل في الإيصال كمان
+    out_f = os.path.join(work, 'wer_fail.json')
+    rc_f, _ = run([tool, '--pairs', pairs, '--max-wer', '0.0', '--out', out_f])
+    try:
+        gf = _json.load(open(out_f, encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        gf = {}
+    fail_recorded = rc_f == 3 and gf.get('gate') == 'fail'
+    # ٣) إيصال مش مكتوب = وقفة (مش «تنبيه» ويمشي)
+    blocker = os.path.join(work, 'not_a_dir')
+    open(blocker, 'w', encoding='utf-8').write('x')
+    rc_b, _ = run([tool, '--pairs', pairs, '--out', os.path.join(blocker, 'x.json')])
+    unwritable_fails = rc_b == 2
+    # ٤) الرقم لازم يكون في قايمة الـsidecars اللي بترجع مع الفيديو
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('lr_under_test',
+                                                      os.path.join(HERE, 'lightning_run.py'))
+        lr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lr)
+        in_sidecars = any('wer' in sc for sc in lr.SIDECARS)
+    except Exception:  # noqa: BLE001
+        in_sidecars = False
+    ok = receipt_written and fail_recorded and unwritable_fails and in_sidecars
+    return {'gate': 'wer_receipt', 'rejected': ok, 'receipt_written': receipt_written,
+            'fail_recorded': fail_recorded, 'unwritable_fails': unwritable_fails,
+            'in_sidecars': in_sidecars,
+            'why': 'الرقم في إيصال · الفشل متسجل · إيصال مش مكتوب بيوقف · والإيصال في الـsidecars'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('receipt_written', receipt_written), ('fail_recorded', fail_recorded),
+                       ('unwritable_fails', unwritable_fails), ('in_sidecars', in_sidecars)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1055,7 +1111,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt,
           check_input_audit,
           check_worker_smoke]
 

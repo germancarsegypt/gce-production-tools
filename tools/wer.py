@@ -578,13 +578,19 @@ def main():
                    'errors_named': ten, 'wer_named': (ten / tw) if tw else None,
                    'worst_line': max((r['wer'] for r in rows if r['wer'] is not None), default=None),
                    'lines': len(rows), 'gate': 'fail' if rc == 3 else 'pass',
+                   'max_wer': a.max_wer, 'max_line_wer': a.max_line_wer,
+                   'at': time.strftime('%Y-%m-%dT%H:%M:%S'),
                    'model': a.model, 'rows': rows}
         try:
             import json as _j
             os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
             _j.dump(receipt, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         except Exception as e:  # noqa: BLE001
-            print('تنبيه: ماقدرتش أكتب الإيصال %s: %s' % (a.out, e), flush=True)
+            # الرقم اللي اتقاس وضاع = الحلقة كلها من غير رقم. «تنبيه» مش كفاية:
+            # المستدعي بيقرا كود الخروج، فلو الإيصال مش مكتوب لازم يوقف.
+            print('GATE: ماقدرتش أكتب إيصال WER في %s: %s — الرقم مش متسجل'
+                  % (a.out, e), file=sys.stderr, flush=True)
+            return 2
     return rc
 
 
