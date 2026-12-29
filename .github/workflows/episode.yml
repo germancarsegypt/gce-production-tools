@@ -141,6 +141,55 @@ jobs:
           # الحلقة 1920x1080 (أفقي) — الشورتس هي 1080x1920، وده افتراضي الأداة.
           python3 tools/video_qc.py --dir out --workers 2 --expect-size 1920x1080 --out out/qc.json
 
+      # رقم فحص الصوت في ملخص الرن: الإيصال بيتكتب في out/ أثناء الرندر، والسطر
+      # ده بيطلّعه للملخص. قبل كده الرقم كان بيفضل في ملف محدش بيقراه.
+      - name: رقم فحص الصوت في ملخص الرن
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          files = sorted(glob.glob('out/*_wer.json'))
+          out = []
+          if not files:
+              out.append('**WER:** مفيش إيصال فحص صوت في `out/` — الرقم مش متسجل '
+                         '(يا إما الفحص اتخطى، يا إما الرندر ماجاش).')
+          for f in files:
+              try:
+                  d = json.load(open(f, encoding='utf-8'))
+              except Exception as e:
+                  out.append('**WER:** الإيصال `%s` مش مقروء: %s' % (os.path.basename(f), e))
+                  continue
+              rows = d.get('rows') or []
+              stale = [r for r in rows if r.get('stale')]
+              live = [r for r in rows if not r.get('stale')]
+              if rows and not live:
+                  out.append('**WER:** %s — **مش مقاسة** (كل السطور نصها اتغيّر بعد التسجيل)'
+                             % os.path.basename(f))
+                  continue
+              words = sum(r.get('ref_words') or 0 for r in live)
+              errs = sum(r.get('errors') or 0 for r in live)
+              wer = ('%.1f%%' % (errs / words * 100)) if words else '—'
+              head = ('**WER:** %s · %d سطر%s · %s · %s'
+                      % (d.get('episode') or os.path.basename(f).replace('_wer.json', ''),
+                         len(rows), (' (%d قديم)' % len(stale)) if stale else '',
+                         wer, d.get('model') or '—'))
+              bad = [r for r in sorted(live, key=lambda r: -(r.get('wer') or 0))
+                     if (r.get('wer') or 0) >= 0.35]
+              if bad:
+                  head += ' · اتسمع تاني: ' + ' · '.join(
+                      'سطر %s (%.0f%%)' % (r.get('card'), (r.get('wer') or 0) * 100)
+                      for r in bad[:3])
+              else:
+                  head += ' · نضيفة'
+              out.append(head)
+          text = '\n'.join(out)
+          print(text)
+          p = os.environ.get('GITHUB_STEP_SUMMARY')
+          if p:
+              with open(p, 'a', encoding='utf-8') as fh:
+                  fh.write(text + '\n')
+          PY
+
       # التقارير بتطلع دايمًا (حتى لو البوابة وقفت، عشان نعرف ليه) — الفيديو بس
       # لما البوابة تعدّي. التسليم هو الآرتيفاكت، فده اللي البوابة بتحكم عليه.
       - uses: actions/upload-artifact@v4
