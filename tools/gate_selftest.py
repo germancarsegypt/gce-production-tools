@@ -621,6 +621,15 @@ def check_source_gate(work):
     open(os.path.join(empty, 'lines.txt'), 'w', encoding='utf-8').write('')
 
     rc_ok, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', full])
+    # --verify-quote: صفحة مش بترد = الاقتباس مش متحقق = فشل (مش تعدّي بهدوء)
+    deadq = os.path.join(work, 'sg_deadq')
+    os.makedirs(deadq, exist_ok=True)
+    open(os.path.join(deadq, 'lines.txt'), 'w', encoding='utf-8').write('ضغط الزيت ٢٠٠ بار\n')
+    open(os.path.join(deadq, 'sources.csv'), 'w', encoding='utf-8').write(
+        'line,kind,text,url,quote_en,ar\n'
+        '1,a,صفحة,http://127.0.0.1:9/x,oil pressure 200 bar,ضغط الزيت ٢٠٠ بار\n')
+    rc_vq, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', deadq,
+                    '--verify-quote', '--quiet'], timeout=120)
     rc_half, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', half])
     rc_none, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', none])
     rc_empty, _ = run([os.path.join(HERE, 'source_gate.py'), '--ep', empty])
@@ -649,10 +658,11 @@ def check_source_gate(work):
         SG.http_status = real
         sys.argv = argv
     rejected = (rc_ok == 0 and rc_half == 3 and rc_none == 3 and rc_empty == 3
-                and rc_blocked == 3 and rc_proven == 0 and rc_dead == 3)
+                and rc_blocked == 3 and rc_proven == 0 and rc_dead == 3 and rc_vq == 3)
     return {'gate': 'source', 'rejected': rejected, 'rc_ok': rc_ok, 'rc_half': rc_half,
             'rc_none': rc_none, 'rc_empty': rc_empty,
             'blocked_stopped': rc_blocked == 3, 'proven_passes': rc_proven == 0,
+            'verify_quote_fails': rc_vq == 3,
             'dead_fails': rc_dead == 3,
             'why': 'سطر بلا مصدر ٣ · بلا sources.csv ٣ · سطور فاضية ٣ · '
                    '403 من غير إثبات ٣ · 403 باقتباس عدّى · 404 وقف' if rejected

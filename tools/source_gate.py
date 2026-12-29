@@ -17,6 +17,8 @@
     `sources.csv` — وقتها الصف بيعدّي. مفيش براوزر جوه البوابة: البوابة بتتحقق من
     **وجود إثبات**، مش من إن أداة جرت. 404/410/5xx/مش موصول = رابط ميت → فشل.
   * مفيش سطور أو مفيش ملف سطور → فشل، مش «نضيف».
+  * `--verify-quote`: **`quote_en` مش موجود في صفحة المصدر** → فشل. ده اللي بيقفل
+    الحلقة: السطر ← الصياغة العربية ← الاقتباس ← الصفحة.
   * **مفيش عمود `ar`** (إعادة صياغة عربية للمصدر) → فشل: مفيش مقارنة.
   * **كل رقم وكل اسم فني في السطر لازم يظهر في `ar`** — «ضغط الزيت ٢٠٠ بار» على
     صياغة «الضغط الهيدروليكي ٢٠٠ بار» **بيفشل**، لأن «الزيت» مش في الصياغة.
@@ -114,6 +116,37 @@ def proof(row):
     return bool(quote) and all((row.get(c) or '').strip() for c in PROOF_COLS)
 
 
+
+# ---------------------------------------------------------------- الصفحة نفسها
+# التغطية بتقارن السطر بالصياغة العربية. السؤال الباقي: **هل الصياغة نفسها جاية
+# من الصفحة؟** `--verify-quote` بينزّل الصفحة مرة لكل رابط وبيتأكد إن الاقتباس
+# الحرفي (`quote_en`) موجود فيها. من غيره البوابة بتثق في اللي كتب الصف.
+def _norm_page(t):
+    t = re.sub(r'(?is)<(script|style)[^>]*>.*?</\1>', ' ', t or '')
+    t = re.sub(r'(?s)<[^>]+>', ' ', t)
+    t = t.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&quot;', '"')
+    t = t.replace('&#39;', "'").replace('&lt;', '<').replace('&gt;', '>')
+    t = t.lower()
+    t = re.sub(r'[\u064B-\u0652]', '', t)
+    return re.sub(r'\s+', ' ', t).strip()
+
+
+def fetch_text(url, timeout=30):
+    """نص الصفحة. فاضي لو مش موصول."""
+    p = subprocess.run(['curl', '-sS', '-L', '--max-time', str(timeout),
+                        '-A', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+                              '(KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+                        url], capture_output=True, text=True)
+    return p.stdout or ''
+
+
+def quote_in_page(quote, page_text):
+    q = _norm_page(quote)
+    if not q:
+        return False
+    return q in _norm_page(page_text)
+
+
 def http_status(url):
     """(كود, سبب). ٠ = مش موصول. مش بنستخدم urllib لأن curl بيقول الحالة الحقيقية."""
     if not subprocess.run(['sh', '-c', 'command -v curl'], capture_output=True).returncode == 0:
@@ -133,6 +166,8 @@ def main():
     ap = argparse.ArgumentParser(description='كل سطر له مصدر، وإلا مفيش نشر')
     ap.add_argument('--ep', required=True, help='مجلد الحلقة (فيه lines.txt وsources.csv)')
     ap.add_argument('--check-http', action='store_true', help='اتأكد إن كل رابط بيرد')
+    ap.add_argument('--verify-quote', action='store_true',
+                    help='نزّل الصفحة واتأكد إن quote_en موجود فيها (شبكة)')
     ap.add_argument('--terms', default='',
                     help='قايمة الأسماء الفنية (افتراضي: terms_ar.txt جنب السكربت)')
     ap.add_argument('--quiet', action='store_true')
@@ -182,6 +217,7 @@ def main():
             mismatch.append((n, mn, mi))
 
     blocked, dead, proven = [], [], []
+    not_in_page = []
     if a.check_http:
         for n, r in sorted(rows.items()):
             if n < 1 or n > len(lines):
@@ -200,7 +236,30 @@ def main():
                 dead.append((n, code or why, r['url']))
 
     # المحجوب من غير إثبات = السطر مش جاهز للنشر. مش عدّاد ومش «نضيف».
-    bad = bool(missing or nolink or extra or dead or blocked or no_ar or mismatch)
+    if a.verify_quote:
+        cache = {}
+        for n, r in sorted(rows.items()):
+            if n < 1 or n > len(lines) or not URL_RE.match(r.get('url') or ''):
+                continue
+            q = (r.get('quote_en') or r.get('quote') or '').strip()
+            if not q:
+                not_in_page.append((n, 'مفيش quote_en — مفيش حاجة تتقارن بالصفحة'))
+                continue
+            # الصفوف اللي اتغطت في مسار الـ403 (محجوب + إثبات) مش محتاجة تحقّق صفحة
+            if n in [b[0] for b in blocked] or n in [x[0] for x in proven]:
+                continue
+            u = r['url']
+            if u not in cache:
+                cache[u] = fetch_text(u)
+            if not cache[u].strip():
+                # فحص ماقدرش ينفّذ مش فحص ناجح
+                not_in_page.append((n, 'الصفحة مش بترد — الاقتباس مش متحقق'))
+                continue
+            if not quote_in_page(q, cache[u]):
+                not_in_page.append((n, 'الاقتباس مش موجود في الصفحة'))
+
+    bad = bool(missing or nolink or extra or dead or blocked or no_ar or mismatch
+               or not_in_page)
     if not a.quiet:
         print('%d سطر · %d مصدر · ناقص %d · من غير رابط %d · مصدر لسطر مش موجود %d'
               % (len(lines), len(rows), len(missing), len(nolink), len(extra)))
@@ -221,6 +280,8 @@ def main():
             print('  سطر %-3d رابط ميت (%s): %s' % (n, why, url[:70]))
         for n in no_ar:
             print('  سطر %-3d مفيش صياغة عربية للمصدر — مفيش مقارنة' % n)
+        for n, why in not_in_page:
+            print('  سطر %-3d %s' % (n, why))
         for n, mn, mi in mismatch:
             parts = []
             if mi:
