@@ -111,6 +111,11 @@ def words_to_number(tokens):
             seen_any = True
             used += 1
             continue
+        # عشرتين ورا بعض = رقمين، مش مجموع: «سبعين وتمانين» = ٧٠ و٨٠، مش ١٥٠.
+        # (الوحدة قبل العشرة «خمسة وتمانين» = ٨٥ لازم تفضل تتحسب — الفرق إن
+        # اللي قبلها هنا عشرات مش آحاد.)
+        if val is not None and val >= 10 and 10 <= current < 100:
+            break
         if kind is None:
             if re.fullmatch(r'[0-9٠-٩]+', w):
                 current += int(w.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))

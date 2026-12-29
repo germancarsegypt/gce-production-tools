@@ -1242,17 +1242,28 @@ def check_wer_num_norm(work):
     # أرقام عربية-هندية بتتوحّد
     hindi = W.num_collapse(W.words('موديل ٢٠٠٥'))
     hindi_ok = '2005' in hindi
+    # «و5206» = «و» + رقم — السطر اللي التفريغ سمع رقمه صح مايتحسبش غلط
+    wa_digit = W.num_collapse(['و5206', 'ملي'])
+    wa_digit_ok = wa_digit[:2] == ['5206', 'ملي']
+    # عشرتين ورا بعض = رقمين مش مجموع («سبعين وتمانين» = 70 و80 مش 150)
+    import arabic_numbers as AN
+    importlib.reload(AN)
+    two_tens = [p['value'] for p in AN.parse('سبعين وتمانين')] == [70, 80]
+    unit_tens = [p['value'] for p in AN.parse('خمسة وتمانين')] == [85]
     rc_self, out_self = run([os.path.join(HERE, 'arabic_numbers.py'), '--self-test'])
     self_test = rc_self == 0
-    ok = norm_works and raw_differs and sentence_kept and hindi_ok and self_test
+    ok = (norm_works and raw_differs and sentence_kept and hindi_ok and self_test
+          and wa_digit_ok and two_tens and unit_tens)
     return {'gate': 'wer_num_norm', 'rejected': ok, 'numbers_match': norm_works,
             'raw_still_differs': raw_differs, 'sentence_kept': sentence_kept,
             'hindi_digits': hindi_ok, 'self_test': self_test,
-            'why': 'ستاشر=16 بيتحسب صح · الجملة مش بتتحول لرقم · والأرقام الهندية بتتوحّد'
+            'wa_digit': wa_digit_ok, 'two_tens': two_tens, 'unit_tens': unit_tens,
+            'why': 'ستاشر=16 · «و5206» بيتشال منها الواو · عشرتين = رقمين · خمسة وتمانين = 85'
                    if ok else 'ناقص: ' + ', '.join(k for k, v in [
                        ('numbers_match', norm_works), ('raw_still_differs', raw_differs),
                        ('sentence_kept', sentence_kept), ('hindi_digits', hindi_ok),
-                       ('self_test', self_test)] if not v)}
+                       ('self_test', self_test), ('wa_digit', wa_digit_ok),
+                       ('two_tens', two_tens), ('unit_tens', unit_tens)] if not v)}
 
 
 def check_wer_compare(work):

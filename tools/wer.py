@@ -417,8 +417,13 @@ def num_collapse(tokens):
             out.append(hit[1])
             i += hit[0]
             continue
-        t = tokens[i]
-        out.append(t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+        t = tokens[i].translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))
+        # «و5206» = «و» + رقم. من غير الشيل ده السطر اللي التفريغ سمع رقمه صح
+        # بيتحسب غلط (حصل في ep40 سطر ١٠: «و5206 ملي» مقابل «وخمسة آلاف وميتين وستة»).
+        m = re.fullmatch(r'[و]?(\d+(?:\.\d+)?)', t)
+        if m:
+            t = m.group(1)
+        out.append(t)
         i += 1
     return out
 
