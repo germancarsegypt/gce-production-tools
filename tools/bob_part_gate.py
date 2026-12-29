@@ -148,7 +148,10 @@ def main():
         got = measured.get(('clearance', i))
         lo = c.get('min', 0.0)
         hi = c.get('max')
-        ok = got is not None and got >= lo and (hi is None or got <= hi)
+        # `clearance` بيرجّع **-0.000001 لأي تراكب** (مقيس: تراكب ١ مم و٢ مم و٤ مم
+        # كلهم -1e-6) و**٠ عند التلامس بالظبط**. يعني الرقم السالب علامة «فيهم
+        # بعض»، مش عمق التراكب — وعشان كده ٠ وسالب الاتنين رفض.
+        ok = got is not None and got > 0 and got >= lo and (hi is None or got <= hi)
         add('clearance', '%s↔%s' % (c['a'], c['b']), got,
             '%s..%s' % (lo, '-' if hi is None else hi), ok)
     for i, s in enumerate(spec.get('slide') or []):
@@ -167,7 +170,13 @@ def main():
             '>= %s' % lo, ok)
 
     for kind, label, got, want, ok in rows:
-        g = ('%.6f' % got).rstrip('0').rstrip('.') if isinstance(got, float) else str(got)
+        if isinstance(got, float):
+            g = 'تراكب' if (kind == 'clearance' and got < 0) else (
+                'تلامس' if (kind == 'clearance' and got == 0) else
+                ('خبطة' if (kind in ('slide', 'swing') and got == 0) else
+                 ('%.6f' % got).rstrip('0').rstrip('.')))
+        else:
+            g = str(got)
         print('  %-10s %-28s %-14s %-14s %s' % (kind, label, g, want, 'عدّى' if ok else 'رفض'))
 
     report = {'ok': not fails, 'rows': [{'kind': k, 'item': l, 'got': g, 'want': w, 'ok': o}
