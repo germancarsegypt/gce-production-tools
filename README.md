@@ -230,6 +230,10 @@ apt-get install fonts-noto-core     # فيه NotoSansArabic وNotoNaskhArabic
 | `tools/card_words.py` | كارت كلمة بكلمة بتوقيت |
 | `tools/card_fonts.py` | fallback لاتيني لـlibass — الحروف الإنجليزية وأسماء المواقع مكانت مش بتترسم خالص |
 | `tools/card_verify.py` | فحص نص الكارت بلا OCR: يعيد رندر النص المتوقع ويعدّ البكسلات المختلفة |
+| `tools/handoff.py` | ظرف التسليم بين البوابات: `checks`/`confidence`/`status`، تكرار بالمفتاح، قاطع closed/open/half_open، وDEAD_LETTER بـ`next_retry_ts` — كل رفض بيتكتب في `ERROR_LOG` بسببه |
+| `tools/gate_envelope.py` | يشغّل بوابة موجودة، يحوّل نتيجتها لظرف، ويطبّق الحكم: القاطع والتكرار **قبل** التنفيذ، والظرف **بعده** — بوابة بترجع ٠ من غير ظرف بتوقف |
+| `tools/sched_gate.py` | بوابة الجدول: `schedule/slots.json` قبل أي تخطيط نشر (كانت بايثون جوه الـYAML وبترجع ٠ في كل الحالات) |
+| `tools/failclosed_selftest.py` | الاختبار السلبي للطبقة: تشغيل وهمي ست بوابات + تدريب قاطع بـ٣ فشل متعمد + ظروف بايظة متعمدة |
 
 كل أداة ليها README في نفس الفولدر.
 

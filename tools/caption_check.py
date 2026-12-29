@@ -31,6 +31,10 @@ import tempfile
 import cv2
 import numpy as np
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import handoff  # noqa: E402
+
 TESSDATA = os.environ.get('TESSDATA_PREFIX', '/workspace/tessdata')
 TASHKEEL = re.compile(r'[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]')
 
@@ -147,6 +151,10 @@ def run_manifest(a):
             out['failed'].append({'video': v, 'results': d.get('results')})
     out['passed'] = out['videos'] - len(out['failed'])
     print(json.dumps(out, ensure_ascii=False, indent=1))
+    handoff.emit_gate('label', {'captions_on_screen': not out['failed']}, 1.0,
+                      artifact=a.manifest,
+                      reasons=['فيديو %s: الكابشن مش موجود' % f.get('video')
+                               for f in out['failed'][:10]])
     sys.exit(0 if not out['failed'] else 3)   # ٣ = رفض · ٢ = مفيش مدخل
 
 
@@ -194,6 +202,16 @@ def main():
     if not a.expect:
         res['ocr_sample'] = [ln for ln in all_lines[:20]]
     print(json.dumps(res, ensure_ascii=False, indent=1))
+    if not a.expect:
+        # مفيش سطر متوقع = مفيش مقارنة. الفحص ده ما اشتغلش، ومش "عدّى".
+        handoff.emit_gate('label', {'caption_expectation_given': False}, 0.0,
+                          artifact=a.video or a.image or '', status='blocked',
+                          reasons=['مفيش --expect — مفيش حاجة تتقارن بالكابشن'])
+    else:
+        handoff.emit_gate('label', {'captions_on_screen': ok}, 1.0,
+                          artifact=a.video or a.image or '',
+                          reasons=['كابشن مش موجود: %s' % r['expected']
+                                   for r in res['results'] if not r['pass']][:10])
     sys.exit(0 if ok else 2)
 
 

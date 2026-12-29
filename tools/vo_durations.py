@@ -21,6 +21,10 @@ import subprocess
 import sys
 import wave
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import handoff  # noqa: E402
+
 
 def line_of(name):
     stem = os.path.splitext(os.path.basename(name))[0]
@@ -102,6 +106,15 @@ def main():
             print('  سطور مكررة:', dup[:10])
     # السطر القصير مكتوب في الوصف بتاعه «سطر فاشل» — وبيتطبع ومابيفشّلش. الرقم
     # اللي بيتطبع ومحدش بيفشّل عليه مقياس، مش بوابة.
+    checks = {'every_wav_readable': not bad,
+              'every_line_length_normal': not sus,
+              'no_duplicate_lines': not dup,
+              'no_missing_lines': not gaps}
+    handoff.emit_gate('vo', checks, 1.0, artifact=out,
+                      reasons=(['ملف مش مقروء: %s' % b['file'] for b in bad[:5]]
+                               + ['سطر %d مش طبيعي (%ss)' % (s['line'], s['dur_s'])
+                                  for s in sus[:5]]
+                               + (['سطور ناقصة: %s' % gaps[:8]] if gaps else [])))
     if bad or sus:
         return 2 if bad else 3
     return 0

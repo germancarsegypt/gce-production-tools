@@ -33,6 +33,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lines_io  # noqa: E402
+import handoff  # noqa: E402
 
 BLOCKED = (401, 403, 429)
 URL_RE = re.compile(r'^https?://', re.I)
@@ -173,18 +174,24 @@ def main():
     ap.add_argument('--quiet', action='store_true')
     a = ap.parse_args()
 
+    def stop(reason):
+        """رفض من غير ما الفحص يتم — الظرف بيقول كده، مش بيعدّي ساكت."""
+        handoff.emit_gate('source', {'input_ready': False}, 0.0, artifact=a.ep,
+                          status='blocked', reasons=[reason])
+        return 3
+
     lp = os.path.join(a.ep, 'lines.txt')
     if not os.path.isfile(lp):
         print('مفيش lines.txt في %s — مفيش سطور يعني مفيش حكم' % a.ep)
-        return 3
+        return stop('مفيش lines.txt في %s' % a.ep)
     lines = lines_io.read_lines(lp)
     if not lines:
         print('lines.txt فاضي — الفحص ماعدّاش على سطر واحد')
-        return 3
+        return stop('lines.txt فاضي')
     rows, sp = read_sources(a.ep)
     if rows is None:
         print('مفيش sources.csv في %s — كل سطر مالوش مصدر' % a.ep)
-        return 3
+        return stop('مفيش sources.csv في %s' % a.ep)
 
     # فحص التغطية: السطر مقابل الصياغة العربية
     terms_path = a.terms or os.path.join(HERE, 'terms_ar.txt')
@@ -203,7 +210,7 @@ def main():
     # مفيش قايمة مصطلحات = فحص الأسماء ماحصلش. بوابة بتعدّي على فحص مات = مش بوابة.
     if terms is None:
         print('قايمة المصطلحات مش موجودة (%s) — فحص الأسماء ماحصلش' % terms_path)
-        return 3
+        return stop('قايمة المصطلحات مش موجودة (%s)' % terms_path)
     for n in range(1, len(lines) + 1):
         r = rows.get(n)
         if r is None:
@@ -291,6 +298,40 @@ def main():
             print('  سطر %-3d المصدر مش بيثبت السطر — %s' % (n, ' · '.join(parts)))
         if not bad:
             print('كل سطر له مصدر برابط شغال' if a.check_http else 'كل سطر له مصدر برابط')
+    # الظرف: الفحوصات اللي اتنفّذت فعلاً بس. اللي محتاج شبكة مايتحسبش True
+    # وهو ماشتغلش — «مش متفحص» مش «نضيف».
+    checks = {
+        'lines_present': bool(lines),
+        'sources_file_present': True,
+        'every_line_has_source': not missing,
+        'every_source_has_url': not nolink,
+        'no_source_row_for_missing_line': not extra,
+        'ar_paraphrase_present': not no_ar,
+        'line_covered_by_ar': not mismatch,
+    }
+    if a.check_http:
+        checks['no_dead_links'] = not dead
+        checks['no_blocked_without_proof'] = not blocked
+    if a.verify_quote:
+        checks['quotes_in_page'] = not not_in_page
+    reasons = []
+    for n in missing:
+        reasons.append('سطر %d مالوش مصدر' % n)
+    for n in nolink:
+        reasons.append('سطر %d مصدره من غير رابط' % n)
+    for n in extra:
+        reasons.append('صف مصدر لسطر %d مش موجود في السكريبت' % n)
+    for n, code, _u in blocked:
+        reasons.append('سطر %d موقوف: المصدر بيرفض الأداة (HTTP %s)' % (n, code))
+    for n, code, _u in dead:
+        reasons.append('سطر %d رابط ميت (HTTP %s)' % (n, code))
+    for n in no_ar:
+        reasons.append('سطر %d مفيش صياغة عربية للمصدر' % n)
+    for n, _why in not_in_page:
+        reasons.append('سطر %d الاقتباس مش متحقق من الصفحة' % n)
+    for n, _mn, _mi in mismatch:
+        reasons.append('سطر %d المصدر مش بيثبت السطر' % n)
+    handoff.emit_gate('source', checks, 1.0, artifact=a.ep, reasons=reasons)
     return 3 if bad else 0
 
 

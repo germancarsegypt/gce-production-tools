@@ -1,0 +1,59 @@
+name: failclosed
+
+# طبقة «الفشل مايعديش»: الظرف + التكرار + القاطع + DEAD_LETTER.
+# الاختبار ده هو اللي بيثبت إن الطبقة لسه بتوقف البايظ — مش إنها شغالة على السليم.
+# RULES #0: أي تعديل على tools/handoff.py أو gate_envelope.py أو البوابات المرتبطة
+# بيمشي من هنا قبل ما يوصل main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/handoff.py'
+      - 'tools/gate_envelope.py'
+      - 'tools/sched_gate.py'
+      - 'tools/failclosed_selftest.py'
+      - 'tools/source_gate.py'
+      - 'tools/claim_check.py'
+      - 'tools/text_gate.py'
+      - 'tools/caption_check.py'
+      - 'tools/vo_manifest.py'
+      - 'tools/vo_durations.py'
+      - 'schedule/slots.json'
+      - '.github/workflows/failclosed.yml'
+  pull_request:
+    paths:
+      - 'tools/**'
+      - '.github/workflows/failclosed.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: "15 2 * * *"      # ٤:١٥ ص القاهرة — بعد السويت اليومي
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # مش بنسطّب ffmpeg ولا tesseract: الطبقة دي بايثون قياسي بس، والبوابات
+      # اللي محتاجة أدوات بتتخطى في السويت مش هنا. الاختبار لازم يفضل رخيص عشان
+      # يتشغّل على كل دفعة.
+      - name: التشغيل الوهمي + تدريب القاطع
+        run: |
+          set -o pipefail
+          python3 tools/failclosed_selftest.py --json --state-root "$RUNNER_TEMP/failclosed" \
+            | tee failclosed.json
+
+      # سجل الأخطاء والـDEAD_LETTER بيتآرشفوا: الدليل على إن الركن حصل فعلاً
+      # (وقت الإعادة، سبب الرفض، العنصر) لازم يفضل موجود بعد ما الـrun يخلص.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failclosed
+          path: |
+            failclosed.json
+            ${{ runner.temp }}/failclosed
+          retention-days: 14

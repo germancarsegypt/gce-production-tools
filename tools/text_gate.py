@@ -27,6 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ocr_check as OCR
+import handoff  # noqa: E402
 
 GATE_FIELDS = ('title', 'num')      # اللي بيتقري على الشاشة
 CONTEXT_FIELDS = ('kicker', 'sub', 'chip')
@@ -255,9 +256,15 @@ def main():
         json.dump(r, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     if r.get('error'):
         print('STOP: %s' % r['error'], file=sys.stderr)
+        handoff.emit_gate('label', {'no_error': False}, 0.0, artifact=a.video,
+                          status='failed', reasons=[str(r['error'])[:200]])
         return 4
     if r['skipped']:
         print('SKIP: %s' % r['skipped'], flush=True)
+        # «اتخطّى» مش «عدّى»: الظرف بيقول OCR ماشتغلش، والفشل مايعديش.
+        handoff.emit_gate('label', {'ocr_ran': False}, 0.0, artifact=a.video,
+                          status='blocked',
+                          reasons=['OCR اتخطّى: %s' % r['skipped']])
         return 0
     n = len(r['cards'])
     nf = len(r.get('title_frames') or [])
@@ -266,9 +273,15 @@ def main():
               'إملائية وغلطة قراية)' % nf, flush=True)
     if r['pass']:
         print('بوابة النص: %d كارت — اللي على الشاشة هو اللي كتبناه' % n, flush=True)
+        handoff.emit_gate('label', {'text_on_screen_matches': True}, 1.0,
+                          artifact=a.video)
         return 0
     bad = [c for c in r['cards']
            if any(d['gate'] and not d['pass'] for d in c['fields'].values())]
+    handoff.emit_gate('label', {'text_on_screen_matches': False}, 1.0,
+                      artifact=a.video,
+                      reasons=['كارت %s: النص اللي على الشاشة مش اللي كتبناه' % c['card']
+                               for c in bad[:10]])
     print('\nSTOP: النص اللي على الشاشة مش اللي كتبناه في %d كارت من %d' % (len(bad), n),
           file=sys.stderr)
     for c in bad:

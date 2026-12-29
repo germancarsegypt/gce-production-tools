@@ -28,6 +28,10 @@ import os
 import subprocess
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import handoff  # noqa: E402
+
 PATTERN_DEFAULT = "line_{n:03d}.wav"
 MANIFEST = "manifest.json"
 VERSION = 1
@@ -326,7 +330,10 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
     if a.build:
-        return build(a.build, a.pattern, a.force, a.lines or None)
+        rc = build(a.build, a.pattern, a.force, a.lines or None)
+        handoff.emit_gate('vo', {'manifest_built': rc == 0}, 1.0, artifact=a.build,
+                          reasons=[] if rc == 0 else ['بناء المانيفست رجع %s' % rc])
+        return rc
     if a.rebless:
         if not a.line or not a.proof:
             print("--rebless محتاج --line و--proof", file=sys.stderr)
@@ -343,6 +350,8 @@ def main():
         return 0
     ok, problems, m = verify(a.verify, a.lines or None)
     report(ok, problems, m, a.quiet)
+    handoff.emit_gate('vo', {'manifest_verified': ok}, 1.0,
+                      artifact=a.verify, reasons=list(problems or [])[:10])
     return 0 if ok else 4
 
 

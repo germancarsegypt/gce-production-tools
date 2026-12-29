@@ -18,7 +18,7 @@
 5. **مفيش أي API مدفوع:** `urllib` من المكتبة القياسية بس.
 
 المخرَج: JSON على الشاشة (و`--out` لو عايز ملف) + كود خروج 0 لو كل الجمل مدعومة،
-1 لو فيه جملة واحدة مش مدعومة، 2 لو الصفحة نفسها مش بتحمّل.
+3 لو فيه جملة واحدة مش مدعومة (RULES 42: ١ = وقعة، مش رفض)، 2 لو الصفحة نفسها مش بتحمّل.
 """
 import argparse
 import difflib
@@ -30,7 +30,10 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import handoff  # noqa: E402import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 
@@ -374,6 +377,9 @@ def main():
         if a.out:
             json.dump(out, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         print('الصفحة مش بتحمّل — مفيش حكم على أي جملة.', file=sys.stderr)
+        handoff.emit_gate('claims', {'page_fetched': False}, 0.0,
+                          artifact=info.get('final_url') or '', status='blocked',
+                          reasons=['الصفحة مش بتحمّل — مفيش حكم على أي جملة'])
         return 2
 
     for c in claims:
@@ -402,7 +408,12 @@ def main():
     print('الملف اللي اتقرا: %s · %s بايت · %s · sha256 %s'
           % (saved, info.get('bytes'), info.get('content_type'), (info.get('sha256') or '')[:16]),
           file=sys.stderr)
-    return 0 if ok else 1
+    handoff.emit_gate('claims',
+                      {'page_fetched': True, 'every_claim_supported': ok},
+                      1.0, artifact=saved or info.get('final_url') or '',
+                      reasons=['جملة مش مدعومة: %s' % (c.get('claim') or '')[:80]
+                               for c in out['claims'] if c['verdict'] != 'supported'])
+    return 0 if ok else 3
 
 
 if __name__ == '__main__':
