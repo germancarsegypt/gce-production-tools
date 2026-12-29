@@ -1,5 +1,7 @@
 # quota-router + orchestrator
 # النشر: CLOUDFLARE_API_TOKEN="$(cat /path/to/token)" npx wrangler deploy
+# وبعد كل نشر: python3 tools/worker_smoke.py  (نداء حقيقي — البناء لوحده مابيمسكش
+# متغيّر غير معرّف في مسار طلب؛ حصل فعلًا في نسخة 9d16e5be)
 name = "quota-router"
 main = "src/index.mjs"
 compatibility_date = "2026-12-01"

@@ -827,6 +827,20 @@ def check_input_audit(work):
                    else 'pass=%s stop=%s' % (rc_pass, rc_stop)}
 
 
+def check_worker_smoke(work):
+    """فحص الدخان: راوتر مش بيرد لازم يفشّل، مش يعدّي بهدوء.
+
+    الفحص ده هو اللي بيمسك متغيّر غير معرّف في مسار طلب — حاجة بوابة البناء
+    مابتمسكهاش. لو هو نفسه بيعدّي على راوتر ميت، مالهوش لازمة.
+    """
+    tool = os.path.join(HERE, 'worker_smoke.py')
+    rc_dead, out = run([tool, '--url', 'http://127.0.0.1:9', '--token', 'x',
+                        '--timeout', '5'], timeout=120)
+    rejected = rc_dead == 3
+    return {'gate': 'worker_smoke', 'rejected': rejected, 'rc_dead': rc_dead,
+            'why': 'راوتر ميت → ٣ (كل النداءات وقعت)' if rejected else (out or '')[-200:]}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -839,7 +853,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_suite_state,
           check_suite_isolation,
           check_exit_codes,
-          check_input_audit]
+          check_input_audit,
+          check_worker_smoke]
 
 
 def main():
