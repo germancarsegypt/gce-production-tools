@@ -1175,6 +1175,50 @@ def check_wer_cards_shape(work):
                        ('empty_fails', empty_fails)] if not v)}
 
 
+def check_wer_concat_dur(work):
+    """لزق الصوت: معدلات عينة مختلفة بتقصّر الملف وبتزح كل سطر.
+
+    ep40 فيه ملفات 44100 و24000. الـconcat demuxer طلّع ١٣١٫٣٠ ث بدل ١٣٦٫١٢ —
+    والتوقيتات بتتحسب من المانيفست، فالسطور الأخيرة اتقاست على صوت مش بتاعها
+    والرقم طلع ٩٤٫١٪ وهو مش كده. الفحص بيثبت إن اللزق بقى بيطابق الطول، وإن
+    الطول الغلط بيوقف بدل ما يقيس.
+    """
+    import subprocess as _sp, importlib
+    sys.path.insert(0, HERE)
+    import wer as W
+    importlib.reload(W)
+    ep = os.path.join(work, 'cc_ep')
+    vo = os.path.join(ep, 'vo')
+    os.makedirs(vo, exist_ok=True)
+    made = []
+    for i, rate in enumerate((24000, 44100, 24000), 1):
+        p = os.path.join(vo, 'line_%03d.wav' % i)
+        r = _sp.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                     'sine=frequency=440:duration=1.0:sample_rate=%d' % rate,
+                     '-ac', '1', '-c:a', 'pcm_s16le', p], capture_output=True)
+        if r.returncode != 0 or not os.path.exists(p):
+            return {'gate': 'wer_concat_dur', 'skipped': 'ffmpeg مش قادر يعمل wav'}
+        made.append(p)
+    man = {'lines': [{'n': i, 'file': os.path.basename(p), 'dur': W._dur(p) or 1.0}
+                     for i, p in enumerate(made, 1)]}
+    out = W.concat_vo(ep, man, work)
+    got, want = W._dur(out), sum(float(e['dur']) for e in man['lines'])
+    matched = got is not None and abs(got - want) <= 0.05
+    # مانيفست بيقول مدة أطول من الحقيقة = لازم يقف
+    bad = {'lines': [dict(e) for e in man['lines']]}
+    bad['lines'][0]['dur'] = float(bad['lines'][0]['dur']) + 3.0
+    refused = False
+    try:
+        W.concat_vo(ep, bad, work)
+    except RuntimeError as e:
+        refused = 'مزحوز' in str(e) or 'فرق' in str(e)
+    ok = matched and refused
+    return {'gate': 'wer_concat_dur', 'rejected': ok, 'dur_matched': matched,
+            'refused_bad_manifest': refused, 'got': got, 'want': want,
+            'why': 'الطول مطابق (%.2f ث) والمانيفست الغلط وقف' % (got or 0)
+                   if ok else 'الطول %.2f والمطلوب %.2f · وقف على الغلط: %s' % (got or 0, want, refused)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1186,7 +1230,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur,
           check_input_audit,
           check_worker_smoke]
 

@@ -194,18 +194,55 @@ def transcribe_words_router(path, backend, model, lang, tries=3):
     raise last
 
 
+def _dur(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                        "-of", "csv=p=0", path], capture_output=True, text=True)
+    try:
+        return float((r.stdout or "").strip())
+    except ValueError:
+        return None
+
+
 def concat_vo(ep, man, workdir):
-    """يلزق ملفات الصوت بترتيب السطور — النداء الواحد بيقرا الحلقة كلها."""
+    """يلزق ملفات الصوت بترتيب السطور — والطول لازم يطابق المانيفست.
+
+    **العيب اللي الملف ده بيقفله:** ملفات الصوت مش كلها بنفس معدل العينة
+    (ep40 فيها 44100 و24000). دمج معدلات مختلفة بالـconcat demuxer طلّع ملف
+    **١٣١٫٣٠ ث** بدل **١٣٦٫١٢ ث** — ٤٫٨٢ ث ناقصة. وكل توقيت سطر بيتحسب من
+    مدد المانيفست، فالنقص ده بيزح السطور تدريجيًا: السطور الأخيرة بتتقاس على
+    صوت مش بتاعها، والنتيجة رقم WER كداب (ep40 طلع ٩٤٫١٪ وهو مش كده).
+
+    الحل: كل ملف بيتوحّد لـ24k مونو الأول، وبعد اللزق الطول بيتقاس ويتقارن
+    بمجموع المانيفست — فرق أكبر من ٠٫٥٪ = وقفة، مش قياس.
+    """
+    parts = []
+    for e in man["lines"]:
+        src = os.path.join(os.path.abspath(ep), "vo", e["file"])
+        dst = os.path.join(workdir, "n_%03d.wav" % int(e["n"]))
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ac", "1",
+                            "-ar", "24000", "-c:a", "pcm_s16le", dst],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.exists(dst):
+            raise RuntimeError("مش قادر أجهّز %s: %s" % (e["file"], (r.stderr or "")[-200:]))
+        parts.append(dst)
     lst = os.path.join(workdir, "list.txt")
     with open(lst, "w", encoding="utf-8") as f:
-        for e in man["lines"]:
-            f.write("file '%s'\n" % os.path.join(os.path.abspath(ep), "vo", e["file"]))
+        for pth in parts:
+            f.write("file '%s'\n" % pth)
     out = os.path.join(workdir, "ep_concat.wav")
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
                         "-i", lst, "-ac", "1", "-ar", "24000", out],
                        capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(out):
         raise RuntimeError("مش قادر ألزق الصوت: " + (r.stderr or "")[-200:])
+    want = sum(float(e["dur"]) for e in man["lines"])
+    got = _dur(out)
+    if got is None:
+        raise RuntimeError("مش قادر أقرا طول الملف الملزوق")
+    if abs(got - want) > max(0.5, 0.005 * want):
+        raise RuntimeError("الملف الملزوق %.2f ث والمانيفست بيقول %.2f ث — "
+                           "فرق %.2f ث بيزح السطور، ومفيش قياس على صوت مزحوز"
+                           % (got, want, abs(got - want)))
     return out
 
 
