@@ -257,6 +257,12 @@ def from_ep_single(ep, model, lang):
         print(err, file=sys.stderr); raise SystemExit(2)
     backend = asr_backend()
     work = tempfile.mkdtemp(prefix="wersc_")
+    # التقسيم هنا بالمدد: كلمة على الحد بين سطرين ممكن تقع في السطر الغلط.
+    # اتقاس على s107: أتشيرد (أسرع ٢٣٪) طلع ٢١٫٣٪ كده و٢٣٫٩٪ بـ--per-line على نفس
+    # السطور — والفرق كله كان كلمات زيادة في آخر السطر («ولو» · «ولما» · «وفي»).
+    # الرقم السريع ده للمرور السريع؛ أي **مقارنة** بين صوتين تتعمل بـ--per-line.
+    print("تنبيه: تقسيم بالمدد (سريع) — كلمة على الحد ممكن تتسرّب للسطر اللي قبله. "
+          "للمقارنة بين صوتين استخدم --per-line", flush=True)
     words_ts = transcribe_words(concat_vo(ep, man, work), backend, model, lang)
     # حدود كل سطر من مدد المانيفست (نفس الترتيب اللي اتلزق بيه)
     bounds, acc = [], 0.0

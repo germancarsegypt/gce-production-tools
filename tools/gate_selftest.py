@@ -1299,6 +1299,25 @@ def check_wer_compare(work):
                        ('no_sha', refuses_no_sha), ('missing_file', missing_ok)] if not v)}
 
 
+def check_wer_split_warning(work):
+    """الوضع السريع لازم يقول إنه سريع: التقسيم بالمدد بيسرّب كلمة على الحد.
+
+    اتقاس على s107: نفس السطور، أتشيرد ٢١٫٣٪ بالوضع السريع و٢٣٫٩٪ بـ--per-line —
+    والفرق كله كلمات زيادة في آخر السطر. رقم بيتحسب بطريقة مختلفة مايتقارنش برقم
+    اتحسب بطريقة تانية.
+    """
+    src = open(os.path.join(HERE, 'wer.py'), encoding='utf-8').read()
+    warns = 'تقسيم بالمدد' in src and '--per-line' in src
+    # وفي تقرير المقارنة: لازم يقول إنه متوسط سطور مش موزون بالكلمات
+    cmp_src = open(os.path.join(HERE, 'wer_compare.py'), encoding='utf-8').read()
+    honest = 'مش موزون' in cmp_src
+    ok = warns and honest
+    return {'gate': 'wer_split_warning', 'rejected': ok, 'warns': warns, 'compare_honest': honest,
+            'why': 'الوضع السريع بيحذر · والمقارنة بتقول إنها متوسط سطور'
+                   if ok else 'ناقص: %s' % (', '.join(k for k, v in
+                       [('warns', warns), ('compare_honest', honest)] if not v))}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1310,7 +1329,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning,
           check_input_audit,
           check_worker_smoke]
 
