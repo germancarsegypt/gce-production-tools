@@ -1449,6 +1449,60 @@ def check_word_times(work):
                        ('reversed', not bad_rows), ('empty', not empty_bad)] if not v)}
 
 
+def check_card_measure(work):
+    """قياس «كارت ولا فوتاج»: لازم يفرّق الفيديو اللي فيه قطعات من الثابت.
+
+    الحكم على مكتبة فيديوهات اتعمل قبل كده على عيّنة من عائلة تانية. الأداة دي
+    بتقيس الملفات نفسها؛ ولو هي نفسها مش بتفرّق فيديو فيه ٣ مشاهد من صورة
+    واحدة، مالهاش لازمة.
+    """
+    import subprocess as _sp
+    d = os.path.join(work, 'cm')
+    os.makedirs(d, exist_ok=True)
+    # ١) فيديو فيه ٣ مشاهد (٣ ألوان × ٢ ث)
+    parts = []
+    for i, col in enumerate(('black', 'white', 'red')):
+        p = os.path.join(d, 'p%d.mp4' % i)
+        _sp.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                 'color=c=%s:s=320x240:d=2:r=10' % col, '-pix_fmt', 'yuv420p', p],
+                capture_output=True)
+        parts.append(p)
+    lst = os.path.join(d, 'l.txt')
+    open(lst, 'w').write(''.join("file '%s'\n" % p for p in parts))
+    cut = os.path.join(d, 'cuts.mp4')
+    _sp.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst,
+             '-c', 'copy', cut], capture_output=True)
+    # ٢) صورة واحدة ٦ ث
+    still = os.path.join(d, 'still.mp4')
+    _sp.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+             'color=c=blue:s=320x240:d=6:r=10', '-pix_fmt', 'yuv420p', still],
+            capture_output=True)
+    if not (os.path.exists(cut) and os.path.exists(still)):
+        return {'gate': 'card_measure', 'skipped': 'ffmpeg مش قادر يعمل فيديو اختبار'}
+    tool = os.path.join(HERE, 'card_measure.py')
+    rc1, out1 = run([tool, '--dir', d, '--json', os.path.join(work, 'cm.json')], timeout=180)
+    import json as _json
+    try:
+        rep = _json.load(open(os.path.join(work, 'cm.json'), encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        rep = {'files': []}
+    by = {r['file']: r for r in rep.get('files', [])}
+    cut_ok = by.get('cuts.mp4', {}).get('cuts', 0) >= 2
+    still_ok = by.get('still.mp4', {}).get('cuts', 99) == 0 and by.get('still.mp4', {}).get('static_pct', 0) >= 90
+    # ٣) مجلد فاضي = قياس على صفر ملف مش قياس
+    empty = os.path.join(work, 'cm_empty')
+    os.makedirs(empty, exist_ok=True)
+    rc_e, out_e = run([tool, '--dir', empty])
+    empty_fails = rc_e == 3
+    ok = cut_ok and still_ok and empty_fails
+    return {'gate': 'card_measure', 'rejected': ok, 'cuts_detected': cut_ok,
+            'still_ok': still_ok, 'empty_refused': empty_fails,
+            'why': 'فيديو ٣ مشاهد اتقاس بقطعات · والصورة الثابتة بقطعات ٠ · والمجلد الفاضي وقف'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('cuts_detected', cut_ok), ('still_ok', still_ok),
+                       ('empty_refused', empty_fails)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1460,7 +1514,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
           check_worker_smoke]
 
