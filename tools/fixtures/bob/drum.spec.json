@@ -1,0 +1,5 @@
+{
+ "parts": {"drum": {"watertight": true}, "hub": {"watertight": true, "genus": 5}, "shoe_top": {"watertight": true}},
+ "clearance": [{"a": "drum", "b": "hub", "min": 0.0005, "max": 0.005},
+               {"a": "drum", "b": "shoe_top", "min": 0.0005, "max": 0.005}]
+}

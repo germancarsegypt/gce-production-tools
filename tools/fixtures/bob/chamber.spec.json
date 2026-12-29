@@ -1,0 +1,44 @@
+{
+ "parts": {
+  "bore": {
+   "watertight": true,
+   "genus": 1
+  },
+  "piston": {
+   "watertight": true,
+   "genus": 0
+  }
+ },
+ "clearance": [
+  {
+   "a": "piston",
+   "b": "bore",
+   "min": 0.0002,
+   "max": 0.002
+  }
+ ],
+ "slide": [
+  {
+   "a": "piston",
+   "b": "valve_ex",
+   "dir": "z",
+   "dist": 0.045,
+   "min": 0.001
+  }
+ ],
+ "swing": [
+  {
+   "a": "rod",
+   "b": "bore",
+   "axis": "y",
+   "deg": 360,
+   "steps": 48,
+   "origin": [
+    0,
+    0,
+    -0.1
+   ],
+   "min": 0.0
+  }
+ ]
+}
