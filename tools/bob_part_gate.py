@@ -140,6 +140,16 @@ def main():
         if 'genus' in want:
             g = p.get('genus', 0)
             add('genus', name, g, want['genus'], g == want['genus'])
+        if 'min_thickness' in want:
+            # السُمك = أصغر بُعد في الـbbox (مش محور بعينه) — مستقل عن اتجاه المحاور.
+            # وبالـJSON الكامل مش النص المقرّب: تقريب خانتين عشريتين خلّى شمبر
+            # سمكه ١٫٥ مم يبان «سُمك صفر».
+            bb0, bb1 = p.get('bbox_min'), p.get('bbox_max')
+            th = None
+            if bb0 and bb1:
+                th = min(float(bb1[i]) - float(bb0[i]) for i in range(3))
+            ok = th is not None and th >= float(want['min_thickness'])
+            add('thickness', name, th, '>= %s' % want['min_thickness'], ok)
         if 'min_volume' in want:
             v = p.get('volume')
             add('volume', name, v, '>= %s' % want['min_volume'],
