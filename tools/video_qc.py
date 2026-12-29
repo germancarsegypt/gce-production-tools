@@ -505,4 +505,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # sys.exit: لو main رجّعت كود، من غيره بيترمي والأداة بتخرج ٠ دايمًا
+    sys.exit(main())

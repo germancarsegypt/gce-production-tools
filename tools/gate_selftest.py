@@ -811,6 +811,22 @@ def check_exit_codes(work):
             'why': '٦ أدوات كلها وقفت على مدخل مش موجود' if not bad else ' · '.join(bad)}
 
 
+def check_input_audit(work):
+    """أداة قياس البوابات نفسها: لازم تفرّق أمر بيعدّي من أمر بيوقف.
+
+    الأداة دي بتشغّل كل مرحلة في السلسلة على مدخل مش موجود وتشوف رجعت ٠ ولا لأ.
+    لو هي نفسها بتعدّي كل حاجة، كل القياس اللي بنعمله بيها كذب.
+    """
+    tool = os.path.join(HERE, 'input_audit.py')
+    rc_pass, _ = run([tool, '--probe', 'python3 -c pass'])
+    rc_stop, _ = run([tool, '--probe', 'python3 -c import sys'])
+    rejected = rc_pass == 3 and rc_stop == 0
+    return {'gate': 'input_audit', 'rejected': rejected,
+            'rc_passing_cmd': rc_pass, 'rc_stopping_cmd': rc_stop,
+            'why': 'أمر بيرجع ٠ اتصاد (٣) · أمر بيوقف عدّى (٠)' if rejected
+                   else 'pass=%s stop=%s' % (rc_pass, rc_stop)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -822,7 +838,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes]
+          check_exit_codes,
+          check_input_audit]
 
 
 def main():

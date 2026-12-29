@@ -101,4 +101,4 @@ def main():
     print("written:", a.out)
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

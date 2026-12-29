@@ -3,7 +3,7 @@
 
   python3 silence_cut.py --in video.mp4 --out video_cut.mp4 [--db -40] [--min-silence 0.35] [--pad 0.08]
 """
-import argparse, re, subprocess, tempfile, os
+import argparse, re, subprocess, tempfile, os, sys
 
 def detect(path, db, min_sil):
     p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path,
@@ -56,4 +56,4 @@ def main():
     print("written %s (%.2fs, saved %.2fs)" % (a.out, float(out), total - float(out)))
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
