@@ -685,7 +685,18 @@ def main():
         tw = sum(r['ref_words'] for r in rows)
         te = sum(r['errors'] for r in rows)
         ten = sum(r.get('errors_named', r['errors']) for r in rows)
+        # بصمة السكربت اللي اتقاس عليه — من غيرها مقارنة رقمين مش مقارنة:
+        # ممكن يكونوا اتحسبوا على نصين مختلفين والفرق يبان كأنه فرق صوت.
+        script_sha = None
+        if a.ep:
+            try:
+                import vo_manifest as _VM
+                script_sha = (_VM._load(a.ep)[0] or {}).get('script_sha256')
+            except Exception:  # noqa: BLE001
+                script_sha = None
         receipt = {'ref_words': tw, 'errors': te, 'wer': (te / tw) if tw else None,
+                   'script_sha256': script_sha, 'num_norm': bool(NUM_NORM),
+                   'episode': os.path.basename(a.ep.rstrip('/')) if a.ep else None,
                    'errors_named': ten, 'wer_named': (ten / tw) if tw else None,
                    'worst_line': max((r['wer'] for r in rows if r['wer'] is not None), default=None),
                    'lines': len(rows), 'gate': 'fail' if rc == 3 else 'pass',

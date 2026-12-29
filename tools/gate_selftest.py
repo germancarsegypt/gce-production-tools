@@ -1255,6 +1255,45 @@ def check_wer_num_norm(work):
                        ('self_test', self_test)] if not v)}
 
 
+def check_wer_compare(work):
+    """مقارنة صوتين: لازم ترفض مقارنة رقمين على نصين مختلفين.
+
+    «٣١٫٦٪ كتير ولا قليل؟» سؤال مالوش جواب لوحده. الجواب بيجي من نفس الحلقة على
+    صوتين. ولو السكربتين مختلفين، الفرق بين الرقمين فرق **نص** مش فرق صوت —
+    والرقم ده أخطر من مفيش رقم.
+    """
+    import json as _json
+    def rec(script, wer, card_wer):
+        return {'wer': wer, 'ref_words': 100, 'lines': len(card_wer), 'model': 'm',
+                'script_sha256': script, 'num_norm': True,
+                'rows': [{'card': i + 1, 'wer': w} for i, w in enumerate(card_wer)]}
+    pa = os.path.join(work, 'wa.json')
+    pb = os.path.join(work, 'wb.json')
+    pc = os.path.join(work, 'wc.json')
+    pd = os.path.join(work, 'wd.json')
+    _json.dump(rec('aaa', 0.30, [0.2, 0.4]), open(pa, 'w', encoding='utf-8'))
+    _json.dump(rec('aaa', 0.36, [0.5, 0.22]), open(pb, 'w', encoding='utf-8'))
+    _json.dump(rec('bbb', 0.20, [0.1, 0.3]), open(pc, 'w', encoding='utf-8'))
+    _json.dump({'wer': 0.5, 'rows': []}, open(pd, 'w', encoding='utf-8'))
+    tool = os.path.join(HERE, 'wer_compare.py')
+    rc_ok, out_ok = run([tool, '--a', pa, '--b', pb])
+    compares = rc_ok == 0 and 'الفرق' in (out_ok or '') and 'سطر' in (out_ok or '')
+    rc_diff, _ = run([tool, '--a', pa, '--b', pc])
+    refuses_other_script = rc_diff == 3
+    rc_nosha, _ = run([tool, '--a', pa, '--b', pd])
+    refuses_no_sha = rc_nosha == 3
+    rc_missing, _ = run([tool, '--a', pa, '--b', os.path.join(work, 'nope.json')])
+    missing_ok = rc_missing == 2
+    ok = compares and refuses_other_script and refuses_no_sha and missing_ok
+    return {'gate': 'wer_compare', 'rejected': ok, 'compares': compares,
+            'other_script': refuses_other_script, 'no_sha': refuses_no_sha,
+            'missing_file': missing_ok,
+            'why': 'بيقارن نفس السكربت · بيرفض سكربت تاني · وبيرفض إيصال بلا بصمة'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('compares', compares), ('other_script', refuses_other_script),
+                       ('no_sha', refuses_no_sha), ('missing_file', missing_ok)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1266,7 +1305,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare,
           check_input_audit,
           check_worker_smoke]
 
