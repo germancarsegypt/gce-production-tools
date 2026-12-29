@@ -37,7 +37,7 @@ jobs:
             tesseract-ocr tesseract-ocr-ara
           python3 -m pip install -q --upgrade pip
           python3 -m pip install -q numpy opencv-python-headless pillow videohash
-          sudo mkdir -p /downloads && sudo chmod 777 /downloads
+          sudo mkdir -p /downloads/gce_state && sudo chmod -R 777 /downloads
           sudo mkdir -p /workspace/tessdata && sudo chmod 777 /workspace/tessdata
           for L in ara eng; do
             sudo curl -fsSL -o "/workspace/tessdata/$L.traineddata" \
@@ -56,6 +56,11 @@ jobs:
       # --path . صريح: الأداة معندهاش وضع افتراضي، والنداء العريان بيرجع كود ٢
       # («استخدام غلط») — وده بيبان في CI كأنه فحص نجح وهو ماشتغلش. اتلقطت في
       # كلون نضيف قبل الدفع، مش على مكنة اللي كتبها.
+      # بوابات النشر (الإفصاح + الجدولة) كانت على بوكس وكيل النشر بس. لو البوكس
+      # وقف، الحماية اللي بتمنع فيديو يطلع من غير إفصاح AI بتقف معاه.
+      - name: بوابات النشر — الاختبار السلبي
+        run: python3 tools/gates_selftest.py
+
       - name: مفيش سر في الشجرة
         run: python3 tools/secret_scan.py --path .
 
