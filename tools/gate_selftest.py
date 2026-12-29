@@ -1100,6 +1100,44 @@ def check_wer_receipt(work):
                        ('unwritable_fails', unwritable_fails), ('in_sidecars', in_sidecars)] if not v)}
 
 
+def check_wer_ref(work):
+    """المرجع: نص مختصر على الشاشة مش هو النص اللي اتسجّل.
+
+    لو الكروت مختصرة عن السكربت، والقياس اتعمل عليها، فرق النص بيتحسب غلط في
+    السمع — رقم كداب على سطور سليمة. الفحص بيأكد إن الأداة بتلقط ده وبتقول
+    أنهي سطور، وإنها بتقبل المصدر الصح.
+    """
+    import json as _json, hashlib as _hl
+    def h(t):
+        return _hl.sha256(t.strip().encode('utf-8')).hexdigest()
+    spoken = ['السطر الأول كامل', 'السطر التاني كامل', 'السطر التالت كامل']
+    man = {'version': 1, 'script_sha256': h('\n'.join(spoken)),
+           'lines': [{'n': i + 1, 'file': 'line_%03d.wav' % (i + 1), 'dur': 2.0,
+                      'sha256': 'x', 'text_sha256': h(t)} for i, t in enumerate(spoken)]}
+    mp = os.path.join(work, 'man.json')
+    _json.dump(man, open(mp, 'w', encoding='utf-8'), ensure_ascii=False)
+    cards = os.path.join(work, 'cards.csv')
+    with open(cards, 'w', encoding='utf-8', newline='') as f:
+        f.write('n,title,sub\n1,أ,السطر الأول كامل\n2,ب,السطر التاني مختصر\n3,ج,السطر التالت كامل\n')
+    lines = os.path.join(work, 'lines_vo.txt')
+    with open(lines, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(spoken) + '\n')
+    tool = os.path.join(HERE, 'wer_ref.py')
+    rc_c, out_c = run([tool, '--manifest', mp, '--cards', cards])
+    cards_caught = rc_c == 3 and '2' in (out_c or '')
+    rc_l, out_l = run([tool, '--manifest', mp, '--cards', cards, '--lines', lines])
+    lines_wins = rc_l == 0 and 'lines' in (out_l or '')
+    rc_n, _ = run([tool, '--manifest', mp])
+    no_source = rc_n == 2
+    ok = cards_caught and lines_wins and no_source
+    return {'gate': 'wer_ref', 'rejected': ok, 'cards_caught': cards_caught,
+            'lines_wins': lines_wins, 'no_source': no_source,
+            'why': 'الكروت المختصرة اتقفشت (سطر ٢) والسكربت الكامل عدّى'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('cards_caught', cards_caught), ('lines_wins', lines_wins),
+                       ('no_source', no_source)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1111,7 +1149,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref,
           check_input_audit,
           check_worker_smoke]
 
