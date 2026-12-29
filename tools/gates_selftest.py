@@ -15,11 +15,13 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 LABEL = os.path.join(REPO, 'gates', 'label_gate.py')
+PRICE = os.path.join(REPO, 'gates', 'check_price_import.py')
 SCHED = os.path.join(REPO, 'gates', 'sched_gate.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
@@ -42,7 +44,7 @@ def expect(name, cmd, want_rc, want_text):
 
 
 def main():
-    if not os.path.isfile(LABEL) or not os.path.isfile(SCHED):
+    if not (os.path.isfile(LABEL) and os.path.isfile(SCHED) and os.path.isfile(PRICE)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -92,6 +94,28 @@ def main():
             ('sched: هاشتاج قليل يرفض', dict(base, caption=base['caption'].replace('#a #b #c', '#a')),
              3, 'hashtags'),
         ]
+        # ---- check_price_import (بلا أسعار وبلا كلام استيراد) ----
+        ep = tempfile.mkdtemp(prefix='price_ep_')
+        made.append(ep)
+
+        def price_case(name, body, want_rc, want_text):
+            f = os.path.join(ep, 'script.txt')
+            if body is None:
+                if os.path.exists(f):
+                    os.remove(f)
+            else:
+                open(f, 'w', encoding='utf-8').write(body)
+            expect(name, [PRICE, ep], want_rc, want_text)
+
+        price_case('price: سكربت نضيف يعدّي', 'الفرامل بتسخن والسائل بيغلي.\nالعداد مش بيقول.', 0, 'PASS')
+        price_case('price: كلمة «سعر» ترفض', 'سعر الطنبورة مش غالي.\nسطر تاني.', 1, 'FAIL')
+        price_case('price: «جنيه» ترفض', 'القطعة بقت بـ٢٠٠ جنيه.\nسطر تاني.', 1, 'FAIL')
+        price_case('price: «استيراد» ترفض', 'الكلام ده عن استيراد القطع.\nسطر تاني.', 1, 'FAIL')
+        price_case('price: «جمارك» ترفض', 'الجمارك بتزوّد التكلفة.', 1, 'FAIL')
+        price_case('price: «السعرات» استثناء ويعدّي', 'السعرات الحرارية مش لها علاقة.', 0, 'PASS')
+        price_case('price: ملف غايب = MISSING_INPUT مش نجاح', None, 2, 'MISSING_INPUT')
+        price_case('price: ملف فاضي = MISSING_INPUT', '', 2, 'MISSING_INPUT')
+
         for name, post, want_rc, want_text in cases:
             p = '/tmp/sched_case.json'
             json.dump({'posts': [post]}, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -99,7 +123,9 @@ def main():
             expect(name, [SCHED, p], want_rc, want_text)
     finally:
         for f in made:
-            if os.path.exists(f):
+            if os.path.isdir(f):
+                shutil.rmtree(f, ignore_errors=True)
+            elif os.path.exists(f):
                 os.remove(f)
         if os.path.exists(LOG):
             os.remove(LOG)
