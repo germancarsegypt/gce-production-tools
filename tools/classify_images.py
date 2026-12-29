@@ -57,6 +57,9 @@ def main():
                 f = feats(p)
                 if f:
                     rows.append({'name': n, 'path': p, 'class': classify(f), **f})
+    if not rows:
+        print('مفيش صور في %s — الأداة ماعدّتش على حاجة' % a.inp)
+        return 2
     c = collections.Counter(r['class'] for r in rows)
     summary = {'images': len(rows), 'classes': dict(c)}
     print(json.dumps(summary, ensure_ascii=False, indent=1))
@@ -65,4 +68,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # sys.exit مهم: من غيره كل return من main() بيترمي، والأداة بتخرج ٠
+    # دايمًا — يعني كل قرار جواها مالوش أي أثر على اللي بيناديها.
+    sys.exit(main())

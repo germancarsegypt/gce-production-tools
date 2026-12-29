@@ -190,6 +190,9 @@ def main():
         vids += [l.strip() for l in open(a.list, encoding='utf-8') if l.strip()]
     if not vids:
         sys.exit('need --video or --list')
+    gone = [v for v in vids if not os.path.exists(v)]
+    if gone:
+        sys.exit('مش موجود: %s — مفيش فيديو يعني مفيش حكم' % '، '.join(gone[:3]))
     tmp = tempfile.mkdtemp()
     report = []
     for v in vids:
@@ -217,4 +220,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # sys.exit مهم: من غيره كل return من main() بيترمي، والأداة بتخرج ٠
+    # دايمًا — يعني كل قرار جواها مالوش أي أثر على اللي بيناديها.
+    sys.exit(main())

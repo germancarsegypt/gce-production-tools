@@ -786,6 +786,31 @@ def check_suite_isolation(work):
                    % (rc_dirty, rc_reuse, rc_fresh, (out or '')[-140:])}
 
 
+def check_exit_codes(work):
+    """أدوات بتاخد قرار ومش بترجّعه: `main()` من غير `sys.exit` = خروج ٠ دايمًا.
+
+    ست أدوات كانت بتنادي `main()` وتنسى `sys.exit`، فكل `return 2` جواها كان
+    بيترمي. يعني السلسلة تشوفها «OK» وهي ماعدّتش على أي حاجة، وأي خطوة بتعتمد
+    على كود خروجها مابتعرفش أبدًا إنها وقفت.
+    """
+    GONE = os.path.join(work, 'nope-xyz')
+    cases = [
+        ('motion_fix.py', ['--in', GONE, '--out', os.path.join(work, 'x1.json'), 'detect']),
+        ('gate_freeze.py', [GONE, '--json', os.path.join(work, 'x2.json')]),
+        ('repair_batch.py', ['--in', GONE, '--out', os.path.join(work, 'x3.json')]),
+        ('classify_images.py', ['--in', GONE]),
+        ('audio_fix.py', ['fix', '--in', GONE, '--out', os.path.join(work, 'x4')]),
+        ('archive_audit.py', ['--video', GONE]),
+    ]
+    bad = []
+    for tool, args in cases:
+        rc, out = run([os.path.join(HERE, tool)] + args, timeout=120)
+        if rc == 0:
+            bad.append('%s رجع ٠ على مدخل مش موجود' % tool)
+    return {'gate': 'exit_codes', 'rejected': not bad, 'tools': len(cases),
+            'why': '٦ أدوات كلها وقفت على مدخل مش موجود' if not bad else ' · '.join(bad)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -796,7 +821,8 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_source_gate,
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
-          check_suite_isolation]
+          check_suite_isolation,
+          check_exit_codes]
 
 
 def main():

@@ -47,6 +47,10 @@ def main():
     ap.add_argument('--workers', type=int, default=8)
     a = ap.parse_args()
     files = collect(a.inp)
+
+    if not files:
+        print("مفيش ملفات في %s — الأداة ماعدّتش على حاجة" % a.inp)
+        return 2
     print(f'{len(files)} files')
     res = []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
@@ -67,4 +71,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # sys.exit مهم: من غيره كل return من main() بيترمي، والأداة بتخرج ٠
+    # دايمًا — يعني كل قرار جواها مالوش أي أثر على اللي بيناديها.
+    sys.exit(main())

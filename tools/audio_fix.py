@@ -205,6 +205,10 @@ def main():
     ap.add_argument('--limit', type=int, default=0)
     a = ap.parse_args()
     files = collect(a.inp)
+
+    if not files:
+        print("مفيش ملفات في %s — الأداة ماعدّتش على حاجة" % المسار)
+        return 2
     if a.limit:
         files = files[:a.limit]
     print(f'{len(files)} files', flush=True)
@@ -251,4 +255,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # sys.exit مهم: من غيره كل return من main() بيترمي، والأداة بتخرج ٠
+    # دايمًا — يعني كل قرار جواها مالوش أي أثر على اللي بيناديها.
+    sys.exit(main())
