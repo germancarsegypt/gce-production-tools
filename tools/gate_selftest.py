@@ -1318,6 +1318,37 @@ def check_wer_split_warning(work):
                        [('warns', warns), ('compare_honest', honest)] if not v))}
 
 
+def check_wer_brief(work):
+    """التقرير المختصر: الحلقة وأسوأ ٣ سطور، أو «نضيفة» — والعتبة = إعادة تسجيل.
+
+    الـWER مش مسابقة بين أصوات؛ هو بيمسك سطر مش مفهوم. عشان كده المخرج الافتراضي
+    مالوش جدول: رقم الحلقة وأسوأ ٣، وفوق العتبة يعني **اتسمع تاني**.
+    """
+    import importlib
+    sys.path.insert(0, HERE)
+    import wer as W
+    importlib.reload(W)
+    clean = [{'card': 1, 'wer': 0.1, 'errors': 1, 'ref_words': 10},
+             {'card': 2, 'wer': 0.2, 'errors': 2, 'ref_words': 10}]
+    txt_c, rc_c = W.brief(clean, 'ep1', 'm')
+    clean_says = rc_c == 0 and 'نضيفة' in txt_c
+    bad = clean + [{'card': 7, 'wer': 0.5, 'errors': 5, 'ref_words': 10},
+                   {'card': 9, 'wer': 0.4, 'errors': 4, 'ref_words': 10},
+                   {'card': 11, 'wer': 0.35, 'errors': 4, 'ref_words': 11}]
+    txt_b, rc_b = W.brief(bad, 'ep1', 'm')
+    flags = rc_b == 3 and 'اتسمع تاني: 3' in txt_b and 'سطر 7' in txt_b
+    # الحد بالظبط بيتحسب (>=) — السطر ١١ عند ٠٫٣٥ لازم يتحسب
+    edge = W.brief([{'card': 3, 'wer': 0.35, 'errors': 4, 'ref_words': 11}], 'ep1', 'm')
+    boundary = edge[1] == 3
+    ok = clean_says and flags and boundary
+    return {'gate': 'wer_brief', 'rejected': ok, 'clean_says': clean_says,
+            'flags_worst': flags, 'boundary': boundary,
+            'why': 'نضيفة · أسوأ ٣ بأرقامهم · والحد بالظبط بيتحسب'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('clean_says', clean_says), ('flags_worst', flags),
+                       ('boundary', boundary)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1329,7 +1360,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief,
           check_input_audit,
           check_worker_smoke]
 

@@ -445,6 +445,34 @@ def one_pair(ref_text, hyp_text, names=None):
     return row
 
 
+LINE_REDO = 0.35   # فوق كده السطر «اتسمع تاني» — مش نص يتعدّل
+
+
+def brief(rows, ep, model, threshold=LINE_REDO):
+    """التقرير اللي بيتقرا فعلًا: الحلقة + أسوأ ٣ سطور، أو «نضيفة».
+
+    الـWER مش مسابقة بين أصوات — هو بيمسك **سطر مش مفهوم**. عشان كده المخرج
+    الافتراضي مالوش أرقام لكل سطر: رقم الحلقة، وأسوأ ٣ بأرقامهم، وخلاص.
+    فوق العتبة = **إعادة تسجيل**، مش تعديل نص: التفريغ بيمسك النطق، وتغيير النص
+    عشان الرقم ينزل هو الغلط اللي إحنا بنحاربه.
+
+    بيرجّع (نص التقرير, كود الخروج): ٠ نضيفة · ٣ فيه سطر محتاج إعادة.
+    """
+    ranked = sorted((r for r in rows if r.get('wer') is not None),
+                    key=lambda r: r['wer'], reverse=True)
+    bad = [r for r in ranked if r['wer'] >= threshold]
+    head = '%s · %d سطر · WER %s · %s' % (
+        ep or '—', len(rows),
+        '—' if not rows or rows[0].get('wer') is None else '%.1f%%' % (
+            sum(r['errors'] for r in rows) / max(1, sum(r['ref_words'] for r in rows)) * 100),
+        model)
+    if not bad:
+        return head + ' · نضيفة', 0
+    worst = ' · '.join('سطر %s (%.0f%%)' % (r.get('card', '?'), r['wer'] * 100)
+                       for r in ranked[:3])
+    return head + '\nاتسمع تاني: %d سطر · أسوأ ٣: %s' % (len(bad), worst), 3
+
+
 def floor_check(path, model, lang, max_age_days):
     """الأرضية: هل رقم المرجع موجود، وبيخص نفس الصوت ونفس الموديل، ولسه جديد؟
 
@@ -646,6 +674,10 @@ def main():
                     help='كام نقطة فوق الأرضية تتحسب طبيعية (افتراضي 0.05)')
     ap.add_argument('--floor-max-age', type=float, default=30.0,
                     help='أقصى عمر للأرضية بالأيام قبل ما تتحسب قديمة (افتراضي 30)')
+    ap.add_argument('--brief', action='store_true',
+                    help='تقرير مختصر: الحلقة + أسوأ ٣ سطور، أو «نضيفة» (خروج ٣ لو فيه سطر محتاج إعادة)')
+    ap.add_argument('--redo-above', type=float, default=LINE_REDO,
+                    help='عتبة «اتسمع تاني» للسطر (افتراضي %.2f)' % LINE_REDO)
     ap.add_argument('--no-num-norm', action='store_true',
                     help='اقفل تطبيع الأرقام (السكربت بالحروف والتفريغ بالأرقام)')
     ap.add_argument('--no-names', action='store_true',
@@ -675,8 +707,18 @@ def main():
     if a.pairs:
         rows = [one_pair(p['ref'], p['hyp'], names) for p in json.load(open(a.pairs, encoding='utf-8'))]
     elif a.ep:
-        rows = (from_ep(a.ep, a.model, a.lang, a.interval) if a.per_line
-                else from_ep_single(a.ep, a.model, a.lang))
+        try:
+            rows = (from_ep(a.ep, a.model, a.lang, a.interval) if a.per_line
+                    else from_ep_single(a.ep, a.model, a.lang))
+        except RuntimeError as e:
+            # حد المعدل/الحد اليومي مش عيب في الأداة — رفض واضح برسالة، مش traceback.
+            msg = str(e)
+            if 'per day' in msg or 'Rate limit' in msg:
+                print('GATE: حد Groq اليومي خلص (١٠٠ طلب/يوم لكل مؤسسة) — '
+                      'مفيش قياس النهاردة. الرسالة: %s' % msg[:200], file=sys.stderr)
+            else:
+                print('GATE: التفريغ فشل — %s' % msg[:300], file=sys.stderr)
+            return 2
     elif a.vo and a.text:
         rows = from_vo(a.vo, a.text, a.model, a.lang)
     elif a.cards and a.audio:
@@ -686,7 +728,25 @@ def main():
             print('مفيش كارت بالرقم %s' % a.line, file=sys.stderr); raise SystemExit(2)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
+    if a.brief:
+        txt, rc_b = brief(rows, os.path.basename((a.ep or '').rstrip('/')) or a.ep,
+                          a.model, a.redo_above)
+        print(txt, flush=True)
+        if a.out:
+            bad = _write_receipt(rows, a, rc_b)
+            if bad:
+                return bad
+        return rc_b
     rc = report(rows, a.max_wer, a.json, a.max_line_wer, floor, a.floor_wiggle)
+    if a.out:
+        bad = _write_receipt(rows, a, rc)
+        if bad:
+            return bad
+    return rc
+
+
+def _write_receipt(rows, a, rc):
+    """الإيصال في مكان واحد — الوضع المختصر والكامل بيكتبوا نفس الشكل."""
     if a.out:
         tw = sum(r['ref_words'] for r in rows)
         te = sum(r['errors'] for r in rows)
@@ -719,7 +779,7 @@ def main():
             print('GATE: ماقدرتش أكتب إيصال WER في %s: %s — الرقم مش متسجل'
                   % (a.out, e), file=sys.stderr, flush=True)
             return 2
-    return rc
+    return None
 
 
 if __name__ == '__main__':
