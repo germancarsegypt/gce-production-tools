@@ -22,7 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 LABEL = os.path.join(REPO, 'gates', 'label_gate.py')
 PRICE = os.path.join(REPO, 'gates', 'check_price_import.py')
-SCHED = os.path.join(REPO, 'gates', 'sched_gate.py')
+SCHED = os.path.join(REPO, 'gates', 'legacy', 'sched_gate_publisher.py')
+SLOTS = os.path.join(REPO, 'tools', 'sched_gate.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -44,7 +45,7 @@ def expect(name, cmd, want_rc, want_text):
 
 
 def main():
-    if not (os.path.isfile(LABEL) and os.path.isfile(SCHED) and os.path.isfile(PRICE)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -115,6 +116,24 @@ def main():
         price_case('price: «السعرات» استثناء ويعدّي', 'السعرات الحرارية مش لها علاقة.', 0, 'PASS')
         price_case('price: ملف غايب = MISSING_INPUT مش نجاح', None, 2, 'MISSING_INPUT')
         price_case('price: ملف فاضي = MISSING_INPUT', '', 2, 'MISSING_INPUT')
+
+        # ---- tools/sched_gate.py (الجدول/السلوتس — الطبقة الأساسية) ----
+        import json as _json
+        sd = tempfile.mkdtemp(prefix='slots_')
+        made.append(sd)
+        good = os.path.join(sd, 'slots.json')
+        _json.dump({'slots': ['21:00', '21:25'], 'days': {'2027-01-06': ['21:00']}},
+                   open(good, 'w', encoding='utf-8'))
+        expect('slots: ملف سليم يعدّي', [SLOTS, '--path', good], 0, 'سلوت')
+        _json.dump({'slots': ['21:00', '21:00'], 'days': {}}, open(good, 'w', encoding='utf-8'))
+        expect('slots: سلوت مكرر يرفض', [SLOTS, '--path', good], 3, 'مكررة')
+        _json.dump({'slots': ['21:00'], 'days': {'2027-01-06': ['23:00']}},
+                   open(good, 'w', encoding='utf-8'))
+        expect('slots: وقت مش من القايمة يرفض', [SLOTS, '--path', good], 3, 'مش من قايمة')
+        open(good, 'w', encoding='utf-8').write('{مش JSON')
+        expect('slots: مش JSON يرفض', [SLOTS, '--path', good], 3, 'JSON')
+        # ملف غايب = مفيش مدخل (٢) مش رفض — والظرف بيقول كده.
+        expect('slots: ملف غايب = مفيش مدخل', [SLOTS, '--path', os.path.join(sd, 'nope.json')], 2, 'مفيش')
 
         for name, post, want_rc, want_text in cases:
             p = '/tmp/sched_case.json'
