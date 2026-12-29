@@ -8,7 +8,9 @@ Busy means any video already sits in that exact minute: a scheduled publishAt
 """
 import json, sys, subprocess, urllib.request, urllib.parse, datetime, os
 
-STATE = '/downloads/gce_state'
+# المسار من البيئة، والافتراضي هو مسار البوكس — عشان التحويل ما يغيّرش سلوك
+# البوكس لو المتغير مش متظبط.
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
 
 def token():
     for attempt in (1, 2):

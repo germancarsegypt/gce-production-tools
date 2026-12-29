@@ -7,6 +7,10 @@ Writes/appends JSON lines to --out. Prints a one-line verdict per file.
 import json, os, re, subprocess, sys
 
 VID = {'.mp4', '.mov', '.mkv', '.m4v'}
+# **الحذر:** gate1 بينادي slot_check وdupcheck بمسار مطلق جوّه subprocess. لو
+# المسار اتغيّر في مكان واتساب في التاني، السلسلة بتتكسر بصمت. الاتنين من نفس
+# المتغير، والافتراضي هو مسار البوكس.
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
 GATE_VF = 'freezedetect=n=0.0005:d=1.5'
 
 def run(cmd, timeout=900):
@@ -92,7 +96,7 @@ def gate(path, slot=None, date=None, dims_only=False):
     chk('slot_date_given', bool(date), date)
     if date and slot:
         try:
-            sp = subprocess.run(['python3', '/downloads/gce_state/slot_check.py',
+            sp = subprocess.run(['python3', os.path.join(STATE, 'slot_check.py'),
                                  f'--date={date}', f'--slot={slot}'],
                                 capture_output=True, text=True, timeout=180)
             sc = json.loads(sp.stdout.strip().splitlines()[-1])
@@ -140,7 +144,7 @@ def gate(path, slot=None, date=None, dims_only=False):
         chk('encode_ssim', ssim >= 0.98, ssim)
     dup = None
     try:
-        dp = subprocess.run(['python3', '/downloads/gce_state/dupcheck.py', path,
+        dp = subprocess.run(['python3', os.path.join(STATE, 'dupcheck.py'), path,
                              '--frames', '9', '--json'],
                             capture_output=True, text=True, timeout=900)
         dup = json.loads(dp.stdout.strip().splitlines()[-1])

@@ -25,7 +25,8 @@ import subprocess
 import sys
 import tempfile
 
-INDEX = '/downloads/gce_state/archive_index.tsv'
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
+INDEX = os.path.join(STATE, 'archive_index.tsv')
 ROOTS = ['/downloads']
 VID = ('.mp4', '.mov', '.mkv', '.m4v')
 FRAME_W = 320
@@ -117,7 +118,7 @@ def ssim_pair(a, b):
 # dark background and the same text position, so two unrelated episodes sit at
 # 0.80-0.90. The content is in the speech. So the verdict is decided on the
 # transcript, and the frame number is printed as an indicator only.
-TEXT_CACHE = '/downloads/gce_state/transcripts'
+TEXT_CACHE = os.path.join(STATE, 'transcripts')
 TEXT_FAIL = 0.6   # at or above this the two are the same episode
 TEXT_PASS = 0.3   # below this the content is different
 
@@ -185,7 +186,7 @@ def text_similarity(a, b):
 def main(argv):
     if len(argv) < 2:
         print('usage: dupcheck.py <file> [--frames N] [--dur-tol S] [--json]')
-        return 1
+        return 3
     path = argv[1]
     n = 10
     tol = 1.0
@@ -197,11 +198,11 @@ def main(argv):
             tol = float(argv[i + 1])
     if not os.path.isfile(path):
         print(f'error: {path} not found')
-        return 1
+        return 3
     dur = probe_duration(path)
     if not dur:
         print(f'error: cannot read duration of {path}')
-        return 1
+        return 3
 
     index = load_index()
     cands = [(p, d, s) for p, d, s in index
@@ -225,7 +226,7 @@ def main(argv):
     mine = grab_frames(path, times, tmp, 'new')
     if len(mine) < 3:
         print('error: could not extract frames from the new master')
-        return 1
+        return 3
 
     # Stage 1 - cheap screen on a third of the frames, so a 44 s master is not
     # compared frame by frame against every short in the archive.

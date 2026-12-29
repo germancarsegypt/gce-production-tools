@@ -43,8 +43,9 @@ def run(cmd):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
-def expect(name, cmd, want_rc, want_text):
-    rc, out = run(cmd)
+def expect(name, cmd, want_rc, want_text, env=None):
+    r = subprocess.run([sys.executable] + cmd, capture_output=True, text=True, env=env)
+    rc, out = r.returncode, (r.stdout or '') + (r.stderr or '')
     ok = rc == want_rc and (want_text in out)
     rows.append({'case': name, 'want_rc': want_rc, 'rc': rc,
                  'want_text': want_text, 'got': out.strip().splitlines()[-1][:120] if out.strip() else '',
@@ -168,9 +169,29 @@ def main():
         expect('prep_audio: من غير مدخل يرفض', [PA], 3, 'usage')
         expect('prep_audio: ٢٤ كيلو هرتز يرفض', [PA, '/tmp/gates_a24.wav', '--check-only'], 2, 'in_rate')
         expect('prep_audio: ٤٨ كيلو هرتز يعدّي', [PA, '/tmp/gates_a48.wav', '--check-only'], 0, 'ok')
-        expect('dupcheck: ملف غايب = خطأ', [DC, '/tmp/gates_nope.mp4'], 1, 'not found')
+        expect('dupcheck: ملف غايب = ٣ مش ١', [DC, '/tmp/gates_nope.mp4'], 3, 'not found')
         expect('slot_check: من غير مدخل يرفض', [SC], 2, 'usage')
         expect('gate1: ملف غايب يرفض', [G1, '/tmp/gates_nope.mp4'], 3, 'exists')
+
+        # ---- GCE_STATE: المسار من البيئة مش من نص ثابت ----
+        st = tempfile.mkdtemp(prefix='state_')
+        made.append(st)
+        for f in ('slot_check.py', 'dupcheck.py', 'gate1.py'):
+            shutil.copy(os.path.join(REPO, 'gates', f), st)
+        open(os.path.join(st, 'archive_index.tsv'), 'w', encoding='utf-8').write('')
+        env = dict(os.environ, GCE_STATE=st)
+        clip = '/tmp/gates_clip.mp4'
+        if not os.path.exists(clip):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                            'testsrc=size=160x90:rate=10:duration=1', '-pix_fmt', 'yuv420p', clip],
+                           capture_output=True, text=True)
+            made.append(clip)
+        # الدليل إن المسار اتقرا من البيئة: رسالة الخطأ بتسمّي access.json جوّه
+        # المسار المؤقت، مش مسار البوكس.
+        expect('GCE_STATE: الحالة بتتقرا من المسار المؤقت',
+               [os.path.join(st, 'slot_check.py'), '--date=2027-01-01', '--slot=21:00'],
+               3, st + '/access.json', env=env)
+
 
         for name, post, want_rc, want_text in cases:
             p = '/tmp/sched_case.json'
@@ -194,7 +215,7 @@ def main():
 
     bad = [r for r in rows if not r['ok']]
     for r in rows:
-        print('  %-34s متوقع %d · طلع %d  %s' % (r['case'], r['want_rc'], r['rc'],
+        print('  %-34s متوقع %s · طلع %s  %s' % (r['case'], r['want_rc'], r['rc'],
                                                  'عدّى' if r['ok'] else 'فشل — ' + r['got']))
     print('%d حالة · %d عدّت · %d فشلت' % (len(rows), len(rows) - len(bad), len(bad)))
     return 3 if bad else 0
