@@ -1417,6 +1417,38 @@ def check_wer_stale(work):
                        ('not_measured', not_measured)] if not v)}
 
 
+def check_word_times(work):
+    """توقيت الكلمة: الشكل المتفق عليه، والثقة من مكانها الصح.
+
+    Groq بيرجّع `words: [{word,start,end}]` بلا ثقة، والمقاطع لوحدها فيها
+    `avg_logprob` بلا توقيت كلمة — والاتنين في نداء واحد مش شغالين. الفحص بيثبت
+    إن الصفوف بتطلع بالشكل المتفق عليه وإن الثقة مش بتتخترع.
+    """
+    import importlib, math
+    sys.path.insert(0, HERE)
+    import word_times as WT
+    importlib.reload(WT)
+    words = [{'word': ' عربية', 'start': 0.0, 'end': 0.44},
+             {'word': 'عائلية', 'start': 0.44, 'end': 0.88}]
+    segs = [{'start': 0.0, 'end': 3.3, 'avg_logprob': -0.0769}]
+    rows = WT.build_rows(words, segs)
+    shape = all(set(r) == {'w', 'start', 'end', 'conf'} for r in rows)
+    conf_from_seg = bool(rows) and abs(rows[0]['conf'] - round(math.exp(-0.0769), 3)) < 1e-6
+    no_conf = WT.build_rows(words, [])[0]['conf'] is None
+    ok_rows, _ = WT.check_rows(rows)
+    bad_rows, _bad_why = WT.check_rows([{'w': 'أ', 'start': 2.0, 'end': 1.0, 'conf': None}])
+    empty_bad, _ = WT.check_rows([])
+    ok = bool(shape and conf_from_seg and no_conf and ok_rows and not bad_rows and not empty_bad)
+    return {'gate': 'word_times', 'rejected': ok, 'shape': shape, 'conf_from_segment': conf_from_seg,
+            'conf_null_without_segments': no_conf, 'valid_passes': ok_rows,
+            'reversed_refused': not bad_rows, 'empty_refused': not empty_bad,
+            'why': 'الشكل {w,start,end,conf} · الثقة من المقطع · توقيت مقلوب وفاضي مرفوضين'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('shape', shape), ('conf_from_segment', conf_from_seg),
+                       ('conf_null', no_conf), ('valid', ok_rows),
+                       ('reversed', not bad_rows), ('empty', not empty_bad)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1428,7 +1460,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times,
           check_input_audit,
           check_worker_smoke]
 
