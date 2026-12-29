@@ -53,8 +53,11 @@ jobs:
           set -o pipefail
           python3 tools/gate_selftest.py | tee gates.log
 
+      # --path . صريح: الأداة معندهاش وضع افتراضي، والنداء العريان بيرجع كود ٢
+      # («استخدام غلط») — وده بيبان في CI كأنه فحص نجح وهو ماشتغلش. اتلقطت في
+      # كلون نضيف قبل الدفع، مش على مكنة اللي كتبها.
       - name: مفيش سر في الشجرة
-        run: python3 tools/secret_scan.py
+        run: python3 tools/secret_scan.py --path .
 
       - name: أكواد الخروج (١ = وقعة، مش رفض)
         run: python3 tools/exit_code_audit.py --dir tools
