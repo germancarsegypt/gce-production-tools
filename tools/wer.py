@@ -380,11 +380,50 @@ def neutralize(toks, names):
     return out, latin
 
 
+NUM_NORM = True   # تطبيع الأرقام على الطرفين — بيتقفل بـ--no-num-norm
+
+
+def num_collapse(tokens):
+    """كلمات الأرقام → قيمتها: («مية», «وتلاتة», «وسبعين») → «173».
+
+    **ليه:** السكربت مكتوب بالكلام («ستاشر مللي») والتفريغ الآلي بيكتب أرقام
+    («16 ملي»). المقارنة الحرفية بتعدّ ده غلطة نطق، وهو تطبيع — في ep40 كان
+    ٢٤ من ١١٩ غلطة (٢٠٪) من النوع ده بالظبط.
+    """
+    import arabic_numbers as AN
+    out, i, n = [], 0, len(tokens)
+    while i < n:
+        hit = None
+        for span in range(min(6, n - i), 0, -1):
+            chunk = ' '.join(tokens[i:i + span])
+            try:
+                p = AN.parse(chunk)
+            except Exception:  # noqa: BLE001
+                p = []
+            # لازم الرقم يستهلك **كل** المقطع: `parse` بتتخطى الكلمات اللي مش أرقام،
+            # فمن غير الشرط ده جملة كاملة بتتحول لرقم واحد (حصل: ٦ كلمات → «2000»).
+            if (len(p) == 1 and p[0].get('kind') == 'words' and p[0].get('value') is not None
+                    and (p[0].get('text') or '').strip() == chunk.strip()):
+                hit = (span, str(int(p[0]['value']))
+                       if float(p[0]['value']).is_integer() else str(p[0]['value']))
+                break
+        if hit:
+            out.append(hit[1])
+            i += hit[0]
+            continue
+        t = tokens[i]
+        out.append(t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+        i += 1
+    return out
+
+
 def one_pair(ref_text, hyp_text, names=None):
     """سطر واحد: الرقم الخام، والرقم بعد ما الأسماء اللاتينية تتحسب صح."""
     if names is None:
         names = _NAMES
     r, h = words(ref_text), words(hyp_text)
+    if NUM_NORM:
+        r, h = num_collapse(r), num_collapse(h)
     err, ops = edit_ops(r, h)
     row = {'ref_words': len(r), 'errors': err,
            'wer': (err / len(r)) if r else None, 'ops': ops,
@@ -601,6 +640,8 @@ def main():
                     help='كام نقطة فوق الأرضية تتحسب طبيعية (افتراضي 0.05)')
     ap.add_argument('--floor-max-age', type=float, default=30.0,
                     help='أقصى عمر للأرضية بالأيام قبل ما تتحسب قديمة (افتراضي 30)')
+    ap.add_argument('--no-num-norm', action='store_true',
+                    help='اقفل تطبيع الأرقام (السكربت بالحروف والتفريغ بالأرقام)')
     ap.add_argument('--no-names', action='store_true',
                     help='اقفل حساب الأسماء اللاتينية (الرقم الخام بس)')
     ap.add_argument('--names-file', default='', help='ملف المصطلحات (افتراضي lexicon/terms_master.csv)')
@@ -612,6 +653,9 @@ def main():
         a.max_line_wer = 0.8
     global _NAMES
     names, names_src = (None, '') if a.no_names else load_names(a.names_file)
+    global NUM_NORM
+    if a.no_num_norm:
+        NUM_NORM = False
     _NAMES = names
     floor = None
     if a.floor:

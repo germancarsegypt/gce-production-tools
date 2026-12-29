@@ -1219,6 +1219,42 @@ def check_wer_concat_dur(work):
                    if ok else 'الطول %.2f والمطلوب %.2f · وقف على الغلط: %s' % (got or 0, want, refused)}
 
 
+def check_wer_num_norm(work):
+    """تطبيع الأرقام: السكربت بالحروف والتفريغ بالأرقام — مش غلطة نطق.
+
+    وكمان الحد اللي اتكسر وأنا ببنيه: `arabic_numbers.parse` بتتخطى الكلمات اللي
+    مش أرقام، فمقطع من ٦ كلمات كان بيتحول لرقم واحد («كلاس اللي نزلت في ألفين
+    وخمسة» → «2000»). الفحص بيثبت إن الجملة بتفضل جملة.
+    """
+    import importlib
+    sys.path.insert(0, HERE)
+    import wer as W
+    importlib.reload(W)
+    W.NUM_NORM = True
+    same = W.one_pair('الارتفاع كان ستاشر مللي', 'الارتفاع كان 16 مللي')
+    norm_works = same['errors'] == 0
+    W.NUM_NORM = False
+    raw = W.one_pair('الارتفاع كان ستاشر مللي', 'الارتفاع كان 16 مللي')
+    raw_differs = raw['errors'] > 0
+    W.NUM_NORM = True
+    toks = W.num_collapse(W.words('الإس كلاس اللي نزلت في ألفين وخمسة غيرت شكل'))
+    sentence_kept = len(toks) >= 6 and '2005' in toks
+    # أرقام عربية-هندية بتتوحّد
+    hindi = W.num_collapse(W.words('موديل ٢٠٠٥'))
+    hindi_ok = '2005' in hindi
+    rc_self, out_self = run([os.path.join(HERE, 'arabic_numbers.py'), '--self-test'])
+    self_test = rc_self == 0
+    ok = norm_works and raw_differs and sentence_kept and hindi_ok and self_test
+    return {'gate': 'wer_num_norm', 'rejected': ok, 'numbers_match': norm_works,
+            'raw_still_differs': raw_differs, 'sentence_kept': sentence_kept,
+            'hindi_digits': hindi_ok, 'self_test': self_test,
+            'why': 'ستاشر=16 بيتحسب صح · الجملة مش بتتحول لرقم · والأرقام الهندية بتتوحّد'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('numbers_match', norm_works), ('raw_still_differs', raw_differs),
+                       ('sentence_kept', sentence_kept), ('hindi_digits', hindi_ok),
+                       ('self_test', self_test)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1230,7 +1266,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm,
           check_input_audit,
           check_worker_smoke]
 
