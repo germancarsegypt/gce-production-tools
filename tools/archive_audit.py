@@ -189,10 +189,10 @@ def main():
     if a.list:
         vids += [l.strip() for l in open(a.list, encoding='utf-8') if l.strip()]
     if not vids:
-        sys.exit('need --video or --list')
+        print('need --video or --list', file=sys.stderr); sys.exit(2)
     gone = [v for v in vids if not os.path.exists(v)]
     if gone:
-        sys.exit('مش موجود: %s — مفيش فيديو يعني مفيش حكم' % '، '.join(gone[:3]))
+        print('مش موجود: %s — مفيش فيديو يعني مفيش حكم' % '، '.join(gone[:3]), file=sys.stderr); sys.exit(2)
     tmp = tempfile.mkdtemp()
     report = []
     for v in vids:

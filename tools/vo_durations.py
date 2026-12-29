@@ -55,7 +55,7 @@ def main():
     files = [os.path.join(a.vo, f) for f in sorted(os.listdir(a.vo))
              if f.lower().endswith('.wav')]
     if not files:
-        sys.exit('مفيش wav في %s' % a.vo)
+        print('مفيش wav في %s' % a.vo, file=sys.stderr); sys.exit(2)
 
     rows, bad, sus = [], [], []
     for f in files:

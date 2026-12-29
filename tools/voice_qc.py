@@ -355,6 +355,60 @@ def judge(text: str, heard: str, threshold: float, code_dict: dict) -> dict:
             "diff": "" if ok else diff_window(a, b)}
 
 
+def bless_passed(args, rows) -> int:
+    """يحدّث المانيفست للسطور اللي التفريغ أكّدها — بإثبات على نفس البايتات.
+
+    **العيب اللي بيقفله:** إعادة التوليد بتحصل **جوه** الفحص ده (`--regen-cmd`)،
+    والمانيفست بيحمل بصمة الملف القديم. يعني السطر اللي اتصلّح بيفضل «مش موثّق»،
+    و`wer` بيرفض يشتغل أصلًا على حلقة مش موثّقة، فالريندر بيقف على السطر اللي
+    إحنا لسه مصلّحينه. الطريق الوحيد كان `--force` — وده بيبصم **كل** السطور بلا
+    إثبات إنهم اتفرّغوا. التبصيم هنا بياخد إثباته من التفريغ نفسه، على نفس البايتات.
+    """
+    try:
+        import vo_manifest as VM
+    except ImportError:
+        print("vo_manifest مش موجود جنب voice_qc — مفيش تبصيم (الريندر هيقف على صوت مش موثّق)")
+        return 0
+    mpath = os.path.join(args.ep_dir, "vo", VM.MANIFEST)
+    if not os.path.exists(mpath):
+        print("مفيش vo/manifest.json — مش هبصم. ابنيه: python3 tools/vo_manifest.py --build %s"
+              % args.ep_dir)
+        return 0
+    try:
+        man = json.load(open(mpath, encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        print("vo/manifest.json مش مقروء (%s) — مفيش تبصيم" % e)
+        return 0
+    known = {int(e.get("n") or 0): e for e in (man.get("lines") or [])}
+    done = 0
+    for r in rows:
+        if r.get("verdict") not in ("pass", "pass_after_retry"):
+            continue
+        n = int(r["n"])
+        e = known.get(n)
+        if not e:
+            print("%02d  مش في المانيفست — مفيش تبصيم" % n)
+            continue
+        p = os.path.join(args.vo_dir, r["file"])
+        if not os.path.exists(p):
+            continue
+        cur = VM.sha256_file(p)
+        if cur == (e.get("sha256") or ""):
+            continue  # الملف زي ما هو — مفيش حاجة تتبصم
+        proof = {"verified_by": "voice_qc/%s" % args.model,
+                 "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                 "file_sha256": cur, "similarity": r.get("similarity"),
+                 "note": "verdict=%s attempts=%s" % (r.get("verdict"), r.get("attempts"))}
+        ok, err = VM.rebless(args.ep_dir, n, proof)
+        if ok:
+            done += 1
+        else:
+            print("%02d  مفيش تبصيم: %s" % (n, err))
+    if done:
+        print("ات بصم %d سطر بإثبات التفريغ" % done)
+    return done
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="فحص صوت آلي بالتفريغ قبل الريندر")
     ap.add_argument("--lines", required=True, help="ملف الأسطر اللي اتولد منها الصوت")
@@ -362,6 +416,9 @@ def main() -> int:
     ap.add_argument("--ep", default="", help="رقم الحلقة (لأسماء الملفات ep41_l04.wav)")
     ap.add_argument("--pattern", default="ep{ep}_l{nn}.wav", help="شكل اسم الملف")
     ap.add_argument("--out", default="voice_qc.json", help="إيصال JSON")
+    ap.add_argument("--ep-dir", default="",
+                    help="مجلد الحلقة — يبصم السطور اللي اتفرّغت في vo/manifest.json "
+                         "(من غير التبصيم السطر المصلَّح بيفضل موقّف الريندر)")
     ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
     ap.add_argument("--min-interval", type=float, default=DEFAULT_INTERVAL, help="ثواني بين الطلبات")
     ap.add_argument("--retries", type=int, default=2, help="إعادات توليد للسطر الفاشل")
@@ -383,9 +440,9 @@ def main() -> int:
     if via == "auto":
         via = "groq" if os.environ.get("GROQ_API_KEY") else ("router" if os.environ.get("GCE_ROUTER_URL") else "")
     if via == "groq" and not os.environ.get("GROQ_API_KEY"):
-        raise SystemExit("GROQ_API_KEY مش موجود")
+        print("GROQ_API_KEY مش موجود", file=sys.stderr); raise SystemExit(2)
     if via == "router" and not (os.environ.get("GCE_ROUTER_URL") and os.environ.get("GCE_ROUTER_TOKEN")):
-        raise SystemExit("GCE_ROUTER_URL / GCE_ROUTER_TOKEN مش موجودين")
+        print("GCE_ROUTER_URL / GCE_ROUTER_TOKEN مش موجودين", file=sys.stderr); raise SystemExit(2)
     # مفاتيح المشروع في مكان واحد: لو البيئة فاضية، خدها من providers (الخزنة).
     # على Actions مفيش خزنة، فالسلوك زي ما هو بالظبط.
     if not via:
@@ -405,7 +462,7 @@ def main() -> int:
         except Exception:
             pass
     if not via:
-        raise SystemExit("مفيش طريقة تفريغ: حط GROQ_API_KEY أو GCE_ROUTER_URL+GCE_ROUTER_TOKEN")
+        print("مفيش طريقة تفريغ: حط GROQ_API_KEY أو GCE_ROUTER_URL+GCE_ROUTER_TOKEN", file=sys.stderr); raise SystemExit(2)
 
     # نفس مصدر الترقيم بتاع vo_shard بالظبط — العناوين مش سطور.
     lines = lines_io.read_lines(args.lines)
@@ -525,6 +582,7 @@ def main() -> int:
         print("بيعدّي عند حد: " + " · ".join(f"{t} → {c}/{n}" for t, c in table.items()))
         print(f"الحد المقترح: {suggest:.2f}")
 
+    summary["blessed"] = bless_passed(args, rows) if args.ep_dir else 0
     receipt = {"summary": summary, "lines": rows}
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)

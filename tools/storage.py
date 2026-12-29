@@ -34,9 +34,9 @@ def token(path=None):
         return t.strip()
     p = os.path.abspath(path or TOKEN_DEFAULT)
     if p.startswith(REPO_ROOT + os.sep):
-        raise SystemExit('التوكن جوه الريبو (%s) — ممنوع.' % p)
+        print('التوكن جوه الريبو (%s) — ممنوع.' % p, file=sys.stderr); raise SystemExit(2)
     if not os.path.exists(p):
-        raise SystemExit('مفيش توكن: %s (أو HF_TOKEN)' % p)
+        print('مفيش توكن: %s (أو HF_TOKEN)' % p, file=sys.stderr); raise SystemExit(2)
     with open(p, encoding='utf-8') as f:
         return f.read().strip()
 

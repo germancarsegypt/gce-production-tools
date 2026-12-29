@@ -113,7 +113,7 @@ def main():
     lines = lines_io.read_lines(a.lines)
     warn = lines_io.guard_renumber(a.lines, a.out, ep, force=a.renumber)
     if warn:
-        raise SystemExit(warn)
+        print(warn, file=sys.stderr); raise SystemExit(2)
     mine = [(i, t) for i, t in enumerate(lines, 1) if (i - 1) % a.shards == a.shard]
     os.makedirs(a.out, exist_ok=True)
 

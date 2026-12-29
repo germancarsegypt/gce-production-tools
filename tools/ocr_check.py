@@ -99,7 +99,7 @@ def main():
     ap.add_argument('--min', type=float, default=0.75)
     a = ap.parse_args()
     if not a.video and not a.image:
-        sys.exit('need --video or --image')
+        print('need --video or --image', file=sys.stderr); sys.exit(2)
     tmp = tempfile.mkdtemp()
     if a.video:
         times = [float(x) for x in a.at.split(',')] if a.at else None

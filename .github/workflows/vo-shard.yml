@@ -147,6 +147,15 @@ jobs:
             exit 1
           fi
 
+      - name: مانيفست الصوت — الحلقة بتوثّق صوتها قبل الفحص
+        run: |
+          # البصمة جاية من ملف الأسطر نفسه (مش من مجلد الصوت)، فبتكسر حلقة
+          # «الصوت بيثبت نفسه». من غير المانيفست، الريندر بيرفض الحلقة كلها.
+          DIR="all/ep${{ needs.plan.outputs.epnum }}"
+          python3 tools/vo_manifest.py --build "$DIR" \
+            --lines "${{ inputs.lines }}" \
+            --pattern 'ep${{ needs.plan.outputs.epnum }}_l{n:02d}.wav'
+
       - name: ffmpeg + edge-tts — لإعادة توليد السطر اللي بيفشل
         run: |
           sudo apt-get update -qq
@@ -170,6 +179,7 @@ jobs:
             --vo-dir "all/ep${{ needs.plan.outputs.epnum }}" \
             --ep "${{ needs.plan.outputs.epnum }}" \
             --out "all/voice_qc.json" \
+            --ep-dir "all/ep${{ needs.plan.outputs.epnum }}" \
             --min-interval 4 --retries 2 \
             --regen-cmd 'bash tools/vo_regen.sh {out}'
 

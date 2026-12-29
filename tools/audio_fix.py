@@ -8,7 +8,7 @@ Usage:
   python3 audio_fix.py scan --in DIR --out report.json [--workers 8]
   python3 audio_fix.py fix  --in DIR --out OUTDIR [--workers 4] [--lufs -14] [--tp -1.5]
 """
-import argparse, json, os, re, subprocess, time
+import argparse, json, os, re, subprocess, sys, time
 
 import measure_cache as MC
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -207,7 +207,8 @@ def main():
     files = collect(a.inp)
 
     if not files:
-        print("مفيش ملفات في %s — الأداة ماعدّتش على حاجة" % المسار)
+        print("مفيش ملفات في %s — الأداة ماعدّتش على حاجة" % a.inp, file=sys.stderr)
+        return 2
         return 2
     if a.limit:
         files = files[:a.limit]

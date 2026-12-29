@@ -447,7 +447,7 @@ def main():
                 if os.path.splitext(n)[1].lower() in VIDEO_EXT:
                     files.append(os.path.join(root, n))
     if not files:
-        sys.exit('nothing to check')
+        print('nothing to check', file=sys.stderr); sys.exit(2)
 
     rows = []
     with ThreadPoolExecutor(max_workers=a.workers) as ex:

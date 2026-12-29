@@ -818,8 +818,21 @@ def check_exit_codes(work):
         rc, out = run([os.path.join(HERE, tool)] + args, timeout=120)
         if rc == 0:
             bad.append('%s رجع ٠ على مدخل مش موجود' % tool)
+        elif rc == 1 or 'Traceback' in (out or ''):
+            # أداة **وقعت** مش أداة **وقفت**: ١ = استثناء مش متعالج. الحالتين
+            # مابيفرّقوش عند المستدعي، لكن الوقعة بتخبّي سبب حقيقي (import ناقص)
+            # وبتعدّي الفحص كأنها رفض.
+            bad.append('%s وقع (rc=1) بدل ما يرفض' % tool)
+    # ونفس العيلة ستاتيكيًا: أداة بتستخدم sys من غير ما تستورده = وقعة مؤكدة
+    import glob, re as _re
+    for f in sorted(glob.glob(os.path.join(HERE, '*.py'))):
+        src = open(f, encoding='utf-8').read()
+        if _re.search(r'\bsys\.', src) and not _re.search(
+                r'^\s*(import sys|import .*\bsys\b|from sys import)', src, _re.M):
+            bad.append('%s بتستخدم sys من غير import' % os.path.basename(f))
     return {'gate': 'exit_codes', 'rejected': not bad, 'tools': len(cases),
-            'why': '٦ أدوات كلها وقفت على مدخل مش موجود' if not bad else ' · '.join(bad)}
+            'why': '٦ أدوات وقفت على مدخل مش موجود · ومفيش أداة بتستخدم sys بلا import'
+                   if not bad else ' · '.join(bad)}
 
 
 def check_input_audit(work):
@@ -852,8 +865,148 @@ def check_worker_smoke(work):
             'why': 'راوتر ميت → ٣ (كل النداءات وقعت)' if rejected else (out or '')[-200:]}
 
 
+def check_vo_rebless(work):
+    """التبصيم بعد إعادة التوليد: سطر واحد بس، وبإثبات على نفس البايتات.
+
+    إعادة التوليد بتحصل جوه فحص الصوت، فمن غير تبصيم السطر المصلَّح بيفضل موقّف
+    الريندر، والطريق الوحيد `--force` اللي بيبصم كل السطور بلا إثبات. الفحص ده
+    بيتأكد إن البوابة اتقفلت صح: سطر واحد، بإثبات، ومش حصانة دايمة.
+    """
+    import shutil, hashlib, json as _json
+    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
+    if not os.path.isdir(src):
+        return {'gate': 'vo_rebless', 'skipped': 'مفيش حلقة اختبار في queue/test1'}
+    ep = os.path.join(work, 'rb_ep')
+    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    vm = os.path.join(HERE, 'vo_manifest.py')
+    rc_b, out_b = run([vm, '--build', ep])
+    if rc_b != 0:
+        return {'gate': 'vo_rebless', 'rejected': False, 'why': 'بناء المانيفست فشل: ' + (out_b or '')[-160:]}
+    vo = os.path.join(ep, 'vo')
+    wavs = sorted(f for f in os.listdir(vo) if f.endswith('.wav'))
+    if len(wavs) < 2:
+        return {'gate': 'vo_rebless', 'skipped': 'الحلقة فيها أقل من سطرين'}
+    p1, p2 = os.path.join(vo, wavs[0]), os.path.join(vo, wavs[1])
+
+    def sha(x):
+        return hashlib.sha256(open(x, 'rb').read()).hexdigest()
+
+    man = _json.load(open(os.path.join(vo, 'manifest.json'), encoding='utf-8'))
+    sha2_before = sha(p2)
+    # ١) إعادة توليد السطر الأول: نفس النص، بايتات جديدة
+    tmp = os.path.join(work, 'regen.wav')
+    # ffmpeg بيتنادى مباشرة: run() بيقدّم python3 على الأمر، فـrun(['ffmpeg',…]) بتفشل بصمت
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', p1, '-ac', '1', '-ar', '24000',
+                    '-c:a', 'pcm_s16le', tmp], capture_output=True, timeout=120)
+    if not os.path.exists(tmp) or sha(tmp) == sha(p1):
+        return {'gate': 'vo_rebless', 'rejected': False, 'why': 'مش قادر أحاكي إعادة توليد (ffmpeg)'}
+    shutil.copy2(tmp, p1)
+    rc_block, _ = run([vm, '--verify', ep])
+    blocked_after_regen = rc_block == 4
+
+    def proof(path, **kw):
+        d = {'verified_by': 'gate_selftest', 'ts': '2026-12-29T14:00:00+0200',
+             'file_sha256': sha(path), 'similarity': 0.97}
+        d.update(kw)
+        fp = os.path.join(work, 'proof_%d.json' % len(os.listdir(work)))
+        _json.dump(d, open(fp, 'w', encoding='utf-8'), ensure_ascii=False)
+        return fp
+
+    # ٢) إثبات على بايتات سطر تاني = مرفوض
+    rc_forge, _ = run([vm, '--rebless', ep, '--line', '1', '--proof', proof(p2)])
+    forged_refused = rc_forge == 4
+    # ٣) إثبات ناقص (بلا ts) = مرفوض
+    fp_bad = os.path.join(work, 'proof_bad.json')
+    _json.dump({'verified_by': 'gate_selftest', 'file_sha256': sha(p1)}, open(fp_bad, 'w', encoding='utf-8'))
+    rc_bad, _ = run([vm, '--rebless', ep, '--line', '1', '--proof', fp_bad])
+    incomplete_refused = rc_bad == 4
+    # ٤) إثبات صح = السطر يتبصم والحلقة تعدّي
+    rc_ok, out_ok = run([vm, '--rebless', ep, '--line', '1', '--proof', proof(p1)])
+    rc_v, _ = run([vm, '--verify', ep])
+    blessed_passes = rc_ok == 0 and rc_v == 0
+    # ٥) السطر التاني ما اتلمسش
+    man2 = _json.load(open(os.path.join(vo, 'manifest.json'), encoding='utf-8'))
+    others_untouched = sha(p2) == sha2_before and all(
+        e.get('sha256') == sha(os.path.join(vo, e['file'])) for e in man2['lines'])
+    blessed_count = sum(1 for e in man2['lines'] if e.get('blessed'))
+    # ٦) التبصيم مش حصانة: بايت جديد بعد التبصيم = وقفة تاني
+    b = bytearray(open(p1, 'rb').read())
+    b[min(4000, len(b) - 1)] ^= 0xFF
+    open(p1, 'wb').write(b)
+    rc_again, _ = run([vm, '--verify', ep])
+    not_permanent = rc_again == 4
+    # ٧) التوصيل: الدالة اللي voice_qc بيناديها بعد التفريغ لازم تبصم سطر اتفرّغ.
+    #    الفحص على الدالة نفسها مش على CLI — عشان التوصيل ما ينفكش من غير ما حد ياخد باله.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('voice_qc_under_test', os.path.join(HERE, 'voice_qc.py'))
+    vq = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vq)
+    a = type('A', (), {})()
+    a.ep_dir, a.vo_dir, a.model = ep, vo, 'gate_selftest'
+    wired = vq.bless_passed(a, [{'n': 1, 'file': wavs[0], 'verdict': 'pass_after_retry',
+                                 'similarity': 0.97, 'attempts': 2}]) == 1
+    ok = all([blocked_after_regen, forged_refused, incomplete_refused, blessed_passes,
+              others_untouched, blessed_count == 1, not_permanent, wired])
+    return {'gate': 'vo_rebless', 'rejected': ok,
+            'blocked_after_regen': blocked_after_regen, 'forged_refused': forged_refused,
+            'incomplete_refused': incomplete_refused, 'blessed_passes': blessed_passes,
+            'others_untouched': others_untouched, 'blessed_count': blessed_count,
+            'not_permanent': not_permanent, 'wired_to_voice_qc': wired,
+            'why': 'سطر واحد اتبصم بإثبات · إثبات على بايتات تانية مرفوض · والبصمة مش حصانة'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('blocked_after_regen', blocked_after_regen), ('forged_refused', forged_refused),
+                       ('incomplete_refused', incomplete_refused), ('blessed_passes', blessed_passes),
+                       ('others_untouched', others_untouched), ('blessed_count', blessed_count == 1),
+                       ('not_permanent', not_permanent), ('wired_to_voice_qc', wired)] if not v)}
+
+
+def check_vo_lines_source(work):
+    """مصدر النص من ملف الأسطر (مسار `vo-shard`): العنوان مش سطر، والمصدر بيتقارن.
+
+    الصوت في `vo-shard.yml` بيتولد من `lines_vo.txt` ومفيش `cards.csv` وقتها.
+    لو المانيفست بنى بصمته من cards.csv، البصمة تبقى لنص تاني — والرحلة كلها
+    بتتحقق من نفسها. الفحص ده بيثبت إن المصدر بيتكتب في المانيفست وبيتحقق منه.
+    """
+    import shutil, json as _json
+    vm = os.path.join(HERE, 'vo_manifest.py')
+    src_wav = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo', 'line_001.wav'))
+    if not os.path.exists(src_wav):
+        return {'gate': 'vo_lines_source', 'skipped': 'مفيش wav في queue/test1'}
+    ep = os.path.join(work, 'ci_ep')
+    os.makedirs(ep, exist_ok=True)
+    for i in (1, 2, 3):
+        shutil.copy2(src_wav, os.path.join(ep, 'ep41_l%02d.wav' % i))
+    lines = os.path.join(work, 'lines_vo.txt')
+    with open(lines, 'w', encoding='utf-8') as f:
+        f.write('== s41 مدخل\nالسطر الأول\nالسطر التاني\nالسطر التالت\n')
+    rc_b, out_b = run([vm, '--build', ep, '--lines', lines, '--pattern', 'ep41_l{n:02d}.wav'])
+    if rc_b != 0:
+        return {'gate': 'vo_lines_source', 'rejected': False,
+                'why': 'البناء من ملف الأسطر فشل: ' + (out_b or '')[-160:]}
+    man = _json.load(open(os.path.join(ep, 'manifest.json'), encoding='utf-8'))
+    header_skipped = len(man.get('lines') or []) == 3 and (man.get('source') or {}).get('kind') == 'lines'
+    rc_v, _ = run([vm, '--verify', ep])
+    verifies = rc_v == 0
+    other = os.path.join(work, 'other_lines.txt')
+    with open(other, 'w', encoding='utf-8') as f:
+        f.write('سطر واحد\n')
+    rc_o, _ = run([vm, '--verify', ep, '--lines', other])
+    source_mismatch = rc_o == 4
+    with open(lines, 'w', encoding='utf-8') as f:
+        f.write('== s41 مدخل\nالسطر الأول\nالسطر التاني متغيّر\nالسطر التالت\n')
+    rc_t, _ = run([vm, '--verify', ep])
+    text_changed = rc_t == 4
+    ok = header_skipped and verifies and source_mismatch and text_changed
+    return {'gate': 'vo_lines_source', 'rejected': ok, 'header_skipped': header_skipped,
+            'verifies': verifies, 'source_mismatch': source_mismatch, 'text_changed': text_changed,
+            'why': 'العنوان مش سطر · المصدر بيتحقق · مصدر تاني مرفوض · نص متغيّر مرفوض'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('header_skipped', header_skipped), ('verifies', verifies),
+                       ('source_mismatch', source_mismatch), ('text_changed', text_changed)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
-          check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_dupes,
+          check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,

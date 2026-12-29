@@ -164,7 +164,7 @@ def main():
     if a.manifest:
         return run_manifest(a)
     if not a.video and not a.image:
-        sys.exit('need --video, --image or --manifest')
+        print('need --video, --image or --manifest', file=sys.stderr); sys.exit(2)
     band = tuple(float(x) for x in a.band.split(','))
     tmp = tempfile.mkdtemp()
 

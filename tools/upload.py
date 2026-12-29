@@ -43,14 +43,14 @@ def creds(path=None):
         return {'client_id': cid, 'client_secret': sec, 'refresh_token': ref}
     p = os.path.abspath(path or CREDS_DEFAULT)
     if p.startswith(REPO + os.sep):
-        raise SystemExit('المفاتيح جوه الريبو (%s) — ممنوع. حطها بره.' % p)
+        print('المفاتيح جوه الريبو (%s) — ممنوع. حطها بره.' % p, file=sys.stderr); raise SystemExit(2)
     if not os.path.exists(p):
-        raise SystemExit('مفيش ملف مفاتيح: %s' % p)
+        print('مفيش ملف مفاتيح: %s' % p, file=sys.stderr); raise SystemExit(2)
     with open(p, encoding='utf-8') as f:
         d = json.load(f)
     for k in ('client_id', 'client_secret', 'refresh_token'):
         if not d.get(k):
-            raise SystemExit('ناقص %s في %s' % (k, p))
+            print('ناقص %s في %s' % (k, p), file=sys.stderr); raise SystemExit(2)
     return d
 
 

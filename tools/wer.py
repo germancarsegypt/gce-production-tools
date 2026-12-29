@@ -212,10 +212,10 @@ def from_ep_single(ep, model, lang):
     import vo_manifest as VM
     ok, problems, man = VM.verify(ep)
     if not ok:
-        raise SystemExit("الصوت مش موثّق — " + " · ".join(problems)[:300])
+        print("الصوت مش موثّق — " + " · ".join(problems)[:300], file=sys.stderr); raise SystemExit(2)
     lines, err = VM.spoken_lines(ep)
     if err:
-        raise SystemExit(err)
+        print(err, file=sys.stderr); raise SystemExit(2)
     backend = asr_backend()
     work = tempfile.mkdtemp(prefix="wersc_")
     words_ts = transcribe_words(concat_vo(ep, man, work), backend, model, lang)
@@ -440,10 +440,10 @@ def from_ep(ep, model, lang, interval=0.0):
     import vo_manifest as VM
     ok, problems, man = VM.verify(ep)
     if not ok:
-        raise SystemExit('الصوت مش موثّق — ' + ' · '.join(problems)[:300])
+        print('الصوت مش موثّق — ' + ' · '.join(problems)[:300], file=sys.stderr); raise SystemExit(2)
     lines, err = VM.spoken_lines(ep)
     if err:
-        raise SystemExit(err)
+        print(err, file=sys.stderr); raise SystemExit(2)
     backend = asr_backend()
     rows = []
     for e in man['lines']:
@@ -564,7 +564,7 @@ def main():
         work = tempfile.mkdtemp(prefix='wer_')
         rows = from_cards(a.cards, a.audio, a.model, a.lang, work, a.line or None, a.interval)
         if not rows:
-            raise SystemExit('مفيش كارت بالرقم %s' % a.line)
+            print('مفيش كارت بالرقم %s' % a.line, file=sys.stderr); raise SystemExit(2)
     else:
         ap.error('محتاج --cards و--audio، أو --vo و--text، أو --pairs')
     rc = report(rows, a.max_wer, a.json, a.max_line_wer, floor, a.floor_wiggle)

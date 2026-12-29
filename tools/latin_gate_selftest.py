@@ -88,5 +88,5 @@ expect_hint("الرسالة بتمنع وبسّمة الحقل والسطر",
 print()
 if FAIL:
     print("فشل %d حالة: %s" % (len(FAIL), " · ".join(FAIL)))
-    sys.exit(1)
+    print(1, file=sys.stderr); sys.exit(2)
 print("كل الحالات عدّت — البوابة بتمنع اللي إحنا بنكتبه وبتسيب اللي في الصور.")

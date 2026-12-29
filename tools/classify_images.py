@@ -11,7 +11,7 @@ Heuristic, validated by eye on 120 hand-labelled images from our own library: 11
 
 Usage: python3 classify_images.py --in DIR [--out report.json]
 """
-import argparse, json, os, collections
+import argparse, json, os, collections, sys
 import cv2, numpy as np
 
 IMG_EXT = {'.jpg', '.jpeg', '.png', '.webp'}

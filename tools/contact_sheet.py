@@ -44,7 +44,7 @@ def main():
                     files.append(os.path.join(root, n))
         files.sort()
     if not files:
-        sys.exit('مفيش صور في %s' % a.inp)
+        print('مفيش صور في %s' % a.inp, file=sys.stderr); sys.exit(2)
 
     cell = a.cell
     cols = max(1, a.cols)

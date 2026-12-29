@@ -88,7 +88,7 @@ def main():
 
     cards = load(a.manifest, a.image_root)
     if not cards:
-        sys.exit('manifest is empty')
+        print('manifest is empty', file=sys.stderr); sys.exit(2)
     os.makedirs(a.out_dir, exist_ok=True)
 
     # Gate the whole batch before rendering anything.

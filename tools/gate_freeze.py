@@ -7,7 +7,7 @@ Any frozen run of >= 1.5 s is a FAIL. Reports each segment with start/duration/e
 
 Usage: python3 gate_freeze.py <file|dir> [--json out.json] [--workers N]
 """
-import argparse, json, os, re, subprocess, statistics
+import argparse, json, os, re, subprocess, statistics, sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 VIDEO_EXT = {'.mp4', '.mov', '.mkv', '.m4v'}

@@ -74,7 +74,7 @@ def _trim(mp3, out):
     r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', mp3, '-af', TRIM,
                         '-ac', '1', '-ar', '24000', out], capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(out):
-        raise SystemExit('التقليم فشل على %s: %s' % (out, (r.stderr or '')[-160:]))
+        print('التقليم فشل على %s: %s' % (out, (r.stderr or '')[-160:]), file=sys.stderr); raise SystemExit(2)
     return out
 
 
@@ -118,7 +118,7 @@ def tts_batch(items, voice, rate, tries=3, concurrency=4):
     res = asyncio.run(run())
     bad = [(i, why) for i, ok, why in res if not ok]
     if bad:
-        raise SystemExit('TTS فشل على %d سطر: %s' % (len(bad), bad[0][1]))
+        print('TTS فشل على %d سطر: %s' % (len(bad), bad[0][1]), file=sys.stderr); raise SystemExit(2)
     return True
 
 
@@ -128,7 +128,7 @@ def dur_of(path):
     try:
         return round(float(r.stdout.strip()), 3)
     except ValueError:
-        raise SystemExit('مفيش مدة لـ%s — الصوت مش سليم' % path)
+        print('مفيش مدة لـ%s — الصوت مش سليم' % path, file=sys.stderr); raise SystemExit(2)
 
 
 def concat(wavs, out):
@@ -140,7 +140,7 @@ def concat(wavs, out):
                         '-i', lst, '-ac', '1', '-ar', '24000', out],
                        capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(out):
-        raise SystemExit('مش قادر ألزق الصوت: ' + (r.stderr or '')[-200:])
+        print('مش قادر ألزق الصوت: ' + (r.stderr or '')[-200:], file=sys.stderr); raise SystemExit(2)
     return out
 
 
@@ -163,7 +163,7 @@ def main():
 
     lines = read_lines(a.lines)
     if not lines:
-        raise SystemExit('السكريبت فاضي: %s' % a.lines)
+        print('السكريبت فاضي: %s' % a.lines, file=sys.stderr); raise SystemExit(2)
     picked = pick(lines, a.n)
 
     work = a.work or tempfile.mkdtemp(prefix='wercal_')
@@ -204,7 +204,7 @@ def main():
     backend = wer.asr_backend()
     words_ts = wer.transcribe_words(cat, backend, model, a.lang)
     if not words_ts:
-        raise SystemExit('التفريغ رجع فاضي — الأرضية مش هتتقاس على صوت فاضي')
+        print('التفريغ رجع فاضي — الأرضية مش هتتقاس على صوت فاضي', file=sys.stderr); raise SystemExit(2)
 
     # حدود كل سطر من مدد الملفات اللي اتلزقت — مش من تخمين
     bounds, acc = [], 0.0
