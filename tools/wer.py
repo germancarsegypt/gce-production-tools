@@ -402,8 +402,39 @@ def floor_check(path, model, lang, max_age_days):
     return True, '', rec
 
 
+def cards_of(data):
+    """قايمة الكروت من أي شكل اتنين: قايمة، أو dict فيه `cards`.
+
+    `render30` بيكتب قايمة، وخط الإنتاج بيبعت dict فيه بيانات الحلقة + `cards`.
+    الاتنين نفس المحتوى، والاختلاف في الشكل كان بيوقّع القراءة.
+    """
+    if isinstance(data, dict):
+        data = data.get('cards')
+    return list(data or [])
+
+
+def ref_text_of(card):
+    """النص **المنطوق** للكارت — `cap` الأول.
+
+    `sub` هو نص الشاشة، وممكن يكون مختصر عن اللي اتقال (في ep40 سطرين كده:
+    «أوسع وأعلى من اللي قبلها» على الشاشة مقابل الجملة الكاملة منطوقة). القياس
+    على المختصر بيحسب الكلمات اللي اتقالت ومالهاش مكان في المرجع كأنها زيادة
+    في السمع — رقم كداب.
+    """
+    for k in ('cap', 'sub', 'title'):
+        t = (card.get(k) or '').strip()
+        if t:
+            return t
+    return ''
+
+
 def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, interval=0.0):
-    cards = json.load(open(cards_path, encoding='utf-8'))
+    cards = cards_of(json.load(open(cards_path, encoding='utf-8')))
+    if not cards:
+        print('مفيش كروت في %s' % cards_path, file=sys.stderr)
+        raise SystemExit(2)
+    field = next((k for k in ('cap', 'sub', 'title') if (cards[0].get(k) or '').strip()), '—')
+    print('المرجع: %s · %d كارت' % (field, len(cards)), flush=True)
     if only_line:
         cards = [c for c in cards if int(c.get('card') or c.get('line') or 0) == only_line]
     wav = os.path.join(workdir, 'full.wav')
@@ -416,8 +447,7 @@ def from_cards(cards_path, audio_path, model, lang, workdir, only_line=None, int
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-ss', str(c['start']),
                         '-to', str(c['end']), seg], check=True)
         heard = transcribe(seg, backend, model, lang, min_interval=interval)
-        # السطر المنطوق هو الـsub (وبيحتوي العنوان جوّاه)؛ العنوان لوحده للكروت اللي ملهاش sub
-        ref = c.get('sub') or c.get('title') or ''
+        ref = ref_text_of(c)
         row = one_pair(ref, heard)
         row['card'] = c.get('card')
         rows.append(row)

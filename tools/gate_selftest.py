@@ -1138,6 +1138,43 @@ def check_wer_ref(work):
                        ('no_source', no_source)] if not v)}
 
 
+def check_wer_cards_shape(work):
+    """`--cards`: الشكلين، والنص المنطوق مش نص الشاشة.
+
+    خط الإنتاج بيبعت `cards.json` بشكل dict فيه بيانات الحلقة + `cards`، و`render30`
+    بيكتب قايمة. والكارت ممكن يكون فيه `cap` (المنطوق) و`sub` (المختصر للشاشة) —
+    القياس لازم يكون على `cap`.
+    """
+    import json as _json
+    sys.path.insert(0, HERE)
+    import importlib
+    import wer as W
+    importlib.reload(W)
+    as_dict = {'episode': 'ep40', 'master_dur': 164.24,
+               'cards': [{'n': 1, 'cap': 'الجملة الكاملة اللي اتقالت', 'sub': 'مختصر'},
+                         {'n': 2, 'cap': 'سطر تاني'}]}
+    as_list = [{'n': 1, 'sub': 'سطر'}, {'n': 2, 'sub': 'سطر تاني'}]
+    dict_ok = len(W.cards_of(as_dict)) == 2
+    list_ok = len(W.cards_of(as_list)) == 2
+    cap_wins = W.ref_text_of(as_dict['cards'][0]) == 'الجملة الكاملة اللي اتقالت'
+    sub_fallback = W.ref_text_of(as_list[0]) == 'سطر'
+    empty = W.ref_text_of({'n': 3}) == ''
+    # مفيش كروت = وقفة، مش قياس على صفر سطر
+    p = os.path.join(work, 'empty_cards.json')
+    _json.dump({'episode': 'x', 'cards': []}, open(p, 'w', encoding='utf-8'))
+    rc_e, out_e = run([os.path.join(HERE, 'wer.py'), '--cards', p, '--audio', p])
+    empty_fails = rc_e == 2 and 'كروت' in (out_e or '')
+    ok = all([dict_ok, list_ok, cap_wins, sub_fallback, empty, empty_fails])
+    return {'gate': 'wer_cards_shape', 'rejected': ok, 'dict_ok': dict_ok, 'list_ok': list_ok,
+            'cap_wins': cap_wins, 'sub_fallback': sub_fallback, 'empty_text': empty,
+            'empty_fails': empty_fails,
+            'why': 'dict وقايمة الاتنين بيتقروا · cap بيغلب sub · ومفيش كروت = وقفة'
+                   if ok else 'ناقص: ' + ', '.join(k for k, v in [
+                       ('dict_ok', dict_ok), ('list_ok', list_ok), ('cap_wins', cap_wins),
+                       ('sub_fallback', sub_fallback), ('empty_text', empty),
+                       ('empty_fails', empty_fails)] if not v)}
+
+
 CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1149,7 +1186,7 @@ CHECKS = [check_text_gate, check_geometry, check_low_fps, check_smart_crop_keeps
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref,
+          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape,
           check_input_audit,
           check_worker_smoke]
 
