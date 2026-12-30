@@ -473,16 +473,54 @@ def check_secret_scan(work):
     open(ph, 'w', encoding='utf-8').write('كلمني على %s\n' % num)
     rc_ph, _ = run([tool, '--path', ph])
     os.remove(ph)
+    # --allow-pii (النسخة الاحتياطية الخاصة): الإيميل بيعدّي، التوكن لأ.
+    # الوضع ده مابيوسّعش الريبو العام — الافتراضي زي ما هو، والـCI بينادي بلا علم.
+    ap_mail = os.path.join(d, 'f_pii_mail.md')
+    open(ap_mail, 'w', encoding='utf-8').write('المصدر: %s\n' % addr)
+    rc_pii_mail, _ = run([tool, '--path', ap_mail, '--allow-pii'])
+    os.remove(ap_mail)
+    ap_tok = os.path.join(d, 'g_pii_tok.md')
+    open(ap_tok, 'w', encoding='utf-8').write('token = ghp_' + 'B' * 36 + '\n')
+    rc_pii_tok, _ = run([tool, '--path', ap_tok, '--allow-pii'])
+    os.remove(ap_tok)
     if rc_nr != 0:
         return {'gate': 'secret_scan', 'rejected': False,
                 'why': 'عنوان GitHub noreply اتقفش — بيوقف CI على عنوان مش بتاع حد'}
-    return {'gate': 'secret_scan', 'rejected': (rc_tok == 3 and rc_mail == 3 and rc_ok == 0
-                                               and rc_dec == 0 and rc_ph == 3),
+    base_ok = (rc_tok == 3 and rc_mail == 3 and rc_ok == 0 and rc_dec == 0 and rc_ph == 3)
+    pii_ok = (rc_pii_mail == 0 and rc_pii_tok == 3)
+    return {'gate': 'secret_scan', 'rejected': base_ok and pii_ok,
             'token': rc_tok, 'email': rc_mail, 'placeholder': rc_ok,
             'decimal': rc_dec, 'phone': rc_ph,
-            'why': 'توكن ٣ · إيميل ٣ · عنصر نائب ٠ · عشري ٠ · تليفون ٣'
-                   if (rc_tok == 3 and rc_mail == 3 and rc_ok == 0 and rc_dec == 0 and rc_ph == 3)
+            'pii_mail': rc_pii_mail, 'pii_token': rc_pii_tok,
+            'why': 'توكن ٣ · إيميل ٣ · عنصر نائب ٠ · عشري ٠ · تليفون ٣ · '
+                   'allow-pii: إيميل ٠ وتوكن ٣'
+                   if (base_ok and pii_ok)
                    else (out_ok or '')[-160:]}
+
+
+def check_gitignore_case(work):
+    """`.gitignore`: قاعدة امتداد بحالة واحدة بتحمي حاجة مش موجودة.
+
+    أرشيف ٣٠ ديسمبر كان فيه `*.jpg` والصور `.JPG` — ٩٠٠+ ملف عدّوا من تحت السطر،
+    والسطر شكله شغال. الحالات هنا: الامتداد بحالة واحدة يرفض · بالحالتين يعدّي ·
+    ملف غايب = «مش قادر» (٢) مش نجاح.
+    """
+    tool = os.path.join(HERE, 'gitignore_case_check.py')
+    d = os.path.join(work, 'gitignore')
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, '.gitignore')
+    open(f, 'w', encoding='utf-8').write('*.jpg\ncredentials*\n')
+    rc_bad, out_bad = run([tool, '--file', f])
+    open(f, 'w', encoding='utf-8').write('*.[jJ][pP][gG]\ncredentials*\nvoice_qc.json\n')
+    rc_ok, out_ok = run([tool, '--file', f])
+    os.remove(f)
+    rc_missing, out_missing = run([tool, '--file', f])
+    ok = (rc_bad == 3 and '*.[jJ][pP][gG]' in out_bad
+          and rc_ok == 0 and rc_missing == 2 and 'MISSING_INPUT' in out_missing)
+    return {'gate': 'gitignore_case', 'rejected': ok,
+            'bad': rc_bad, 'good': rc_ok, 'missing': rc_missing,
+            'why': 'بحالة واحدة ٣ · بالحالتين ٠ · ملف غايب ٢' if ok
+                   else (out_bad or out_ok or out_missing)[-200:]}
 
 
 def check_timeline(work):
@@ -2240,7 +2278,7 @@ def check_ci_step_timeout(work):
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
-          check_vo_zip, check_secret_scan, check_timeline,
+          check_vo_zip, check_secret_scan, check_gitignore_case, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,

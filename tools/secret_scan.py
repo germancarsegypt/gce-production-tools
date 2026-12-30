@@ -16,6 +16,11 @@
 
     python3 tools/secret_scan.py --staged
     python3 tools/secret_scan.py --history
+    python3 tools/secret_scan.py --path DIR --allow-pii   # النسخة الاحتياطية الخاصة
+
+**`--allow-pii`:** الإيميل والتليفون بيتطبعوا ومابيوقفوش. السبب إن النسخة الاحتياطية
+الخاصة فيها ملفات claims فيها إيميلات مصادر — منعها هناك معناه إن النسخة ماتتعملش.
+الافتراضي زي ما هو: الريبو العام بيمنع الاتنين. المفاتيح والتوكنات مابيتعفوش في أي وضع.
 
 كود الخروج: ٠ نضيف · ٣ فيه مطابقة · ٢ استخدام غلط.
 """
@@ -49,6 +54,9 @@ SOFT = [
     ("مسار خزنة", re.compile(r"/home/[a-z]+/\.vault")),
     ("مسار مطلق", re.compile(r"/home/[a-z]{3,}/[A-Za-z0-9_.-]+")),
 ]
+
+# الأنواع اللي `--allow-pii` بيسيبها تعدّي (وتتطبع). أي نوع تاني لسه بيوقف.
+PII_KINDS = {"إيميل", "رقم تليفون مصري"}
 
 # توكن ٤٠ حرف: نفس شكل الـmd5. بنطلبه في سياق توكن بس (متغيّر/هيدر)، وإلا كل
 # بصمة في الريبو تبقى «سر» — وبوابة بتصرخ على كل حاجة مابتوقفش حاجة.
@@ -89,7 +97,7 @@ def allowed(value):
     return False
 
 
-def scan_text(text, label, soft=False):
+def scan_text(text, label, soft=False, pii=None):
     hits = []
     for i, line in enumerate(text.splitlines(), 1):
         for name, rx in (SOFT if soft else PATTERNS):
@@ -97,6 +105,9 @@ def scan_text(text, label, soft=False):
                 v = m.group(0)
                 if allowed(v):
                     continue
+                if pii is not None and name in PII_KINDS:
+                    pii.append({"file": label, "line": i, "kind": name})
+                    break
                 hits.append({"file": label, "line": i, "kind": name,
                              "len": len(v), "head": v[:4]})
                 break
@@ -108,7 +119,7 @@ def scan_text(text, label, soft=False):
     return hits
 
 
-def staged_hits():
+def staged_hits(pii=None):
     files = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
                            capture_output=True, text=True).stdout.split()
     hits = []
@@ -116,14 +127,14 @@ def staged_hits():
         if f in SKIP_FILES or f.lower().endswith(SKIP_EXT) or not os.path.isfile(f):
             continue
         try:
-            hits += scan_text(open(f, encoding="utf-8", errors="replace").read(), f)
+            hits += scan_text(open(f, encoding="utf-8", errors="replace").read(), f, pii=pii)
         except OSError as e:
             # ملف مش مقروء مش ملف نضيف — ده ملف الفحص ماشافوش.
             hits.append({'kind': 'ملف مش مقروء', 'line': 0, 'text': '%s — %s' % (f, e)})
     return hits
 
 
-def history_hits(limit=None):
+def history_hits(limit=None, pii=None):
     """كل blob في كل الكوميتات — اللي اتشال من الشجرة لسه في التاريخ."""
     out = subprocess.run(["git", "rev-list", "--objects", "--all"],
                          capture_output=True, text=True).stdout
@@ -142,7 +153,7 @@ def history_hits(limit=None):
         data = subprocess.run(["git", "cat-file", "blob", sha], capture_output=True).stdout
         if len(data) > 4_000_000:
             continue
-        hits += scan_text(data.decode("utf-8", "replace"), path)
+        hits += scan_text(data.decode("utf-8", "replace"), path, pii=pii)
     return hits
 
 
@@ -152,13 +163,16 @@ def main():
     g.add_argument("--staged", action="store_true", help="الملفات المرحّلة (للـhook)")
     g.add_argument("--history", action="store_true", help="كل blob في كل الكوميتات")
     g.add_argument("--path", action="append", help="ملفات أو مجلدات محددة")
+    ap.add_argument("--allow-pii", action="store_true",
+                    help="النسخة الخاصة: الإيميل/التليفون يتطبعوا ومابيوقفوش (المفاتيح لسه بتوقف)")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    pii = [] if a.allow_pii else None
     if a.staged:
-        hits, label = staged_hits(), "staged"
+        hits, label = staged_hits(pii), "staged"
     elif a.history:
-        hits, label = history_hits(), "history"
+        hits, label = history_hits(pii=pii), "history"
     else:
         hits = []
         for p in a.path:
@@ -176,12 +190,13 @@ def main():
                         if (fp.lower().endswith(SKIP_EXT)
                                 or os.path.normpath(fp) in SKIP_FILES):
                             continue
-                        hits += scan_text(open(fp, encoding="utf-8", errors="replace").read(), fp)
+                        hits += scan_text(open(fp, encoding="utf-8", errors="replace").read(), fp, pii=pii)
             elif os.path.isfile(p):
-                hits += scan_text(open(p, encoding="utf-8", errors="replace").read(), p)
+                hits += scan_text(open(p, encoding="utf-8", errors="replace").read(), p, pii=pii)
         label = "path"
     if a.json:
-        print(__import__("json").dumps({"mode": label, "hits": hits}, ensure_ascii=False, indent=1))
+        print(__import__("json").dumps({"mode": label, "hits": hits, "pii_allowed": pii or []},
+                                       ensure_ascii=False, indent=1))
     elif hits:
         print("مطابقات: %d (%s)" % (len(hits), label))
         for h in hits[:40]:
@@ -190,7 +205,10 @@ def main():
         if len(hits) > 40:
             print("  … و%d كمان" % (len(hits) - 40))
     elif not a.quiet:
-        print("نضيف (%s): مفيش سر ولا بيانات شخصية" % label)
+        print("نضيف (%s): مفيش سر%s" % (label, " (بيانات شخصية مسموحة تحت)" if pii else " ولا بيانات شخصية"))
+    if pii:
+        print("بيانات شخصية مسموحة في النسخة الخاصة: %d (%s) — مش مفاتيح"
+              % (len(pii), ', '.join(sorted({x['kind'] for x in pii}))))
     return 3 if hits else 0
 
 

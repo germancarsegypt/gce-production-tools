@@ -1,24 +1,24 @@
 # مخرجات وشغل مؤقت
 __pycache__/
 .voice_qc_cache/
-*.pyc
+*.[pP][yY][cC]
 out/
 
 # وسائط وموديلات — مينفعش تتكومّت
-*.mp4
-*.mov
-*.wav
-*.mp3
-*.onnx
-*.traineddata
-*.zip
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[wW][aA][vV]
+*.[mM][pP]3
+*.[oO][nN][nN][xX]
+*.[tT][rR][aA][iI][nN][eE][dD][dD][aA][tT][aA]
+*.[zZ][iI][pP]
 
 # أسرار ومفاتيح — مينفعش تتكومّت أبداً
 .env
 .env.*
-*.key
-*.pem
-*.token
+*.[kK][eE][yY]
+*.[pP][eE][mM]
+*.[tT][oO][kK][eE][nN]
 id_rsa*
 credentials*
 secrets*
