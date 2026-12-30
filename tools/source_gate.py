@@ -25,6 +25,7 @@
     ده اللي بيمنع البوابة من إنها تقول «كل سطر له مصدر» وهي مش بتقارن الكلام.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -146,10 +147,19 @@ def _curl(timeout, extra, url):
 
 
 def fetch_text(url, timeout=30):
-    """نص الصفحة. فاضي لو مش موصول."""
-    for p in _curl(str(timeout), [], url):
-        if p.stdout:
-            return p.stdout
+    """نص الصفحة. فاضي لو مش موصول.
+
+    بيرفض جسم صفحة 401/403/429: جسم صفحة الحظر مش هو الصفحة، والقارئ اللي
+    بيرجّعه على إنه نص الصفحة بيخلي التحقق يكذب.
+    """
+    for p in _curl(str(timeout), ['-w', '\n%{http_code}'], url):
+        out = p.stdout or ''
+        body, _, code = out.rpartition('\n')
+        code = code.strip()
+        if code in ('401', '403', '429'):
+            continue
+        if body.strip():
+            return body
     return ''
 
 
@@ -316,21 +326,45 @@ def main():
             # الصفوف اللي اتغطت في مسار الـ403 (محجوب + إثبات) مش محتاجة تحقّق صفحة
             if n in [b[0] for b in blocked] or n in [x[0] for x in proven]:
                 continue
+            want = (r.get('quote_sha256') or '').strip()
             snap = dict(snap_verified).get(n)
             if snap is not None:
-                text, _meta = snapshot_for(a.ep, n)
+                text, meta = snapshot_for(a.ep, n)
+                if want and (meta or {}).get('text_sha256') and \
+                        (meta or {}).get('text_sha256') != want:
+                    not_in_page.append((n, 'النسخة المحفوظة مش هي اللي الاقتباس اتقص منها '
+                                           '(hash مختلف)'))
+                    continue
                 if not quote_in_page(q, text or ''):
                     not_in_page.append((n, 'الاقتباس مش موجود في النسخة المحفوظة'))
                 continue
             u = r['url']
             if u not in cache:
-                cache[u] = strip_html(fetch_text(u))
-            if not cache[u].strip():
+                raw_page = fetch_text(u)
+                text = strip_html(raw_page)
+                cache[u] = (text, hashlib.sha256(text.encode('utf-8')).hexdigest())
+            page_text, live_sha = cache[u]
+            if not page_text.strip():
                 # فحص ماقدرش ينفّذ مش فحص ناجح
                 not_in_page.append((n, 'الصفحة مش بترد — الاقتباس مش متحقق'))
                 continue
-            if not quote_in_page(q, cache[u]):
-                not_in_page.append((n, 'الاقتباس مش موجود في الصفحة'))
+            if not quote_in_page(q, page_text):
+                # الاقتباس مش في الصفحة الحالية: لو موجود في النسخة المحفوظة يبقى
+                # الصفحة اتغيرت بعد القراية — وده فشل، مش «متحقق من نسخة قديمة».
+                old_text, old_meta = snapshot_for(a.ep, n)
+                if old_text and quote_in_page(q, old_text):
+                    not_in_page.append(
+                        (n, 'الصفحة اتغيرت بعد القراية — الاقتباس في النسخة المحفوظة '
+                            '(%s) بس مش في الحالية' % (old_meta or {}).get('fetched_at', '?')))
+                else:
+                    not_in_page.append((n, 'الاقتباس مش موجود في الصفحة'))
+                continue
+            # بصمة النص بتتسجل للمراجعة (مش شرط نجاح: curl وurllib بيرجّعوا بايتات
+            # مختلفة لنفس الصفحة، فمقارنة البصمة بينهم بتفشل على صفحة سليمة).
+            if want and live_sha != want:
+                print('  سطر %-3d بصمة النص مختلفة عن وقت القراية (%s… ≠ %s…) — '
+                      'الاقتباس اتأكد من الصفحة الحالية'
+                      % (n, live_sha[:8], want[:8]))
 
     bad = bool(missing or nolink or extra or dead or blocked or no_ar or mismatch
                or not_in_page)

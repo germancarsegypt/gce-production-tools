@@ -577,6 +577,7 @@ def sec_research(item, ctx):
                           encoding='utf-8') as fh:
                     json.dump({'url': r.get('url') or '', 'http_status': 200,
                                'bytes': len(raw),
+                               'text_sha256': hashlib.sha256(page.encode('utf-8')).hexdigest(),
                                'raw_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest(),
                                'fetched_at': handoff.iso(now_utc()),
                                'tool': 'maestro._fetch_raw'}, fh, ensure_ascii=False, indent=1)
@@ -616,7 +617,9 @@ def sec_research(item, ctx):
         # عشان نعرف الاقتباس بتاع أنهي نسخة من الصفحة.
         quote, qs, qe = pick_quote(page,
                                    (r.get('text') or '') + ' ' + (item.get('topic') or ''))
-        r['quote_sha256'] = hashlib.sha256((raw or page).encode('utf-8')).hexdigest()
+        # الـhash على **النص المنزوع** — نفس التمثيل اللي البوابة بتقارن بيه.
+        # البايتات الخام بتختلف بين curl وurllib على نفس الصفحة، فمش مقياس.
+        r['quote_sha256'] = hashlib.sha256(page.encode('utf-8')).hexdigest()
         if not quote:
             return {'status': 'failed', 'checks': {'quote_from_text': False},
                     'reasons': ['مفيش جملة في النص تصلح اقتباس للسطر %s' % r.get('line')]}
