@@ -1867,6 +1867,37 @@ def check_prepublish(work):
                    % (rc_norec, rc_nodisc, rc_notime, r_up.returncode)}
 
 
+def check_ci_swallow(work):
+    """فحص في الـCI ونتيجته بتترمى = مش فحص.
+
+    الووركفلوز كان فيها `video_qc.py ... || true` و`continue-on-error` على خطوات
+    فحص — الخط يبقى أخضر والفحص ماشتغلش. البوابة بتقرا الووركفلو وترفض، والاختبار
+    بيديها ملف بيبلع وملف نضيف.
+    """
+    gate = os.path.join(HERE, 'ci_swallow_audit.py')
+    bad_dir = os.path.join(work, 'wf_bad')
+    ok_dir = os.path.join(work, 'wf_ok')
+    os.makedirs(bad_dir, exist_ok=True)
+    os.makedirs(ok_dir, exist_ok=True)
+    with open(os.path.join(bad_dir, 'w.yml'), 'w', encoding='utf-8') as f:
+        f.write('jobs:\n  qc:\n    steps:\n      - name: افحص\n        run: |\n'
+                '          python3 tools/video_qc.py --file a.mp4 || true\n')
+    with open(os.path.join(ok_dir, 'w.yml'), 'w', encoding='utf-8') as f:
+        f.write('jobs:\n  qc:\n    steps:\n      - name: افحص\n        run: |\n'
+                '          python3 tools/video_qc.py --file a.mp4\n')
+    r_bad = subprocess.run([PY_, gate, '--dir', bad_dir], capture_output=True, text=True, timeout=120)
+    r_ok = subprocess.run([PY_, gate, '--dir', ok_dir], capture_output=True, text=True, timeout=120)
+    os.makedirs(os.path.join(work, 'wf_none'), exist_ok=True)
+    r_empty = subprocess.run([PY_, gate, '--dir', os.path.join(work, 'wf_none')],
+                             capture_output=True, text=True, timeout=120)
+    # مجلد فاضي = مفيش مدخل، مش نجاح (كود ٣ مش ٠)
+    ok = (r_bad.returncode == 3 and 'video_qc' in (r_bad.stdout or '')
+          and r_ok.returncode == 0 and r_empty.returncode == 3)
+    return {'gate': 'ci_swallow', 'rejected': ok,
+            'why': 'بيبلع %d · نضيف %d · فاضي %d'
+                   % (r_bad.returncode, r_ok.returncode, r_empty.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1880,7 +1911,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow]
 
 
 def main():

@@ -33,14 +33,19 @@ jobs:
             FILES=$(git diff --name-only HEAD~1 HEAD -- '*.mp4' '*.mov' 2>/dev/null | tr '\n' ' ')
           fi
           if [ -z "$FILES" ]; then
-            echo "مفيش فيديو جديد — بختبر الأداة نفسها على كليب اختبار"
+            # «مفيش فيديو» = مفيش حكم، مش عدّى. الاختبار الذاتي بيتشغّل عشان الأداة
+            # تفضل مجرّبة، وكود الخروج ٢ معناه «مفيش مدخل» — مش ٠.
+            echo "مفيش فيديو — مفيش حكم (exit 2)"
             python3 tools/video_qc.py --self-test
-            exit 0
+            exit 2
           fi
           echo "بفحص: $FILES"
           for f in $FILES; do
             [ -f "$f" ] || continue
-            python3 tools/video_qc.py --file "$f" --workers 1 --warn --out "qc_$(basename "$f").json" || true
+            # بلا `|| true`: الكود كان بيتمسح، فالخط يبقى أخضر والفحص ماشتغلش.
+            # `--warn` معناها إن العيوب بتتقرير ومابتوقفش — البواب اللي بيوقف هو
+            # episode.yml. لكن أداة وقعت = الخط أحمر.
+            python3 tools/video_qc.py --file "$f" --workers 1 --warn --out "qc_$(basename "$f").json"
           done
           cat qc_*.json 2>/dev/null | head -c 20000 > qc-report.json || true
       - name: التقرير في صفحة الـjob
