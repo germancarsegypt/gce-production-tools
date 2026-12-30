@@ -89,13 +89,13 @@ def engine_upscale(engine, arr, scale, threads=1):
         return im.resize((round(w * scale), round(h * scale)), Image.LANCZOS), {"model": None}
 
     if engine not in ENGINE_FILES:
-        raise SystemExit(f"unknown engine: {engine}")
+        print(f"unknown engine: {engine}"); raise SystemExit(2)
     want = "2" if abs(scale - 2) < 1e-6 else "4"
     if want not in ENGINE_FILES[engine]:
         want = "4" if "4" in ENGINE_FILES[engine] else "2"   # e.g. Real-ESRGAN is 4x only; run 4x then resample
     path = os.path.join(MODELS, ENGINE_FILES[engine][want])
     if not os.path.exists(path):
-        raise SystemExit(f"missing model file: {path}")
+        print(f"missing model file: {path}"); raise SystemExit(2)
     sess = _sess(path, threads)
     factor = int(want)
     tile, ov = (64, 8) if engine == "realesrgan" else (TILE, TILE_OVERLAP)
@@ -271,8 +271,12 @@ def run(inp, outp, scale=2.0, engine=None, allow_text=False, threads=1, quality=
         text_in_input = sorted(ocr_tokens(g.name))
         os.unlink(g.name)
         if text_in_input and refuse_on_text:
-            raise SystemExit(f"refusing: input already carries text {text_in_input[:6]} — "
-                             f"the upscaler runs on the image, before text is composited")
+            # رفض بقرار مش وقعة: ٣ (قاعدة الريبو: ١ = وقعة · ٢ = مدخل ناقص/استخدام
+            # · ٣ = رفض). كان SystemExit برسالة = كود ١، وأداة رفضها شكله زي الوقعة
+            # بتعلّم الناس تتجاهل الاثنين.
+            print(f"refusing: input already carries text {text_in_input[:6]} — "
+                  f"the upscaler runs on the image, before text is composited")
+            raise SystemExit(3)
 
     arr = np.asarray(im, dtype=np.float32) / 255.0
     seconds, meta = _upscale_once(im, arr, scale, engine, threads, outp, icc, exif, alpha, quality)
