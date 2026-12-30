@@ -949,11 +949,24 @@ def main():
     c.add_argument('--inject-count', type=int, default=1, dest='inject_count')
     c.add_argument('--offline', action='store_true')
     c.add_argument('--strict', action='store_true')
+    c.add_argument('--reset-breakers', action='store_true', dest='reset_breakers',
+                   help='صفّر حالة القواطع (بعد إصلاح السبب الجذري) قبل الدورة')
     d = sub.add_parser('doctor')
     d.add_argument('--offline', action='store_true')
     s = sub.add_parser('score')
     s.add_argument('--offline', action='store_true')
     a = ap.parse_args()
+
+    if getattr(a, 'reset_breakers', False):
+        d = os.path.join(os.environ.get('GCE_STATE_DIR',
+                                        os.path.join(REPO, 'state')), 'breakers')
+        n = 0
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.endswith('.json'):
+                    os.remove(os.path.join(d, f))
+                    n += 1
+        print('اتصفّر %d قاطع في %s' % (n, d))
 
     if a.cmd == 'doctor':
         ctx = Ctx('doctor', os.environ.get('GCE_STATE_DIR', os.path.join(REPO, 'state')),
