@@ -775,13 +775,25 @@ def sec_voice(item, ctx):
             return {'status': 'failed', 'checks': {'wav_convert': False},
                     'reasons': ['تحويل mp3→wav فشل: %s' % str(e)[:120]]}
         made += 1
+    # المانيفست: بيتبنى لو مش موجود، أو لو اتبنى من مصدر تاني (cards.csv) بدل
+    # السكربت. قبل كده كان بيتبنى مرة واحدة بس، فمانيفست قديم من cards.csv كان
+    # بيخلّي بوابة الصوت تقول «موثّق» على صوت مش بتاع النص. --force هنا مسموح
+    # **بس** لما المصدر مختلف — تغيير ملف صوت نفسه لسه بيفشل عشان يبان.
     man = os.path.join(vod, 'manifest.json')
-    if not os.path.isfile(man):
-        r = subprocess.run([PY, os.path.join(HERE, 'vo_manifest.py'), '--build', ep],
-                           capture_output=True, text=True, timeout=300)
+    vr = subprocess.run([PY, os.path.join(HERE, 'vo_manifest.py'), '--verify', ep],
+                        capture_output=True, text=True, timeout=300)
+    need_build = (not os.path.isfile(man))
+    if not need_build and vr.returncode != 0:
+        msg = (vr.stdout or '') + (vr.stderr or '')
+        if 'المانيفست اتبنى من' in msg:
+            need_build = True
+    if need_build:
+        r = subprocess.run([PY, os.path.join(HERE, 'vo_manifest.py'), '--build', ep,
+                            '--force'], capture_output=True, text=True, timeout=300)
         if r.returncode != 0:
             return {'status': 'failed', 'checks': {'vo_manifest_build': False},
                     'reasons': ['بناء المانيفست فشل: %s' % (r.stderr or '')[-200:]]}
+        used.append('vo:manifest-rebuilt')
     env = gate_envelope.run_one('vo', ep, ctx.cycle, item['id'], ctx.state_dir,
                                 from_stage='voice')
     ok = handoff.may_advance(env)
