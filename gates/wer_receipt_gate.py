@@ -10,7 +10,12 @@ main، ٢٨ ديسمبر: «wer.py يشتغل تلقائي على كل حلقة 
 يا إما الريندر جاي من مسار تاني — كان بيطلع عادي. البوابة دي بتقفل ده.
 
     wer_receipt_gate.py --file out/ep97_final.mp4 [--out out] [--min-words 300]
-    wer_receipt_gate.py --receipt out/ep97_wer.json --file ...
+    wer_receipt_gate.py --receipt out/ep97_wer.json --file ... [--ep queue/ep97]
+
+**وبصمة النص:** الإيصال بيحمل `script_sha256`، والبوابة بتحسب بصمة النص **الحالية**
+بنفس دالة المانيفست (`vo_manifest.script_hash`) وبترفض لو اختلفت. قبل كده: سطر
+يتعدّل بعد الريندر، والإيصال القديم يعدّي، والفيديو يطلع برقم مقاس على نص تاني.
+`stale` جوّه الإيصال مابيسعفش — اتحسب وقت القياس، مش وقت النشر.
 
 كود الخروج: ٠ مقاس وكافي · ٣ مفيش إيصال أو الرقم مش صالح · ٢ استخدام غلط.
 
@@ -49,12 +54,65 @@ def candidates(path, out_dir):
     return out
 
 
+def resolve_ep(given, name, queue, video):
+    """مجلد الحلقة: صريح، أو بالاسم في queue/ · queue_v6/ · جنب الفيديو."""
+    global tried_eps
+    tried = []
+    if given:
+        tried.append(given)
+        if os.path.isdir(given):
+            tried_eps = tried
+            return given
+    if name:
+        for base in (queue, 'queue_v6', os.path.dirname(os.path.abspath(video)) or '.'):
+            p = os.path.join(base, name)
+            tried.append(p)
+            if os.path.isdir(p):
+                tried_eps = tried
+                return p
+    tried_eps = tried
+    return None
+
+
+def script_sha(ep):
+    """بصمة النص الحالية — نفس الدالة اللي المانيفست بيتبني بيها (مكان واحد).
+
+    المسار بيتدوّر عليه مش بيتحسب من `__file__` بس: البوابة بتتنسخ في مجلد حالة
+    (زي ما الاختبار بيعمل، وأي نشر)، و`dirname(dirname(__file__))` ساعتها بيشاور
+    على مكان مفيهوش `tools/` — فالاستيراد يفشل والنتيجة تبقى «مش قادر» على نص سليم.
+    """
+    import sys as _s
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = [os.environ.get('GCE_TOOLS') or '',
+             os.path.join(os.path.dirname(here), 'tools'),
+             os.path.join(here, os.pardir, 'tools'),
+             os.path.join(os.getcwd(), 'tools')]
+    for tools in cands:
+        if tools and os.path.isfile(os.path.join(tools, 'vo_manifest.py')):
+            if tools not in _s.path:
+                _s.path.insert(0, tools)
+            break
+    try:
+        import vo_manifest as VM
+        sh, _lines, err = VM.script_hash(ep)
+        return None if err else sh
+    except Exception:  # noqa: BLE001
+        return None
+
+
+tried_eps = []
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--file', required=True, help='الفيديو النهائي')
     ap.add_argument('--out', default=os.environ.get('GCE_OUT', 'out'), help='مجلد الإيصالات')
     ap.add_argument('--receipt', default='', help='مسار الإيصال صراحةً')
     ap.add_argument('--min-words', type=int, default=int(os.environ.get('GCE_WER_MIN_WORDS', MIN_WORDS)))
+    ap.add_argument('--ep', default=os.environ.get('GCE_EP', ''),
+                    help='مجلد الحلقة — بيتحسب منه بصمة النص الحالية')
+    ap.add_argument('--queue', default=os.environ.get('GCE_QUEUE', 'queue'),
+                    help='مكان البحث عن الحلقة لو --ep مش موجود')
     ap.add_argument('--max-wer', type=float, default=float(os.environ.get('GCE_WER_MAX', MAX_WER)))
     a = ap.parse_args()
 
@@ -102,6 +160,28 @@ def main():
         return refuse('WER %.1f%% فوق السقف %.1f%% (%d كلمة · %d سطر · %s)'
                       % (float(wer) * 100, a.max_wer * 100, words, len(live),
                          os.path.basename(found)))
+
+    # بصمة النص: الرقم لازم يكون مقاس على النص اللي هيتنشر، مش على نص كان موجود
+    # وقت الريندر. قبل كده: الإيصال بيتكتب وفيه البصمة، والبوابة مابصمتهاش —
+    # فسطر يتعدّل بعد الريندر، والإيصال القديم يعدّي، والفيديو يطلع برقم مقاس على
+    # نص تاني. `stale` جوّه الإيصال مابيسعفش: اتحسب وقت القياس مش وقت النشر.
+    sha = d.get('script_sha256')
+    if not sha:
+        return refuse('الإيصال %s مش حامل بصمة النص (script_sha256) — مش عارف الرقم '
+                      'ده اتقاس على أي نص. أعد القياس: python3 tools/wer.py --ep <الحلقة> '
+                      '--out %s' % (os.path.basename(found), found))
+    ep = resolve_ep(a.ep, d.get('episode'), a.queue, a.file)
+    if not ep:
+        return refuse('مش لاقي مجلد الحلقة «%s» — دوّرت في: %s. من غيره مش أقدر أتأكد إن '
+                      'النص ما اتغيّرش بعد القياس (استخدم --ep)'
+                      % (d.get('episode') or '؟', ' · '.join(tried_eps)))
+    cur = script_sha(ep)
+    if cur is None:
+        return refuse('مش قادر أقرا نص الحلقة %s — مش أقدر أطابق البصمة' % ep)
+    if cur != sha:
+        return refuse('نص الحلقة اتغيّر بعد ما الرقم اتقاس: الإيصال على %s والنص الحالي '
+                      '%s (%s). أعد القياس على النص الحالي قبل النشر.'
+                      % (sha[:12], cur[:12], ep))
 
     stale = len(rows) - len(live)
     print('OK WER %.1f%% · %d سطر%s · %d كلمة · %s · %s'

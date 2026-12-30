@@ -563,6 +563,55 @@ def check_push_step(work):
                    else (out_bad or out_ok or out_empty)[-200:]}
 
 
+def check_wer_script_attr(work):
+    """إيصال WER لازم يكون مربوط ببصمة النص الحالي.
+
+    قبل كده: الريندر يكتب إيصال، سطر يتعدّل بعده، والبوابة تعدّي — الرقم مقاس على
+    نص مش اللي هيتنشر. الحالات: بصمة مطابقة → ٠ · النص اتغيّر → ٣ بسبب مسمّى ·
+    إيصال بلا بصمة → ٣ · حلقة مش موجودة → ٣.
+    """
+    import json as _json
+    sys.path.insert(0, HERE)
+    import vo_manifest as VM
+    ep = os.path.join(work, 'wer_ep')
+    out = os.path.join(work, 'wer_out')
+    os.makedirs(ep, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
+    lines = os.path.join(ep, 'lines.txt')
+    open(lines, 'w', encoding='utf-8').write('السطر الأول.\nالسطر التاني.\n')
+    sh, _l, err = VM.script_hash(ep)
+    if err:
+        return {'gate': 'wer_script_attr', 'rejected': False, 'why': 'مش قادر أبصم النص: %s' % err}
+    rows = [{'card': i, 'ref': ['كلمة'] * 20, 'hyp': ['كلمة'] * 20, 'ref_words': 20,
+             'errors': 2, 'wer': 0.1, 'dur': 2.0} for i in (1, 2)]
+    rc_path = os.path.join(out, 'wer_ep_wer.json')
+
+    def write(**over):
+        d = {'ref_words': 40, 'errors': 4, 'wer': 0.1, 'script_sha256': sh,
+             'episode': 'wer_ep', 'lines': 2, 'model': 'x', 'at': '2026-12-30T10:00:00',
+             'rows': rows}
+        d.update(over)
+        _json.dump(d, open(rc_path, 'w', encoding='utf-8'), ensure_ascii=False)
+
+    video = os.path.join(out, 'wer_ep_final.mp4')
+    open(video, 'wb').write(b'')
+    tool = os.path.join(HERE, os.pardir, 'gates', 'wer_receipt_gate.py')
+    write()
+    rc_ok, out_ok = run([tool, '--file', video, '--out', out, '--min-words', '10', '--ep', ep])
+    open(lines, 'a', encoding='utf-8').write('سطر اتضاف بعد القياس.\n')
+    rc_changed, out_changed = run([tool, '--file', video, '--out', out, '--min-words', '10', '--ep', ep])
+    named = ('اتغيّر' in out_changed) and (sh[:12] in out_changed)
+    write(script_sha256=None)
+    rc_nosha, out_nosha = run([tool, '--file', video, '--out', out, '--min-words', '10', '--ep', ep])
+    rc_noep, out_noep = run([tool, '--file', video, '--out', out, '--min-words', '10',
+                             '--ep', os.path.join(work, 'nope')])
+    ok = (rc_ok == 0 and rc_changed == 3 and named and rc_nosha == 3 and rc_noep == 3)
+    return {'gate': 'wer_script_attr', 'rejected': ok,
+            'clean': rc_ok, 'changed': rc_changed, 'no_sha': rc_nosha, 'no_ep': rc_noep,
+            'why': 'نضيف ٠ · النص اتغيّر ٣ · بلا بصمة ٣ · حلقة غايبة ٣' if ok
+                   else (out_changed or out_nosha or out_noep or out_ok)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -1958,7 +2007,14 @@ def check_wer_receipt(work):
                            capture_output=True, text=True, timeout=120)
         return r.returncode, (r.stdout or '') + (r.stderr or '')
 
-    big = {'episode': 'ep', 'model': 'm',
+    # البوابة بتحسب بصمة النص الحالية: الإيصال السليم لازم يكون مربوط بنص موجود
+    # جنب الفيديو (`<out>/<episode>/lines.txt`). من غيره البوابة بترفض — وده المطلوب.
+    import vo_manifest as _VM
+    ep_dir = os.path.join(wout, 'ep')
+    os.makedirs(ep_dir, exist_ok=True)
+    open(os.path.join(ep_dir, 'lines.txt'), 'w', encoding='utf-8').write('سطر.\nتاني.\n')
+    _sh, _l, _e = _VM.script_hash(ep_dir)
+    big = {'episode': 'ep', 'model': 'm', 'script_sha256': _sh,
            'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12, 'errors': 1} for i in range(1, 51)]}
     rc_ok, o_ok = case('good', big)
     rc_none, o_none = case('none', None)
@@ -2040,8 +2096,13 @@ def check_prepublish(work):
 
     # بلا وقت نشر: gate1 (٣٤ فحص) مايقدرش يشتغل — البوابة بتطلب الوقت بدل ما
     # تتخطاه بصمت. لازم إيصال WER سليم عشان نوصل للشرط ده.
+    import vo_manifest as _VM2
+    ep9 = os.path.join(wout, 'ep9')
+    os.makedirs(ep9, exist_ok=True)
+    open(os.path.join(ep9, 'lines.txt'), 'w', encoding='utf-8').write('سطر.\nتاني.\n')
+    _sh9, _l9, _e9 = _VM2.script_hash(ep9)
     with open(os.path.join(wout, 'ep9_wer.json'), 'w', encoding='utf-8') as f:
-        json.dump({'episode': 'ep9', 'model': 'm',
+        json.dump({'episode': 'ep9', 'model': 'm', 'script_sha256': _sh9,
                    'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12, 'errors': 1}
                             for i in range(1, 51)]}, f)
     rc_notime, o_notime = pp(df)
@@ -2318,7 +2379,8 @@ def check_ci_step_timeout(work):
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
-          check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step, check_timeline,
+          check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
+          check_wer_script_attr, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
