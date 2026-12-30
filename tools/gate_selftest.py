@@ -179,45 +179,71 @@ def check_vo_manifest(work):
     ده العيب اللي ضيّع حلقات (صوت السطر اللي بعده). التحقق القديم كان
     durations.csv — من نفس المجلد، فبيطابق نفسه. البصمة جاية من نص السكربت،
     فمصدرها تالت.
+
+    الصوت بيتولّد هنا بـffmpeg بدل ما يعتمد على wav متسجّل في الريبو: الحلقة
+    الحقيقية بتتولّد صوتها وقت التشغيل، فمفيش wav في الريبو تعتمد عليه —
+    والفحص اللي بيعدّي بالسكيب مابيحميش حاجة.
     """
     import shutil
-    src = os.path.join(HERE, os.pardir, 'queue', 'test1')
-    src = os.path.abspath(src)
+    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
     if not os.path.isdir(src):
         return {'gate': 'vo_manifest', 'skipped': 'مفيش حلقة اختبار في queue/test1'}
     ep = os.path.join(work, 'epq')
-    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', 'vo', '__pycache__'))
+    import lines_io
+    lines = lines_io.read_lines(os.path.join(ep, 'lines.txt'))
+    if not lines:
+        return {'gate': 'vo_manifest', 'skipped': 'مفيش سطور في الحلقة'}
+    vod = os.path.join(ep, 'vo')
+    os.makedirs(vod, exist_ok=True)
+    for n in range(1, len(lines) + 1):
+        wav = os.path.join(vod, 'line_%03d.wav' % n)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                        'sine=frequency=%d:duration=1' % (300 + n), '-ar', '44100',
+                        '-ac', '1', wav], capture_output=True, text=True)
+        if not os.path.exists(wav):
+            return {'gate': 'vo_manifest', 'skipped': 'ffmpeg مش موجود'}
     vm = os.path.join(HERE, 'vo_manifest.py')
     rc_build, out_build = run([vm, '--build', ep])
     if rc_build != 0:
         return {'gate': 'vo_manifest', 'rejected': False, 'rc': rc_build,
                 'why': 'بناء المانيفست فشل: ' + (out_build or '')[-160:]}
     # ١) بايت واحد بيتغير في الصوت
-    wav = sorted(f for f in os.listdir(os.path.join(ep, 'vo')) if f.endswith('.wav'))
-    if not wav:
-        return {'gate': 'vo_manifest', 'skipped': 'مفيش wav في الحلقة'}
-    p = os.path.join(ep, 'vo', wav[0])
-    b = bytearray(open(p, 'rb').read())
+    wav = sorted(f for f in os.listdir(vod) if f.endswith('.wav'))
+    p = os.path.join(vod, wav[0])
+    good = open(p, 'rb').read()
+    b = bytearray(good)
     b[min(5000, len(b) - 1)] ^= 0xFF
     open(p, 'wb').write(b)
     rc_t, out_t = run([vm, '--verify', ep])
     tampered = rc_t == 4
-    # ٢) النص بيتغير والمانيفست زي ما هو
-    shutil.copy2(os.path.join(src, 'vo', wav[0]), p)
-    # النص المنطوق (title/sub) — مش الكيكر. الكيكر مش منطوق، فتغييره مش بيغيّر البصمة.
-    cards = os.path.join(ep, 'cards.csv')
-    rows = list(csv.reader(open(cards, encoding='utf-8-sig')))
-    hdr = rows[0]
-    col = hdr.index('title') if 'title' in hdr else 2
-    rows[1][col] = rows[1][col] + ' خالص'
-    with open(cards, 'w', encoding='utf-8', newline='') as fh:
-        csv.writer(fh).writerows(rows)
+    # ٢) نص السكربت بيتغير والمانيفست زي ما هو
+    open(p, 'wb').write(good)
+    lt = os.path.join(ep, 'lines.txt')
+    raw = open(lt, encoding='utf-8').read()
+    open(lt, 'w', encoding='utf-8').write(raw.rstrip('\n') + ' خالص\n')
     rc_s, out_s = run([vm, '--verify', ep])
     script_changed = rc_s == 4
-    return {'gate': 'vo_manifest', 'rejected': tampered and script_changed,
+    open(lt, 'w', encoding='utf-8').write(raw)
+    # ٣) مانيفست مبني من cards.csv (مصدر تاني) لازم يترفض — لو عدّى، البوابة
+    #    بتحكم على نص غير اللي السكربت بيقوله (حصلت في test1: سطر قصاد كارتّين).
+    cards = os.path.join(ep, 'cards.csv')
+    if os.path.exists(cards):
+        open(cards, 'w', encoding='utf-8').write(
+            'lines,kicker,title,sub,num,chip\n1,معلومة,عنوان مش من السكربت,,\n')
+    mpath = os.path.join(vod, 'manifest.json')
+    m = json.load(open(mpath, encoding='utf-8'))
+    m['source'] = {'kind': 'cards', 'path': cards}
+    json.dump(m, open(mpath, 'w', encoding='utf-8'), ensure_ascii=False)
+    rc_c, out_c = run([vm, '--verify', ep])
+    other_source = rc_c == 4
+    return {'gate': 'vo_manifest',
+            'rejected': tampered and script_changed and other_source,
             'tampered_wav': tampered, 'script_changed': script_changed,
-            'why': 'صوت متغيّر + نص متغيّر اتوقفوا' if (tampered and script_changed)
-                   else (out_t or out_s or '')[-160:]}
+            'other_source': other_source,
+            'why': 'صوت متغيّر + نص متغيّر + مصدر تاني اتوقفوا'
+                   if (tampered and script_changed and other_source)
+                   else (out_t or out_s or out_c or '')[-160:]}
 
 
 def check_vo_dupes(work):
