@@ -56,6 +56,37 @@ def cairo_day():
 
 # ---------------------------------------------------------------- الوركبوك
 
+HEADER_WORDS = {
+    'idea_id', 'date', 'date_added', 'source', 'brand', 'topic_working_title',
+    'part_numbers_verified', 'status', 'hook_style', 'script_link', 'voice_preset',
+    'template_id', 'scheduled_publish', 'video_id', 'priority', 'tool', 'section',
+    'cycle_id', 'timestamp', 'type', 'actions_taken', 'tools_used',
+    'tools_skipped_why', 'ts', 'note', 'notes', 'reason', 'reason_code',
+    'reachable_prod', 'reachable_runner', 'http_status', 'latency_ms', 'tested_at',
+    'metric', 'value', 'kpi', 'item_id', 'stage', 'breaker', 'state',
+    # مفردات هيدر عربية (التابات المكتوبة بالإيد)
+    'المعرف', 'الحالة', 'التاريخ', 'الأداة', 'القسم', 'المصدر', 'الملاحظات',
+    'ملاحظات', 'السبب', 'النوع', 'الوقت', 'القيمة', 'العنصر', 'المرحلة',
+    'الفكرة', 'العنوان', 'النتيجة',
+}
+
+
+def is_header_row(row):
+    """صف هيدر؟ كلمة من مفردات الهيدر، أو صف كله رموز snake_case فيها _.
+
+    صف بيانات حقيقي (فيه أرقام أو تواريخ أو نصوص عربية) مش هيتشال بالغلط.
+    """
+    cells = [str(c).strip() for c in (row or []) if str(c).strip()]
+    if not cells:
+        return False
+    if any(c.lower() in HEADER_WORDS for c in cells):
+        return True
+    if len(cells) >= 2 and any('_' in c for c in cells) and all(
+            re.fullmatch(r'[a-z][a-z0-9_]*', c) for c in cells):
+        return True
+    return False
+
+
 class Workbook(object):
     """الوركبوك من برّه: Web App على Apps Script. مفيش مفتاح Google في الريبو.
 
@@ -111,6 +142,23 @@ class Workbook(object):
                     except ValueError:
                         pass
         return out[-limit:]
+
+    def read_rows(self, sheet, limit=400):
+        """قراية جدول: بتشيل صف الهيدر لو موجود، وبترجّع صفوف بيانات بس.
+
+        القاعدة واحدة لكل التابات: أي تاب بيتقرا كجدول يعدّي من هنا، فتاب جديد
+        بكرة مش هيعيد غلط «الهيدر بقى عنصر».
+        """
+        out = []
+        for row in self.read(sheet, limit=limit):
+            if not isinstance(row, list):
+                continue
+            if not [c for c in row if str(c).strip()]:
+                continue
+            out.append(row)
+        if out and is_header_row(out[0]):
+            out = out[1:]
+        return out
 
     def append(self, sheet, rows):
         rows = [list(r) for r in rows if r]
@@ -339,7 +387,7 @@ def discover(repo, wb, ctx):
             d = os.path.join(q, name)
             if os.path.isdir(d) and not name.startswith('.'):
                 items[name] = {'id': name, 'dir': d, 'from': 'queue', 'status': ''}
-    for row in wb.read('PIPELINE'):
+    for row in wb.read_rows('PIPELINE'):
         if not isinstance(row, dict) and not isinstance(row, list):
             continue
         if isinstance(row, dict) and '__key__' in row:
@@ -599,8 +647,8 @@ def sec_publish(item, ctx):
 
 def sec_analytics(item, ctx):
     """تحليلات: من الوركبوك والريبو. المشاهدات محتاجة توكن يوتيوب — بتتكتب «مش معروفة»."""
-    rows = ctx.wb.read('PIPELINE')
-    kpi = ctx.wb.read('KPI_DAILY')
+    rows = ctx.wb.read_rows('PIPELINE')
+    kpi = ctx.wb.read_rows('KPI_DAILY')
     checks = {'workbook_read': bool(rows or kpi) or not ctx.wb.live}
     notes = ['PIPELINE: %d صف · KPI_DAILY: %d صف' % (len(rows), len(kpi))]
     if not _probe_yt()[0] == 'متسجل':
@@ -772,7 +820,7 @@ def cycle(args):
     # ملاحظات اللي كتبوا بإيدهم في العريض بتتنقل مع صف المايسترو، وإلا العرض (اللي
     # بياخد الأحدث) يغطيها ويضيع كلام مكتوب.
     manual = {}
-    for row in wb.read('TOOL_REGISTRY_RAW'):
+    for row in wb.read_rows('TOOL_REGISTRY_RAW'):
         if (isinstance(row, list) and len(row) >= 12
                 and str(row[11]).strip() == 'manual' and str(row[0]).strip()):
             note = str(row[10]).strip() if len(row) > 10 else ''
@@ -788,7 +836,7 @@ def cycle(args):
     wb.append('TOOL_REGISTRY_RAW', raw_rows)
     # ٤) KPI اليوم — صف واحد لكل يوم
     today = cairo_day()
-    published = len([1 for r in wb.read('PIPELINE')
+    published = len([1 for r in wb.read_rows('PIPELINE')
                      if isinstance(r, list) and len(r) > 11 and
                      str(r[11] or '').strip() == today])
     # KPI: إضافة بس في KPI_DAILY_RAW، والعريض عرض بصيغة (أحدث صف لكل تاريخ).
