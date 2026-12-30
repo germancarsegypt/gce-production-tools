@@ -44,7 +44,6 @@
 ## حالة الدورات
 
 <!-- cycle-status:start -->
-- 2026-12-30T10:01:24+00:00 · `cyc-20261230T100025Z-52726220780` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · score:test1→research · score:idea-019→research
 - 2026-12-30T10:20:26+00:00 · `cyc-20261230T101930Z-52727003607` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · score:test1→research · score:idea-019→research
 - 2026-12-30T10:22:46+00:00 · `cyc-20261230T102151Z-52728834251` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · score:test1→research · score:idea-019→research
 - 2026-12-30T10:33:31+00:00 · `cyc-20261230T103156Z-52731325399` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · test1/render:ok · score:test1→research · score:idea-019→research
@@ -54,4 +53,5 @@
 - 2026-12-30T12:00:49+00:00 · `cyc-20261230T115924Z-52745181416` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · test1/render:ok · test1/publish:ok · test1/analytics:ok · score:test1→research · score:idea-019→research
 - 2026-12-30T12:10:51+00:00 · `cyc-20261230T120859Z-52746712995` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · test1/render:ok · test1/publish:ok · test1/analytics:ok · score:test1→research · score:idea-019→research
 - 2026-12-30T13:32:37+00:00 · `cyc-20261230T133045Z-52760054239` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · test1/render:ok · test1/publish:ok · test1/analytics:ok · score:test1→research · score:idea-019→research
+- 2026-12-30T14:28:53+00:00 · `cyc-20261230T142713Z-52769761479` · cron · test1/research:ok · test1/script:ok · test1/voice:ok · test1/render:ok · test1/publish:ok · test1/analytics:ok · score:test1→research · score:idea-019→research
 <!-- cycle-status:end -->
