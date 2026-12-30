@@ -802,7 +802,11 @@ def cycle(args):
         last = env[-1]
         status = ('published' if it['next'] == 'analytics' and handoff.may_advance(last)
                   else ('blocked' if not handoff.may_advance(last) else last.get('to')))
-        wb.update_row('PIPELINE', 'idea_id', it['id'], {'status': status})
+        # حالة العنصر: append فقط في PIPELINE_LOG — مفيش update على أي تاب.
+        try:
+            wb.append('PIPELINE_LOG', [[it['id'], status, handoff.iso(now_utc())]])
+        except Exception as e:
+            print('PIPELINE_LOG append failed:', e)
 
     summary = {
         'cycle_id': cycle_id,
