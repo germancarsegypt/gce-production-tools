@@ -86,9 +86,21 @@ def spoken_lines(ep, lines_path=None):
         if not lines:
             return None, "ملف الأسطر فاضي: %s" % lines_path
         return lines, None
+    # المصدر الافتراضي: lines.txt (السكربت) — هو اللي render30 وwer.py بيحكموا
+    # عليه. cards.csv مصدر تاني للحقيقة، ولما الاتنين اختلفوا (test1: سطر واحد
+    # قصاد كارتّين) المانيفست «عدّى» وهو بيتكلم عن نص تاني. (٣٠ ديسمبر)
+    lt = os.path.join(ep, "lines.txt")
+    if os.path.exists(lt):
+        try:
+            import lines_io
+            lines = lines_io.read_lines(lt)
+        except Exception as e:  # noqa: BLE001
+            return None, "مش قادر أقرا lines.txt: %s" % e
+        if lines:
+            return lines, None
     cards = os.path.join(ep, "cards.csv")
     if not os.path.exists(cards):
-        return None, "مفيش cards.csv في %s" % ep
+        return None, "مفيش lines.txt ولا cards.csv في %s" % ep
     rows = list(csv.DictReader(open(cards, encoding="utf-8-sig")))
     if not rows:
         return None, "cards.csv فاضي"
@@ -110,6 +122,10 @@ def text_source(ep, lines_path=None):
     if lines_path:
         lines, err = spoken_lines(ep, lines_path)
         return lines, err, {"kind": "lines", "path": lines_path}
+    lt = os.path.join(ep, "lines.txt")
+    if os.path.exists(lt):
+        lines, err = spoken_lines(ep)
+        return lines, err, {"kind": "lines", "path": lt}
     lines, err = spoken_lines(ep)
     return lines, err, {"kind": "cards", "path": os.path.join(ep, "cards.csv")}
 
@@ -181,6 +197,13 @@ def verify(ep, lines_path=None):
         problems.append("vo/manifest.json مش مقروء: %s" % e)
         return False, problems, None
     src = m.get("source") or {"kind": "cards", "path": os.path.join(ep, "cards.csv")}
+    # المانيفست لازم يكون مبني من **نفس** المصدر الحالي. مانيفست من cards.csv
+    # قصاد سكربت في lines.txt = بصمتين لنفس الحلقة، وواحدة منهم غلط.
+    cur = text_source(ep, lines_path)[2]
+    if src.get("kind") != cur.get("kind"):
+        problems.append("المانيفست اتبنى من %s والسكربت الحالي من %s — أعد بناءه "
+                        "(vo_manifest.py --build --force)" % (src.get("kind"), cur.get("kind")))
+        return False, problems, m
     if lines_path and lines_path != src.get("path"):
         problems.append("المصدر مختلف عن اللي المانيفست اتبنى منه (%s مقابل %s)"
                         % (lines_path, src.get("path")))
