@@ -77,3 +77,32 @@ Exit 0 means every case behaved. Every case in it happened for real.
 1500 real Egyptian messages: **1 blocked (0.07%)** — الحواد, and its only appearance in that
 corpus is a message quoting the defective caption itself. No false positives. Gate cost: ~2 ms per
 caption.
+
+## حالات اتصلحت (بوابات بتعدّي وهي مش بتقيس)
+
+كل حالة هنا ليها اختبار بيثبت إنها اتصلحت، ومكتوب معاها الاختبار نفسه.
+
+### ١) `audit_sources` — «سبعين وتمانين» كانت بتتحسب ١٥٠
+`words_to_numbers` كان بيجمع أي كلمات عدد متتالية، فـ«سبعين وتمانين مللي» طلعت ١٥٠، والأداة تدوّر على ١٥٠ في المصدر (اللي بيقول «70 and 80 mm») وتفشل ادعاء مسنود.
+**الإصلاح:** كلمتين عشرات ورا بعض = قايمة مش جمع.
+**الاختبار:** `words_to_numbers('سبعين وتمانين')` → `[70, 80]` · `words_to_numbers('مية وخمسين')` → `[150]` · `words_to_numbers('ميتين وعشرين')` → `[220]`.
+
+### ٢) `check_numbers_source` — ملف كله تعليقات كان بيعدّي
+كان بيقرا `sources.txt` كنص كامل، فلو الرقم مكتوب جوّه تعليق (`# 220`) بيقول PASS على ملف مفيهوش سطر مصدر واحد.
+**الإصلاح:** `gates/srclines.py` بيتخطى التعليقات، وصفر سطر مصدر = FAIL.
+**الاختبار:** `sources.txt` فيه `# 220` بس و`numbers.csv` فيه ٢٢٠ → `-- FAIL: كله تعليقات — صفر سطر مصدر`.
+
+### ٣) `check_photos` — مسار ثابت بدل المخرج المسلَّم
+كانت بتفتح مسار الصورة من `beats.csv`؛ لما المسار بقى `.mp4` قالت `0/5` على رسومات سليمة.
+**الإصلاح:** بتاخد ٣ فريمات من الفيديو المسلَّم (١٠٪ · ٥٠٪ · ٩٠٪) وتشغّل نفس الفحوصات، والتلاتة لازم يعدّوا.
+**الاختبار:** على ماستر s107 → `5/5 نضيفة`، وعلى نفس الملف قبل الإصلاح → `0/5`.
+
+### ٤) `check_sources` — مسار غلط في `gate_all`
+البوابة بتاخد مجلد السكربت (`fline/<الحلقة>`)، و`gate_all` كان بيمررلها مجلد المخرج (`queue_v6/<الحلقة>`) → `FileNotFoundError` → FAIL على حلقة سليمة.
+**الإصلاح:** `gate_all` بيمرر `os.path.dirname(script)`.
+**الاختبار:** `check_sources queue_v6/s107` → خطأ · `check_sources fline/s107` → PASS · `gate_all s107` → ٢١/٢١.
+
+### ٥) `check_names` — ملف الأسماء النصي كان بيتقرا JSON
+`terms.txt` النصي كان بيوقع `JSONDecodeError` بدل ما يتقرا سطر سطر.
+**الإصلاح:** لو الملف مش JSON، يتقرا سطر لكل اسم.
+**الاختبار:** `check_names queue_v6/ep40` (terms.txt نصي) → بيفحص عادي، مش بيقع.
