@@ -804,9 +804,24 @@ def sec_render(item, ctx):
                     'reasons': ['offline: مفيش رندر']}
         r = subprocess.run([PY, os.path.join(HERE, 'render30.py'), ep],
                            capture_output=True, text=True, timeout=3300, env=env_vars)
+        # render30 بيكتب رسالة الرفض على stdout (GATE: ...) مش على stderr — فالسبب
+        # كان بيضيع ويفضل «خرج بـ4:» وبس. بنسجّل الاتنين في ملف بيتحط في التقارير،
+        # وبناخد آخر GATE في السبب نفسه.
+        log_path = os.path.join(out, 'render30.log')
+        try:
+            with open(log_path, 'w', encoding='utf-8') as fh:
+                fh.write('== stdout ==\n' + (r.stdout or '') +
+                         '\n== stderr ==\n' + (r.stderr or ''))
+        except OSError as e:  # noqa: BLE001
+            log_path = 'مش مكتوب: %s' % str(e)[:60]
         if r.returncode != 0:
+            lines = (r.stdout or '').strip().splitlines()
+            gates = [l for l in lines if l.lstrip().startswith('GATE:')]
+            why = gates[-1] if gates else (lines[-1] if lines else '')
+            tail = (why or '') + ' | stderr: ' + ((r.stderr or '').strip()[-160:] or 'فاضي')
             return {'status': 'failed', 'checks': {'render_exit_zero': False},
-                    'reasons': ['الرندر خرج بـ%d: %s' % (r.returncode, (r.stderr or '')[-250:])]}
+                    'reasons': ['الرندر خرج بـ%d: %s' % (r.returncode, tail[:400])],
+                    'notes': ['لوج الرندر: %s' % log_path]}
     qc = subprocess.run([PY, os.path.join(HERE, 'video_qc.py'), '--dir', out,
                          '--workers', '2', '--expect-size', '1920x1080',
                          '--out', os.path.join(out, 'qc.json')],
