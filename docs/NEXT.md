@@ -44,8 +44,6 @@
 ## حالة الدورات
 
 <!-- cycle-status:start -->
-- 2026-12-30T01:05:16+00:00 · `cyc-20261230T010448Z-52651236864` · cron · score:test1→research · score:idea_id→research
-- 2026-12-30T01:37:06+00:00 · `cyc-20261230T013704Z-52655839561` · cron · score:test1→research · score:idea_id→research
 - 2026-12-30T01:48:00+00:00 · `corr-20261230T0148Z` · correction · تصحيح: الدورات التلاتة الليلة كتبت videos_published=0 ليوم 2026-12-30. الرقم الصح 1 (idea-035، scheduled، video VNF7kjoPXdg). السبب: المقارنة كانت str(خلية)==ال
 - 2026-12-30T01:55:00+00:00 · `audit-20261230T0155Z` · audit · تدقيق الصفوف المستقبلية في PIPELINE: ١٦ صف (idea-019…idea-034) كلهم status=scheduled وكلهم ليهم video_id. ٦ بتواريخ 2027-01-01…2027-01-23، و١٠ بتواريخ 2028-12-0
 - 2026-12-30T02:53:02+00:00 · `cyc-20261230T025259Z-52666261916` · cron · score:test1→research · score:idea-019→research
@@ -54,4 +52,6 @@
 - 2026-12-30T05:49:00+00:00 · `cyc-20261230T054857Z-52689459154` · cron · score:test1→research · score:idea-019→research
 - 2026-12-30T06:56:37+00:00 · `cyc-20261230T065634Z-52698643129` · cron · score:test1→research · score:idea-019→research
 - 2026-12-30T08:01:37+00:00 · `cyc-20261230T080110Z-52707732551` · cron · score:test1→research · score:idea-019→research
+- 2026-12-30T08:40:00+00:00 · `fix-20261230T1040Z` · correction · تصحيح تواريخ PIPELINE من channel_master.tsv (464 فيديو من videos.list): ١٠ صفوف (idea-019…idea-028) كانت scheduled_publish = 2028-12-01/02 وهي في يوتيوب parked 
+- 2026-12-30T09:17:44+00:00 · `cyc-20261230T091740Z-52719413952` · cron · score:test1→research · score:idea-019→research
 <!-- cycle-status:end -->
