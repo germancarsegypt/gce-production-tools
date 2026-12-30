@@ -135,7 +135,8 @@ def main():
     ap.add_argument('--description', default='')
     ap.add_argument('--privacy', default='private', choices=['private', 'unlisted', 'public'])
     ap.add_argument('--publish-at', dest='publish_at', default=None,
-                    help='ISO 8601 UTC، مثال 2026-12-28T21:00:00Z (بيخلّي الحالة private)')
+                    help='ISO 8601 UTC، مثال 2026-12-28T21:00:00Z (بيخلّي الحالة private). '
+                         'مطلوب: من غيره gate1 (٣٤ فحص) مايقدرش يشتغل')
     ap.add_argument('--tags', default='')
     ap.add_argument('--creds', default=None, help='مسار ملف المفاتيح (افتراضي ~/.gce/yt_creds.json)')
     ap.add_argument('--check', action='store_true')

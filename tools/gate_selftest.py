@@ -1830,6 +1830,14 @@ def check_prepublish(work):
     rc_norec, o_norec = pp(df)          # مفيش إيصال WER
     rc_nodisc, o_nodisc = pp(df_bad)    # مفيش إفصاح
 
+    # بلا وقت نشر: gate1 (٣٤ فحص) مايقدرش يشتغل — البوابة بتطلب الوقت بدل ما
+    # تتخطاه بصمت. لازم إيصال WER سليم عشان نوصل للشرط ده.
+    with open(os.path.join(wout, 'ep9_wer.json'), 'w', encoding='utf-8') as f:
+        json.dump({'episode': 'ep9', 'model': 'm',
+                   'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12, 'errors': 1}
+                            for i in range(1, 51)]}, f)
+    rc_notime, o_notime = pp(df)
+
     # الباب التاني: tools/upload.py لازم يرفض قبل ما يشوف المفاتيح. مسار مفاتيح
     # مش موجود — لو الأداة وصلت له، هتقول «مفيش مفاتيح» بدل رفض الشرط.
     up = os.path.join(HERE, 'upload.py')
@@ -1840,10 +1848,11 @@ def check_prepublish(work):
     wired = (r_up.returncode == 3 and 'الرفع متوقف' in o_up and 'مفاتيح' not in o_up)
 
     ok = (rc_norec == 3 and 'رقم فحص الصوت' in o_norec
-          and rc_nodisc == 3 and 'الإفصاح' in o_nodisc and wired)
+          and rc_nodisc == 3 and 'الإفصاح' in o_nodisc
+          and rc_notime == 3 and 'وقت نشر' in o_notime and wired)
     return {'gate': 'prepublish', 'rejected': ok,
-            'why': 'مفيش إيصال %d · مفيش إفصاح %d · الباب التاني %d'
-                   % (rc_norec, rc_nodisc, r_up.returncode)}
+            'why': 'مفيش إيصال %d · مفيش إفصاح %d · بلا وقت نشر %d · الباب التاني %d'
+                   % (rc_norec, rc_nodisc, rc_notime, r_up.returncode)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,

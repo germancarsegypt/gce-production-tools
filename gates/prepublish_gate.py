@@ -112,7 +112,12 @@ def main():
     if rc != 0:
         return refuse('رقم فحص الصوت: ' + (out or 'wer_receipt_gate رفض'))
 
-    # ٦) gate1 — محتاج وقت نشر، وبدونه مفيش سلوت نتحقق منه
+    # ٦) gate1 — بيحتاج وقت نشر. من غيره بيفشل slot_known وslot_date_given
+    # (وده مش رفض محتوى، ده فحص مش قادر يشتغل)، فالبوابة بتطلب الوقت بدل ما
+    # تتخطى gate1 بصمت. `--privacy public` من غير وقت = ٣٤ فحص بيتخطّوا.
+    if not a.publish_at:
+        return refuse('مفيش وقت نشر (--publish-at) — من غيره gate1 (٣٤ فحص: المحتوى '
+                      'والسلوت والأرشيف) مايقدرش يشتغل، والملف بيمشي من غيره')
     if a.publish_at:
         try:
             t = datetime.datetime.fromisoformat(a.publish_at.replace('Z', '+00:00'))
