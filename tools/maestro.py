@@ -769,11 +769,22 @@ def cycle(args):
                 'واقع': 'down', 'ميت': 'dead', 'مدفوع': 'paid_excluded',
                 'محدود': 'limited', 'بينتهي': 'expiring', 'مش متفحص': 'untested'}
     now_iso = handoff.iso(now_utc())
+    # ملاحظات اللي كتبوا بإيدهم في العريض بتتنقل مع صف المايسترو، وإلا العرض (اللي
+    # بياخد الأحدث) يغطيها ويضيع كلام مكتوب.
+    manual = {}
+    for row in wb.read('TOOL_REGISTRY_RAW'):
+        if (isinstance(row, list) and len(row) >= 12
+                and str(row[11]).strip() == 'manual' and str(row[0]).strip()):
+            note = str(row[10]).strip() if len(row) > 10 else ''
+            if note:
+                manual[str(row[0]).strip().split(' (')[0].lower()] = note
     raw_rows = []
     for r in doc:
-        raw_rows.append([r['tool'], r['section'], '', '', '', now_iso, '', 
+        key = r['tool'].split(' (')[0].strip().lower()
+        note = manual.get(key) or 'كتبه المايسترو تلقائيًا'
+        raw_rows.append([r['tool'], r['section'], '', '', '', now_iso, '',
                          STATE_EN.get(r['state'], r['state']), r['detail'][:200],
-                         '', 'كتبه المايسترو تلقائيًا', 'maestro'])
+                         '', note[:200], 'maestro'])
     wb.append('TOOL_REGISTRY_RAW', raw_rows)
     # ٤) KPI اليوم — صف واحد لكل يوم
     today = cairo_day()
