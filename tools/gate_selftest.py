@@ -612,6 +612,46 @@ def check_wer_script_attr(work):
                    else (out_changed or out_nosha or out_noep or out_ok)[-200:]}
 
 
+def check_backup_restore(work):
+    """النسخة الاحتياطية بتتحكم بالاسترجاع، مش بالملف اللي على الجهاز.
+
+    الحالات: كلون سليم بأرقام صح → ٠ · رقم متوقع غلط → ٣ بالأرقام الاتنين ·
+    أوبجكت تالف → ٣ · مسار مش كلون → ٣ · بلا مصدر → ٢.
+    """
+    import subprocess as _sp
+    repo = os.path.join(work, 'bk_repo')
+    os.makedirs(repo, exist_ok=True)
+    env = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.com',
+               GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@example.com')
+    _sp.run(['git', 'init', '-q'], cwd=repo, capture_output=True, env=env)
+    for i, name in enumerate(('a.txt', 'b.txt', 'c.txt'), 1):
+        open(os.path.join(repo, name), 'w', encoding='utf-8').write('x%d\n' % i)
+        _sp.run(['git', 'add', name], cwd=repo, capture_output=True, env=env)
+        _sp.run(['git', 'commit', '-q', '-m', 'c%d' % i], cwd=repo, capture_output=True, env=env)
+    tool = os.path.join(HERE, 'backup_restore_check.py')
+    rc_ok, out_ok = run([tool, '--dir', repo, '--expect-commits', '3', '--expect-files', '3'])
+    rc_num, out_num = run([tool, '--dir', repo, '--expect-commits', '94'])
+    # تلف حقيقي: أوبجكت نضيفه بايتات مش بايتاته
+    objs = []
+    for dp, _dn, fs in os.walk(os.path.join(repo, '.git', 'objects')):
+        objs += [os.path.join(dp, f) for f in fs if len(f) == 38]
+    corrupt = False
+    if objs:
+        os.chmod(objs[0], 0o644)  # الأوبجكتس بتتكتب للقراءة بس
+        open(objs[0], 'wb').write(b'not a zlib object')
+        rc_bad, out_bad = run([tool, '--dir', repo, '--expect-commits', '3', '--expect-files', '3'])
+        corrupt = rc_bad == 3
+    rc_no, out_no = run([tool, '--dir', os.path.join(work, 'nope_bk')])
+    rc_none, out_none = run([tool])
+    ok = (rc_ok == 0 and rc_num == 3 and '94' in out_num and corrupt
+          and rc_no == 3 and rc_none == 2 and 'MISSING_INPUT' in out_none)
+    return {'gate': 'backup_restore', 'rejected': ok,
+            'clean': rc_ok, 'wrong_number': rc_num, 'corrupt': corrupt,
+            'not_clone': rc_no, 'no_source': rc_none,
+            'why': 'سليم ٠ · رقم غلط ٣ · تالف ٣ · مش كلون ٣ · بلا مصدر ٢' if ok
+                   else (out_ok or out_num)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2380,7 +2420,7 @@ def check_ci_step_timeout(work):
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
-          check_wer_script_attr, check_timeline,
+          check_wer_script_attr, check_backup_restore, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,

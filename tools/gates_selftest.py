@@ -243,8 +243,17 @@ def main():
                 _json.dump(payload, open(os.path.join(wout, name + '_wer.json'), 'w', encoding='utf-8'))
             return [WER, '--file', os.path.join(wout, name + '_final.mp4'), '--out', wout]
 
-        big = {'episode': 'ep', 'model': 'm', 'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12,
-                                                        'errors': 1} for i in range(1, 51)]}
+        # البوابة بتحسب بصمة النص الحالية: الإيصال السليم مربوط بنص موجود جنب
+        # الفيديو (`<out>/<episode>/lines.txt`) — من غيره بترفض، وده المطلوب.
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import vo_manifest as _VMw
+        _ep = os.path.join(wout, 'ep')
+        os.makedirs(_ep, exist_ok=True)
+        open(os.path.join(_ep, 'lines.txt'), 'w', encoding='utf-8').write('سطر.\nتاني.\n')
+        _sh, _l, _e = _VMw.script_hash(_ep)
+        big = {'episode': 'ep', 'model': 'm', 'script_sha256': _sh,
+               'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12,
+                         'errors': 1} for i in range(1, 51)]}
         expect('wer: إيصال مقاس على حلقة كاملة يعدّي', wrec('good', big), 0, 'OK WER')
         expect('wer: مفيش إيصال يرفض',
                wrec('none', None), 3, 'مفيش إيصال فحص صوت')
