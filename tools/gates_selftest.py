@@ -35,6 +35,7 @@ G1 = os.path.join(REPO, 'gates', 'gate1.py')
 PH = os.path.join(REPO, 'gates', 'check_photos.py')
 WER = os.path.join(REPO, 'gates', 'wer_receipt_gate.py')
 PREP = os.path.join(REPO, 'gates', 'prepublish_gate.py')
+MO = os.path.join(REPO, 'gates', 'check_motion.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -57,7 +58,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -172,6 +173,24 @@ def main():
         expect('prep_audio: من غير مدخل يرفض', [PA], 3, 'usage')
         expect('prep_audio: ٢٤ كيلو هرتز يرفض', [PA, '/tmp/gates_a24.wav', '--check-only'], 2, 'in_rate')
         expect('prep_audio: ٤٨ كيلو هرتز يعدّي', [PA, '/tmp/gates_a48.wav', '--check-only'], 0, 'ok')
+        # ---- check_motion: الفريمين جوّه نفس اللقطة (v2) ----
+        # الإصدار القديم كان بياخد فريمين بفاصل ثانية، فالفاصل بيعدّي على القطع
+        # وكان بيقيس عدد القطع مش الحركة. الكليبين مصنوعين هنا: ساكن ومتحرك.
+        mo = tempfile.mkdtemp(prefix='motion_')
+        made.append(mo)
+        mv_static = os.path.join(mo, 'static.mp4')
+        mv_move = os.path.join(mo, 'moving.mp4')
+        for path, src in ((mv_static, 'color=c=0x808080:s=480x270:r=30:d=4'),
+                          (mv_move, 'testsrc2=s=480x270:r=30:d=4')):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', src,
+                            '-pix_fmt', 'gray', path], capture_output=True, text=True)
+        sh_full = os.path.join(mo, 'shots.csv')
+        open(sh_full, 'w', encoding='utf-8').write('t0,t1,img\n0,4,a.png\n')
+        sh_short = os.path.join(mo, 'short.csv')
+        open(sh_short, 'w', encoding='utf-8').write('t0,t1,img\n0,1,a.png\n')
+        expect('motion: لقطة ساكنة ترفض', [MO, mv_static, sh_full], 1, 'ساكنة')
+        expect('motion: لقطة متحركة تعدّي', [MO, mv_move, sh_full], 0, 'PASS')
+        expect('motion: لقطة أقصر من الحد = مدخل ناقص', [MO, mv_move, sh_short], 2, 'MISSING_INPUT')
         expect('dupcheck: ملف غايب = ٣ مش ١', [DC, '/tmp/gates_nope.mp4'], 3, 'not found')
         expect('slot_check: من غير مدخل يرفض', [SC], 2, 'usage')
         expect('gate1: ملف غايب يرفض', [G1, '/tmp/gates_nope.mp4'], 3, 'exists')
