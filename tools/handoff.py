@@ -60,6 +60,20 @@ def parse_ts(s):
     return datetime.datetime.fromisoformat(s.replace('Z', '+00:00'))
 
 
+# صف `inflight` بلا صلاحية سجن: أي عملية تموت في نصها (timeout · kill · رن بيتقطع)
+# بتقفل العنصر للأبد. أطول دورة اتشافت ٩د١٤ث، فالسقف ضعفها. بعد كده الصف
+# بيتعلّم `stale` ويتنفّذ من جديد — مش بيتشال، عشان يفضل في السجل. (٣٠ ديسمبر)
+INFLIGHT_MAX_AGE_MIN = int(os.environ.get('GCE_INFLIGHT_MAX_AGE_MIN', '20'))
+
+
+def inflight_age_min(ts):
+    """عمر صف inflight بالدقايق، أو None لو الوقت مش مقروء."""
+    t = parse_ts(ts)
+    if not t:
+        return None
+    return (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds() / 60.0
+
+
 def idem_key(*parts):
     """مفتاح ثابت لنفس (دورة، عنصر، مرحلة) — نفس المدخل = نفس المفتاح."""
     raw = '\x1f'.join(str(p) for p in parts)
@@ -484,6 +498,7 @@ class Stage(object):
 
         # ٢) التكرار: نفس المفتاح = نفس النتيجة، من غير تنفيذ تاني
         prev = self.ledger.get(key)
+        stale_note = None
         if prev:
             state = prev.get('state')
             if state == 'ok':
@@ -496,15 +511,31 @@ class Stage(object):
                 env['breaker'] = self.breaker.snapshot(now)
                 return env
             if state == 'inflight':
-                env = env_of('blocked', {'no_inflight': False},
-                             ['العنصر اتسجل %s وماخلصش — الأثر مش معروف، '
-                              'إعادة التنفيذ ممنوعة' % prev.get('ts')])
-                env['executed'] = False
-                env['breaker'] = self.breaker.snapshot(now)
-                self.errors.reject(env, env['reasons'], reason_code='inflight_unknown')
-                self.dlq.park(env, env['reasons'], next_retry_ts=None,
-                              retry_kind='manual', reason_code='inflight_unknown')
-                return env
+                age = inflight_age_min(prev.get('ts'))
+                if age is not None and age > INFLIGHT_MAX_AGE_MIN:
+                    # أقدم من أي دورة ممكنة = العملية ماتت. يتعلّم stale (يفضل في
+                    # السجل) والتنفيذ بيكمل — النظام بيتعافى لوحده.
+                    if not dry_run:
+                        self.ledger.put(key, 'failed', cycle_id=cycle_id,
+                                        item_id=item_id, stage=to_stage,
+                                        reasons=['stale inflight من %s (%.0f دقيقة)'
+                                                 % (prev.get('ts'), age)])
+                    stale_note = prev.get('ts')
+                else:
+                    # الدورة اللي سجّلت الصف بتتكتب في الرسالة: من غيرها مفيش طريقة
+                    # أعرف إن الصف من نفس الدورة (يعني العملية ماتت في نصها) ولا من
+                    # دورة قديمة (يعني الحاجز شغال صح). (٣٠ ديسمبر)
+                    env = env_of('blocked', {'no_inflight': False},
+                                 ['العنصر اتسجل %s وماخلصش (دورة %s · مرحلة %s) — '
+                                  'الأثر مش معروف، إعادة التنفيذ ممنوعة'
+                                  % (prev.get('ts'), prev.get('cycle_id') or '-',
+                                     prev.get('stage') or '-')])
+                    env['executed'] = False
+                    env['breaker'] = self.breaker.snapshot(now)
+                    self.errors.reject(env, env['reasons'], reason_code='inflight_unknown')
+                    self.dlq.park(env, env['reasons'], next_retry_ts=None,
+                                  retry_kind='manual', reason_code='inflight_unknown')
+                    return env
 
         # ٣) التنفيذ
         if not dry_run:
@@ -534,6 +565,8 @@ class Stage(object):
                          confidence=out.get('confidence', confidence),
                          cost_usd=out.get('cost_usd', 0.0), latency_ms=latency_ms)
         env['executed'] = True
+        if stale_note:
+            env['stale_inflight'] = stale_note
 
         # ٥) الحكم — البوابة نفسها لو قالت ok، الفحص اللي فيه False بيوقّفها
         struct = well_formed(env)

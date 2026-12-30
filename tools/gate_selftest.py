@@ -19,6 +19,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import handoff  # noqa: E402
 PY_ = sys.executable
 
 
@@ -196,6 +198,53 @@ def _test1_copy(work, name, n_wavs=2):
         if not _synth_wav(os.path.join(vod, 'line_%03d.wav' % i), 300 + i):
             return None
     return ep
+
+
+def check_inflight_stale(work):
+    """صف `inflight` بلا صلاحية سجن — لازم يتعلّم stale ويتنفّذ، مش يقفل العنصر للأبد.
+
+    أي عملية تموت في نصها (timeout · kill · رن بيتقطع) بتسيب `inflight`. من غير
+    سقف زمني، العنصر بيتقفل للأبد وحاجز التكرار اللي المفروض يحمي بيبقى هو العطل.
+    والصف الجديد (لسه جوه أقصى مدة دورة) لازم يفضل يقفل — ده اللي بيمنع التنفيذ
+    المزدوج.
+    """
+    import datetime as _dt
+    import tempfile as _tf
+    sd = _tf.mkdtemp(dir=work)
+    st = handoff.Stage('publish', sd)
+    key = handoff.idem_key('cyc-old', 'it', 'publish')
+    old = (_dt.datetime.now(_dt.timezone.utc)
+           - _dt.timedelta(minutes=handoff.INFLIGHT_MAX_AGE_MIN + 30)
+           ).replace(microsecond=0).isoformat()
+    st.ledger.put(key, 'inflight', cycle_id='cyc-old', item_id='it', stage='publish', ts=old)
+    ran = {'n': 0}
+
+    def fn():
+        ran['n'] += 1
+        return {'status': 'ok', 'checks': {'x': True}}
+
+    env_old = st.run(cycle_id='cyc-a', item_id='it', from_stage='render',
+                     to_stage='publish', idempotency_key=key, fn=fn)
+    stale_runs = env_old.get('status') == 'ok' and ran['n'] == 1 and bool(env_old.get('stale_inflight'))
+    # صف جديد: لازم يقفل
+    sd2 = _tf.mkdtemp(dir=work)
+    st2 = handoff.Stage('publish', sd2)
+    st2.ledger.put(key, 'inflight', cycle_id='cyc-now', item_id='it', stage='publish',
+                   ts=_dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat())
+    ran2 = {'n': 0}
+
+    def fn2():
+        ran2['n'] += 1
+        return {'status': 'ok', 'checks': {'x': True}}
+
+    env_new = st2.run(cycle_id='cyc-b', item_id='it', from_stage='render',
+                      to_stage='publish', idempotency_key=key, fn=fn2)
+    fresh_blocks = env_new.get('status') == 'blocked' and ran2['n'] == 0
+    ok = stale_runs and fresh_blocks
+    return {'gate': 'inflight_stale', 'rejected': ok,
+            'stale_rerun': stale_runs, 'fresh_blocks': fresh_blocks,
+            'why': 'قديم اتعلم stale واتنفّذ · والجديد قفل' if ok
+                   else 'قديم=%s · جديد=%s' % (stale_runs, fresh_blocks)}
 
 
 def check_vo_manifest(work):
@@ -1952,7 +2001,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_state,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
-          check_input_audit,
+          check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow]
 
 

@@ -972,6 +972,8 @@ def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
         else:
             skipped.append('%s: %s (%s)' % (r['tool'], r['state'], r['detail']))
     used = sorted(set(used) | ctx.used)
+    stale = ['%s/%s (من %s)' % (e.get('item_id'), e.get('to'), e.get('stale_inflight'))
+             for e in envs if e.get('stale_inflight')]
     acts, blockers, rejected = [], [], 0
     for e in envs:
         tag = '%s/%s:%s' % (e.get('item_id'), e.get('to'), e.get('status'))
@@ -988,8 +990,10 @@ def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
             ' · '.join(acts)[:1800] or 'مفيش عناصر',
             ' · '.join(sorted(set(used)))[:900],
             ' · '.join(skipped)[:1800],
-            ' · '.join(sorted({n for e in envs for n in (e.get('notes') or [])}))
-            or ' · '.join(ctx.notes)[:900],
+            (' · '.join(['لقيت %d inflight قديم — علّمته stale وأعدت التنفيذ: %s'
+                         % (len(stale), ' · '.join(stale))] if stale else [] +
+                        sorted({n for e in envs for n in (e.get('notes') or [])}))
+             or ' · '.join(ctx.notes))[:900],
             '', ' · '.join(blockers)[:1200] or 'مفيش',
             'الدورة الجاية تكمل من أول قسم رفض لكل عنصر',
             'CYCLE_LOG · ERROR_LOG · KPI_DAILY · SYSTEM_HEALTH',
