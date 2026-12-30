@@ -97,8 +97,8 @@ jobs:
           GCE_SHEET_KEY: ${{ secrets.GCE_SHEET_KEY }}
         run: |
           python3 tools/next_log.py --path docs/NEXT.md --state-dir state
-          git config user.name "maestro-bot"
-          git config user.email "maestro-bot@users.noreply.github.com"
+          # الهوية من مكان واحد: عنوان noreply بتاع الحساب، مش إيميل حد.
+          python3 tools/git_identity.py --apply
           git add docs/NEXT.md
           if git diff --cached --quiet; then echo "NEXT.md زي ما هو"; exit 0; fi
           git commit -m "maestro: تحديث حالة الدورات في docs/NEXT.md"

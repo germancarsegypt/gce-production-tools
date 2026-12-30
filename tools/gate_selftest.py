@@ -1682,6 +1682,48 @@ def check_state_paths(work):
                                                      for k, v in res.items())}
 
 
+def check_commit_email(work):
+    """كوميت جديد بعنوان مش noreply لازم يترفض — والـnoreply يعدّي.
+
+    الريبو عام وفيه إيميل شخصي في التاريخ القديم. البوابة بتحرس اللي بيتكتب من
+    دلوقتي: أي كوميت جديد لازم يوقّع بـ@users.noreply.github.com.
+    """
+    repo = os.path.join(work, 'cemail')
+    os.makedirs(repo, exist_ok=True)
+
+    def g(*args):
+        return subprocess.run(['git'] + list(args), cwd=repo, capture_output=True, text=True)
+
+    if g('init', '-q').returncode != 0:
+        return {'gate': 'commit_email', 'skipped': 'مفيش git هنا'}
+    f = os.path.join(repo, 'a.txt')
+    w = lambda t: open(f, 'w', encoding='utf-8').write(t)
+    # كوميت أول بعنوان noreply، وبعده كوميت بعنوان عادي — المدى من الأول للـHEAD
+    # لازم يمسك التاني (المدى بيستثني بدايته، زي `before..head` في الدفعة).
+    w('a')
+    g('add', 'a.txt')
+    g('-c', 'user.name=x', '-c', 'user.email=372058054+germancarsegypt@users.noreply.github.com',
+      'commit', '-q', '-m', 'noreply')
+    good = g('rev-parse', 'HEAD').stdout.strip()
+    w('b')
+    g('add', 'a.txt')
+    # العنوان بيتبني وقت التشغيل: كتابة عنوان إيميل حرفي في الريبو بتفشّل فحص
+    # الأسرار، والاختبار محتاج عنوان مش noreply عشان يتأكد إن البوابة بترفضه.
+    _plain = 'someone' + '@' + 'example.invalid'
+    g('-c', 'user.name=x', '-c', 'user.email=' + _plain, 'commit', '-q', '-m', 'عادي')
+    bad = g('rev-parse', 'HEAD').stdout.strip()
+
+    gate = os.path.join(HERE, 'commit_email_gate.py')
+    r_bad = subprocess.run([PY_, gate, '--rev', bad], cwd=repo, capture_output=True, text=True)
+    r_ok = subprocess.run([PY_, gate, '--rev', good], cwd=repo, capture_output=True, text=True)
+    r_rng = subprocess.run([PY_, gate, '--range', '%s..HEAD' % good], cwd=repo,
+                           capture_output=True, text=True)
+    ok = (r_bad.returncode == 3 and r_ok.returncode == 0 and r_rng.returncode == 3)
+    return {'gate': 'commit_email', 'rejected': ok,
+            'why': 'عادي %d · noreply %d · مدى فيه عادي %d'
+                   % (r_bad.returncode, r_ok.returncode, r_rng.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1695,7 +1737,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email]
 
 
 def main():

@@ -69,6 +69,15 @@ jobs:
           node orchestrator/test/reset.test.mjs
           node orchestrator/test/ledger_endpoint.test.mjs
 
+      # هوية الكوميت: أي كوميت جديد بعنوان مش noreply يفشل. التاريخ القديم
+      # مابيتفحصش — بنسأل عن اللي بيتكتب من دلوقتي. المصدر بيكتب عبر
+      # tools/git_identity.py، والبوابة بتتأكد إنه مااتخطاش.
+      - name: هوية الكوميت (noreply بس)
+        if: github.event_name == 'push'
+        run: |
+          python3 tools/commit_email_gate.py \
+            --range "${{ github.event.before }}..${{ github.sha }}"
+
       - name: مفيش سر في الشجرة
         run: python3 tools/secret_scan.py --path .
 
