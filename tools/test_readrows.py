@@ -36,5 +36,21 @@ for name, rows, want in CASES:
     fails += 0 if ok else 1
     print('%s %-38s got=%d want=%d' % ('PASS' if ok else 'FAIL', name, got, want))
 
+
+# ---- kpi_counts: عمودين منفصلين ----
+T = '2026-12-30'
+PIPE = [
+    ['idea_id', 'date_added', 'source', 'brand', 'title', '', 'status', '', '', '', '', 'scheduled_publish'],
+    ['idea-035', '', '', '', 'x', '', 'scheduled', '', '', '', '', T],
+    ['idea-036', '', '', '', 'y', '', 'published', '', '', '', '', T],
+    ['idea-037', '', '', '', 'z', '', 'published', '', '', '', '', '2026-12-29'],
+    ['idea-038', '', '', '', 'w', '', 'blocked', '', '', '', '', '2026-12-30T00:00:00.000Z'],
+]
+rows = Fake(PIPE).read_rows('PIPELINE')
+sched, pub = maestro.kpi_counts(rows, T)
+print('%s kpi_counts scheduled=%d want=3' % ('PASS' if sched == 3 else 'FAIL', sched))
+print('%s kpi_counts published=%d want=1' % ('PASS' if pub == 1 else 'FAIL', pub))
+fails += (sched != 3) + (pub != 1)
+
 print('FAILURES:', fails)
 sys.exit(1 if fails else 0)

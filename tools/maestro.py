@@ -71,6 +71,18 @@ HEADER_WORDS = {
 }
 
 
+def kpi_counts(rows, today):
+    """(scheduled, published) ليوم واحد من صفوف PIPELINE.
+
+    scheduled = كل صف تاريخه النهارده مهما كانت حالته.
+    published = بس اللي status بتاعته published.
+    """
+    todays = [r for r in rows
+              if isinstance(r, list) and len(r) > 11 and day_key(r[11]) == today]
+    pub = [r for r in todays if len(r) > 6 and str(r[6]).strip().lower() == 'published']
+    return len(todays), len(pub)
+
+
 def is_header_row(row):
     """صف هيدر؟ كلمة من مفردات الهيدر، أو صف كله رموز snake_case فيها _.
 
@@ -854,14 +866,14 @@ def cycle(args):
                          STATE_EN.get(r['state'], r['state']), r['detail'][:200],
                          '', note[:200], 'maestro'])
     wb.append('TOOL_REGISTRY_RAW', raw_rows)
-    # ٤) KPI اليوم — صف واحد لكل يوم
+    # ٤) KPI اليوم — عمودين منفصلين، كل واحد بيقول مصدره في الهيدر:
+    #    scheduled_from_pipeline = كل صف تاريخه النهارده (أي حالة)
+    #    published_from_pipeline = بس اللي حالته published
+    #    وأعمدة analytics_* مصدرها الأناليتكس، المايسترو مابيكتبهاش.
     today = cairo_day()
-    published = len([1 for r in wb.read_rows('PIPELINE')
-                     if isinstance(r, list) and len(r) > 11 and
-                     day_key(r[11]) == today])
-    # KPI: إضافة بس في KPI_DAILY_RAW، والعريض عرض بصيغة (أحدث صف لكل تاريخ).
-    wb.append('KPI_DAILY_RAW', [[today, published, '', '', '', '', '', '', '', '',
-                                 '', 0, 0, 0]])
+    scheduled, published = kpi_counts(wb.read_rows('PIPELINE'), today)
+    # إضافة بس في KPI_DAILY_RAW: التاريخ + ١٣ عمود أناليتكس فاضية + العمودين.
+    wb.append('KPI_DAILY_RAW', [[today] + [''] * 13 + [scheduled, published]])
     # ٥) حالة العناصر في PIPELINE (لو العنصر أصله من الشيت)
     for it in picked:
         env = [e for e in envs if e.get('item_id') == it['id']]
