@@ -459,11 +459,30 @@ def next_section(item):
 
 # ---------------------------------------------------------------- الأقسام
 
+# بعض المواقع بتحظر UA المتصفح وبتسمح لـcurl (mercedes-benz-publicarchive مثلًا:
+# 403 للمتصفح و200 لـcurl). فبنجرّب الاتنين بدل ما نزوّد الـtimeout — الأداة
+# اللي في مسار الوصول هي اللي بتتغيّر، مش الصبر.
+UA_FALLBACKS = (UA, 'curl/8.5.0')
+
+
+def _get(url, timeout=25):
+    last = None
+    for ua in UA_FALLBACKS:
+        req = urllib.request.Request(url, headers={'User-Agent': ua,
+                                                   'Accept-Language': 'en,ar;q=0.8'})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read(400000).decode('utf-8', 'ignore')
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 403:
+                continue
+            raise
+    raise last
+
+
 def _fetch(url, timeout=25):
-    req = urllib.request.Request(url, headers={'User-Agent': UA,
-                                               'Accept-Language': 'en,ar;q=0.8'})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read(400000).decode('utf-8', 'ignore')
+    raw = _get(url, timeout=timeout)
     raw = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', raw)
     text = re.sub(r'(?s)<[^>]+>', ' ', raw)
     text = re.sub(r'\s+', ' ', text).strip()

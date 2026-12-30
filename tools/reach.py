@@ -74,18 +74,29 @@ def episode_sources():
 
 
 def probe(url):
-    """(وصلنا؟، كود HTTP، مللي ثانية، تفصيل)."""
+    """(وصلنا؟، كود HTTP، مللي ثانية، تفصيل).
+
+    بيجرّب UA المتصفح الأول، ولو 403 يجرّب UA زي curl — مواقع كتير بتحظر
+    المتصفح وبتسمح لـcurl، والـ403 ساعتها مش «مش موصول».
+    """
     t0 = time.time()
-    req = urllib.request.Request(url, headers={'User-Agent': UA})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return True, r.status, int((time.time() - t0) * 1000), ''
-    except urllib.error.HTTPError as e:
-        # رد بسيرفر = الشبكة شغالة. الكود نفسه هو المعلومة.
-        return True, e.code, int((time.time() - t0) * 1000), 'HTTP %s' % e.code
-    except (urllib.error.URLError, socket.timeout, OSError) as e:
-        reason = getattr(e, 'reason', e)
-        return False, 0, int((time.time() - t0) * 1000), str(reason)[:120]
+    last = None
+    for ua in getattr(maestro, 'UA_FALLBACKS', (UA,)):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': ua})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                return True, r.status, int((time.time() - t0) * 1000), ''
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 403:
+                continue
+            return True, e.code, int((time.time() - t0) * 1000), 'HTTP %s' % e.code
+        except (urllib.error.URLError, socket.timeout, OSError) as e:
+            reason = getattr(e, 'reason', e)
+            return False, 0, int((time.time() - t0) * 1000), str(reason)[:120]
+    if last is not None:
+        return True, last.code, int((time.time() - t0) * 1000), 'HTTP %s (بعد تجربة UA)' % last.code
+    return False, 0, int((time.time() - t0) * 1000), 'فشل' 
 
 
 def main():
