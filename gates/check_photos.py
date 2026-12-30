@@ -33,6 +33,28 @@ KINDS = ('human', 'agent')
 VERDICTS = ('approve', 'reject')
 
 
+CSV_HEAD = {'img', 'by', 'date', 'finding'}
+
+# كلمات بتقول «خلصت» مش بتوصف حاجة في الصورة. الجملة اللي بتوصف الصورة مش ممكن
+# تتكتب من غير ما تتشاف — وده أرخص فرق بين مراجعة و«تم».
+GENERIC = ('تم', 'تمت', 'تمام', 'ok', 'OK', 'Ok', 'done', 'checked', 'مناسب',
+           'جيد', 'جيدة', 'مقبول', 'مراجعة', 'راجعتها', 'زي الفل', 'مفيش مشكلة',
+           'لا شيء', 'لا يوجد', 'none', 'n/a', '-', '✓')
+
+
+def finding_ok(text):
+    """(ok, reason) — الجملة لازم توصف حاجة في الصورة، مش تقول إنها اتشافت."""
+    t = (text or '').strip().strip('"').strip()
+    if not t:
+        return False, 'مفيش finding — الصف مش بيقول شاف إيه'
+    if t in GENERIC or t.lower() in [g.lower() for g in GENERIC]:
+        return False, 'finding = «%s» — كلمة مش جملة بتوصف حاجة في الصورة' % t
+    words = [w for w in t.replace('،', ' ').replace(',', ' ').split() if w]
+    if len(words) < 3 or len(t) < 12:
+        return False, 'finding قصير أوي (%d كلمة) — وصف حاجة في صورة محتاج جملة' % len(words)
+    return True, ''
+
+
 def load(path):
     if not os.path.isfile(path):
         return None, 'مفيش الملف: %s' % path
@@ -53,7 +75,23 @@ def load(path):
             rows.append(d)
         return rows, None
     lines = raw.splitlines()
-    head = [h.strip() for h in lines[0].split('\t')]
+    sep = ',' if (',' in lines[0] and '\t' not in lines[0]) else '\t'
+    head = [h.strip() for h in lines[0].split(sep)]
+    if CSV_HEAD.issubset(set(head)):
+        import csv as _csv
+        import io as _io
+        for i, d in enumerate(_csv.DictReader(_io.StringIO(raw)), 2):
+            d = {k.strip(): (v or '').strip() for k, v in d.items() if k}
+            d['_line'] = i
+            # صيغة الإنتاج: img,by,date,finding — مفيهاش producer ولا by_kind.
+            # بنسجّلها كـ«مش معروف» بدل ما نخرّعها، والفحص بيتعامل معاها كده.
+            d['photo'] = d.get('photo') or d.get('img') or ''
+            d.setdefault('producer', '')
+            d.setdefault('producer_kind', '')
+            d.setdefault('by_kind', 'unknown')
+            d.setdefault('verdict', 'approve')
+            rows.append(d)
+        return rows, None
     need = {'photo', 'producer', 'by', 'by_kind', 'verdict'}
     if not need.issubset(set(head)):
         return None, 'الرأس ناقص: محتاج %s · لقيت %s' % ('، '.join(sorted(need)), '، '.join(head))
@@ -81,7 +119,7 @@ def check(row, human_only):
 
     if not by:
         r.append('%s: مفيش مراجع مسمّى (by فاضي)' % photo)
-    if kind not in KINDS:
+    if kind not in KINDS and kind != 'unknown':
         r.append('%s: by_kind لازم human أو agent — جاي «%s»' % (photo, kind or 'فاضي'))
     if by and prod and by == prod:
         r.append('%s: المراجع هو اللي عمل الشغل (%s) — مراجعة النفس مش مراجعة' % (photo, by))
@@ -89,8 +127,13 @@ def check(row, human_only):
         r.append('%s: الصف بيقول منتج %s ومراجع %s لنفس المعرّف' % (photo, pkind, kind))
     if verdict not in VERDICTS:
         r.append('%s: verdict لازم approve أو reject — جاي «%s»' % (photo, verdict or 'فاضي'))
-    if human_only and kind == 'agent':
-        r.append('%s: الحالة دي محتاجة مراجع إنسان (--human-only) — اللي راجع %s' % (photo, by))
+    if 'finding' in row:
+        fok, freason = finding_ok(row.get('finding'))
+        if not fok:
+            r.append('%s: %s' % (photo, freason))
+    if human_only and kind != 'human':
+        r.append('%s: الحالة دي محتاجة مراجع إنسان (--human-only) — اللي راجع %s (%s)'
+                 % (photo, by, kind))
     return (not r), r
 
 

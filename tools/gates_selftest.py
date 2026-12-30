@@ -209,7 +209,30 @@ def main():
         photos('photos: حساس + إنسان يعدّي',
                'img7.png\tphoto-agent\tagent\tmohamed\thuman\tapprove\tchildren\n',
                0, 'kind=human', ['--human-only'])
-        # ٧) ملف غايب = مفيش مدخل مش نجاح
+        # ٧) صيغة الإنتاج queue_v6: img,by,date,finding — وfinding لازم يوصف الصورة
+        csvdir = os.path.join(sd, 'queue_v6', 'ep1')
+        os.makedirs(csvdir, exist_ok=True)
+        csvf = os.path.join(csvdir, 'photo_reviews.csv')
+
+        def photos_csv(name, body, want_rc, want_text, extra=None):
+            open(csvf, 'w', encoding='utf-8').write('img,by,date,finding\n' + body)
+            expect(name, [PH, csvf] + (extra or []), want_rc, want_text)
+
+        photos_csv('photos csv: وصف حقيقي يعدّي',
+                   'img1.png,photo-reviewer-2,2026-12-30,اللوحة بيضا فاضية\n', 0, 'عدّى')
+        photos_csv('photos csv: finding = «تم» يرفض',
+                   'img1.png,r1,2026-12-30,تم\n', 3, 'كلمة مش جملة')
+        photos_csv('photos csv: finding فاضي يرفض',
+                   'img1.png,r1,2026-12-30,\n', 3, 'مفيش finding')
+        photos_csv('photos csv: finding قصير يرفض',
+                   'img1.png,r1,2026-12-30,حلوة\n', 3, 'قصير')
+        photos_csv('photos csv: بلا مراجع يرفض',
+                   'img1.png,,2026-12-30,شريط أزرق على طرف اللوحة\n', 3, 'مفيش مراجع مسمّى')
+        photos_csv('photos csv: حساس + مراجع مش معروف يرفض',
+                   'img1.png,r1,2026-12-30,شريط أزرق على طرف اللوحة\n', 3,
+                   'محتاجة مراجع إنسان', ['--human-only'])
+
+        # ٨) ملف غايب = مفيش مدخل مش نجاح
         expect('photos: ملف غايب = مفيش مدخل', [PH, '/tmp/gates_nope.tsv'], 2, 'MISSING_INPUT')
 
         # ---- GCE_STATE: المسار من البيئة مش من نص ثابت ----
