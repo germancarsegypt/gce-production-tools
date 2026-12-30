@@ -1,0 +1,29 @@
+{
+ "secs": 3.4,
+ "beats": [
+  {
+   "img": "/workspace/gce/fline/assets/s94/cand_supra_d.jpg",
+   "word": "سوبرا",
+   "t0": 0.0,
+   "t1": 0.85
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s94/cand_z4_b.jpg",
+   "word": "زد",
+   "t0": 0.85,
+   "t1": 1.7
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s94/cand_engine.jpg",
+   "word": "موتور",
+   "t0": 1.7,
+   "t1": 2.55
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s94/cand_supra_c.jpg",
+   "word": "واحدة",
+   "t0": 2.55,
+   "t1": 3.4
+  }
+ ]
+}

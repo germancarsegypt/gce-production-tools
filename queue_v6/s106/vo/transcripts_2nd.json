@@ -1,0 +1,14 @@
+{
+ "2": {
+  "text": "Miss Porsche, BMW.",
+  "provider": "deepgram (verbatim)",
+  "at": "2026-12-28T17:02:02+02:00",
+  "note": "الأول سمع «Miss Porsche, BMW» — الاسم اتقال لاتيني"
+ },
+ "12": {
+  "text": "Turbo.",
+  "provider": "deepgram (verbatim) · Gemini: «تربو على العربية إنتاج مش سباق»",
+  "at": "2026-12-28T17:02:02+02:00",
+  "note": "التفريغ الأول سمع «دربو» — المزوّد التاني سمع تيربو"
+ }
+}

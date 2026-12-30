@@ -1,0 +1,39 @@
+shot,t0,t1,line,type,file,content
+0,0.0,0.4,LEAD,PHOTO,/workspace/gce/lib/w109_crop/V22.jpg,
+1,0.0,6.95,1,PHOTO,/workspace/gce/lib/w109_crop/V22.jpg,
+2,6.95,9.74,2,PHOTO,/workspace/gce/queue_v6/ep99/img/V01_badge.jpg,
+3,9.74,13.765,3,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d01.png,
+4,13.765,16.315,4,PHOTO,/workspace/gce/lib/w109_crop/V28.jpg,
+5,16.315,19.145,5,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d02.png,
+6,19.145,21.975,6,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d03.png,
+7,21.975,25.885,7,CARD,,٦٣٣٢|سي سي
+8,25.885,28.976,8,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d04.png,
+9,28.976,33.566,9,CARD,,٢٥٠|حصان عند ٤٠٠٠ لفة
+10,33.566,37.085,10,CARD,,٥١|كجم عند ٢٨٠٠ لفة
+11,37.085,39.355,11,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d05.png,
+12,39.355,42.185,12,PHOTO,/workspace/gce/lib/w109_crop/V31.jpg,
+13,42.185,45.175,13,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d06.png,
+14,45.175,47.605,14,PHOTO,/workspace/gce/lib/w109_crop/V09.jpg,
+15,47.605,51.755,15,CARD,,٢٢٠|كم/س
+16,51.755,55.585,16,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d07.png,
+17,55.585,58.815,17,PHOTO,/workspace/gce/lib/w109_crop/V09.jpg,
+18,58.815,62.845,18,CARD,,١٧٨٠|كجم
+19,62.845,66.355,19,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d08a.png,
+20,66.355,69.585,20,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d08d.png,
+21,69.585,73.255,21,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d08b.png,
+22,73.255,77.485,22,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d08c.png,
+23,77.485,81.475,23,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d09.png,
+24,81.475,84.8,24,PHOTO,/workspace/gce/queue_v6/ep99/img/V25_wheel.jpg,
+25,84.8,88.67,25,PHOTO,/workspace/gce/queue_v6/ep99/img/V12_front.jpg,
+26,88.67,92.46,26,CARD,,٦٥٢٦|عربية
+27,92.46,97.17,27,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d10.png,
+28,97.17,99.6,28,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d10.png,
+29,99.6,102.79,29,PHOTO,/workspace/gce/lib/w109_crop/V06.jpg,
+30,102.79,106.02,30,PHOTO,/workspace/gce/lib/w109_crop/V31.jpg,
+31,106.02,108.97,31,PHOTO,/workspace/gce/lib/w109_crop/V10.jpg,
+32,108.97,111.76,32,PHOTO,/workspace/gce/lib/w109_crop/V28.jpg,
+33,111.76,114.15,33,PHOTO,/workspace/gce/lib/w109_crop/V29.jpg,
+34,114.15,117.58,34,DIAGRAM,/workspace/gce/queue_v6/ep99/dia/d11.png,
+35,117.58,120.17,35,PHOTO,/workspace/gce/lib/w109_crop/V10.jpg,
+36,120.17,123.12,36,LOGO,,
+37,123.12,126.12,OUTRO,LOGO,,

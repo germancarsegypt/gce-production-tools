@@ -1,0 +1,29 @@
+{
+ "secs": 3.0,
+ "beats": [
+  {
+   "img": "queue_v6/s107/fig1_diffs.mp4",
+   "word": "عربية عائلية؟",
+   "t0": 0.0,
+   "t1": 0.75
+  },
+  {
+   "img": "queue_v6/s107/fig5_timeline.mp4",
+   "word": "غلبت الرالي",
+   "t0": 0.75,
+   "t1": 1.5
+  },
+  {
+   "img": "queue_v6/s107/fig2_torsen.mp4",
+   "word": "أودي كواترو",
+   "t0": 1.5,
+   "t1": 2.25
+  },
+  {
+   "img": "queue_v6/s107/fig3_split.mp4",
+   "word": "من ١٩٨٠",
+   "t0": 2.25,
+   "t1": 3.0
+  }
+ ]
+}

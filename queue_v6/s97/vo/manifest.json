@@ -1,0 +1,144 @@
+{
+ "version": 1,
+ "episode": "s97",
+ "script_sha256": "a4115da8d3b5e188595d3bc0bef965aacf1ac0172b9b0c4ec7f49bd35a17be18",
+ "lines": [
+  {
+   "n": 1,
+   "file": "line_001.wav",
+   "dur": 2.8,
+   "sha256": "b806635ac27d3da14379cd6414a331b1727881a73b2659dc3bf91b13d151e7de",
+   "text_sha256": "2fc871f850a0b772f4340006577b474880e34ffe7df644051ff1d6d27c1721e0"
+  },
+  {
+   "n": 2,
+   "file": "line_002.wav",
+   "dur": 2.68,
+   "sha256": "b3f634370dae648378324fed4ec144aecd721f67e27610571c5f118d38d94280",
+   "text_sha256": "46374f3793f1e490d873c13f20ff8109556a0f674372e76e9e6f018af603f628"
+  },
+  {
+   "n": 3,
+   "file": "line_003.wav",
+   "dur": 3.0,
+   "sha256": "3a050f7ede839de3bc805554d8085da1f6121c87c17f4b36981795a70158984a",
+   "text_sha256": "3fd797aa2ab45f907e88420f878c8a03c2cf86618d2c68efd53ff543ad38b423"
+  },
+  {
+   "n": 4,
+   "file": "line_004.wav",
+   "dur": 2.84,
+   "sha256": "803f9e0b5f78e89a5a159d3332319c167288671ed1cba06dd9c2865a2a74aed9",
+   "text_sha256": "93ab415b02286b693a95de7e56bc0d67c0ecadf80c304ab598b2f23ed9f59299"
+  },
+  {
+   "n": 5,
+   "file": "line_005.wav",
+   "dur": 2.52,
+   "sha256": "949f714f05eb9c679a510e9a017d7bc4a5a431fb7fea8fe5d78e50b5b9d39fa5",
+   "text_sha256": "1b9caba6d27f63d6eff061600853492b7bce2a4706ccbfcc13bdb7839281d278"
+  },
+  {
+   "n": 6,
+   "file": "line_006.wav",
+   "dur": 2.88,
+   "sha256": "189587c8b2565a2d6980405b9d8dce39b101f76c1e60cc831529ab2eb9516e81",
+   "text_sha256": "ba64b7e6888c24d97b8961d736996635bb82ed1957ede6b4825ef18443a4adfd"
+  },
+  {
+   "n": 7,
+   "file": "line_007.wav",
+   "dur": 3.0,
+   "sha256": "8e40a99ca2038088f4cac51341589633e5b45767d960df2c2383bca5d2ae4b1e",
+   "text_sha256": "17a405018c0d56f2be31849b255142e7a99e1ac7d439ab0d5888a95893fbbfa7"
+  },
+  {
+   "n": 8,
+   "file": "line_008.wav",
+   "dur": 2.48,
+   "sha256": "0e164bfdb66500e974f2a7e4104b4e22db07978af9ce8eb3ded401e4ec72576c",
+   "text_sha256": "8be0dbb3ecaeb1596dc6c1a490e53ce22edea7cee0fad55b76c537c76be6abb8"
+  },
+  {
+   "n": 9,
+   "file": "line_009.wav",
+   "dur": 2.32,
+   "sha256": "8f2c8b747e8b7fa36d4e102f784a58c717c6010fd6e6755292de9715f363e4b3",
+   "text_sha256": "9d240033cf8516f3df40b7e341a60ccd2845b48daba6f4fb1d8a8d821f8c3211"
+  },
+  {
+   "n": 10,
+   "file": "line_010.wav",
+   "dur": 2.32,
+   "sha256": "1e4a037f3b61d18ff8ba07465c6d7a54d598358772ff34fc5b37c24a38ace400",
+   "text_sha256": "9591bdde40e93b8433cbfafdbb43bd778328070574fbeaa40e33f6b54538fd5a"
+  },
+  {
+   "n": 11,
+   "file": "line_011.wav",
+   "dur": 2.12,
+   "sha256": "fc619afb11b6f59efb8cd581ecb10b76b1bbb3cc9e955813989b395059a616f6",
+   "text_sha256": "9b66b8b855dd0f9ded0609f50661afeb28d181972acfdaa2eef34cc4792472a7"
+  },
+  {
+   "n": 12,
+   "file": "line_012.wav",
+   "dur": 2.68,
+   "sha256": "4008c485325f443e30c719e633f7a34c37ce7d32dda7644636dad3510232ff74",
+   "text_sha256": "c1d0e9a2fa06716dca4695d6e44df26ef23681e70fbaceba5b2f3f9696c46683"
+  },
+  {
+   "n": 13,
+   "file": "line_013.wav",
+   "dur": 2.4,
+   "sha256": "77c8c31d2042be4ffc9376fdbe5c6dd4f983755e08e8e3eb0c08f9fdd30908ef",
+   "text_sha256": "b2efbe3a123c791b076ad8863eb719cf2a5bc245842348d41feaff23655718fa"
+  },
+  {
+   "n": 14,
+   "file": "line_014.wav",
+   "dur": 2.44,
+   "sha256": "4903cb55bc24d6464617e6f18cf472ee87162695578b66735594272d2e5cbe0f",
+   "text_sha256": "5ef61e2441518c2f9f67e9c292127bf45525fa89240400a339f7bbc9d3306f6f"
+  },
+  {
+   "n": 15,
+   "file": "line_015.wav",
+   "dur": 3.32,
+   "sha256": "4de2d8d708c4256495a2adfd2d4af40f971714f68dce9655313a10222f41c610",
+   "text_sha256": "2c599ce94a1096b1dabd09d9c8e2a1e7bb97271e629fe3297fab807ae2962f70"
+  },
+  {
+   "n": 16,
+   "file": "line_016.wav",
+   "dur": 2.6,
+   "sha256": "341bcdceec8413648967af17fa9aa577973fe2aac15306588344a0e52febd372",
+   "text_sha256": "ed22b7e3e6627b9a657b52994f49fba824e6133de1589de697acafa8b63aff2c"
+  },
+  {
+   "n": 17,
+   "file": "line_017.wav",
+   "dur": 2.6,
+   "sha256": "d223f5282ceded1f94e22ac4ce164dfc2c9a8aa7a0bb377a73a4ec8791fafe69",
+   "text_sha256": "74dc4f562b5c6890de78878e12047aca9f227f043139e0bc7340249769d1c109"
+  },
+  {
+   "n": 18,
+   "file": "line_018.wav",
+   "dur": 2.52,
+   "sha256": "a3333ab113e5e0fea40a5552f9ea99100e9d0441b8d303eab78d1cad38c9a593",
+   "text_sha256": "d5a2b029c818feeaea002d77b3d143d6a4fdf19c7f7cafb8c2399b6521e3f9a3"
+  },
+  {
+   "n": 19,
+   "file": "line_019.wav",
+   "dur": 2.4,
+   "sha256": "8a24fb7b4e3169b6f633a6a131c67c922ee9e066582b0c64324111fe3cf73a93",
+   "text_sha256": "e3ffbc9f332e02f6e94027739ac6634064357009bee1c9cee1711c5adf3eb83f"
+  }
+ ],
+ "voice": "Achird",
+ "engine": "gemini_tts",
+ "rate": null,
+ "voice_evidence": "نمط line_NNN.wav + EPISODE.md s103: «٢١ ملف achird (من الأب)»"
+}

@@ -1,0 +1,34 @@
+[
+ {
+  "url": "https://www.volkswagen-newsroom.com/en/beetle-kaefer-3587",
+  "file": "A_353a6fae22e8c21c.txt",
+  "sha256": "353a6fae22e8c21c",
+  "chars": 4886,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://www.volkswagen-newsroom.com/en/press-releases/75-years-ago-in-wolfsburg-start-of-series-production-of-the-volkswagen-beetle-6732",
+  "file": "B_c6ad19266b4d2484.txt",
+  "sha256": "c6ad19266b4d2484",
+  "chars": 5877,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://www.volkswagen-newsroom.com/en/the-volkswagen-beetle-a-success-story-2341/vw-beetle-the-real-miracle-2356",
+  "file": "C_6cea6772d348aeef.txt",
+  "sha256": "6cea6772d348aeef",
+  "chars": 25981,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://www.volkswagen-newsroom.com/en/beetle-kaefer-16001600i-19702003-19603",
+  "file": "D_addb01eeded9f6f8.txt",
+  "sha256": "addb01eeded9f6f8",
+  "chars": 5550,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ }
+]

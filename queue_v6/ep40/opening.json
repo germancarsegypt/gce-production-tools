@@ -1,0 +1,9 @@
+{
+ "secs": 3.4,
+ "beats": [
+  {"img": "/downloads/W221_01-db898580.jpg", "word": "٢٠٠٥", "t0": 0.0, "t1": 0.85},
+  {"img": "/downloads/W221_05-75f656c4.jpg", "word": "دبليو ٢٢١", "t0": 0.85, "t1": 1.7},
+  {"img": "/downloads/W221_11-c48bdc19.jpg", "word": "تي يو في", "t0": 1.7, "t1": 2.55},
+  {"img": "/downloads/W221_13-3f0bb518.jpg", "word": "أول مرة", "t0": 2.55, "t1": 3.4}
+ ]
+}

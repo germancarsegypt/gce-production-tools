@@ -1,0 +1,9 @@
+{
+ "secs": 3.4,
+ "beats": [
+  {"img": "/downloads/gce/ep43_lib/7G-Tronic_722_9_ATT24_crop.jpg", "word": "زيت الفتيس", "t0": 0.0, "t1": 0.85},
+  {"img": "/downloads/gce/w211_lib/W211_01.jpg", "word": "عمره ما بيتغير", "t0": 0.85, "t1": 1.7},
+  {"img": "/downloads/gce/w211_lib/W211_02.jpg", "word": "بس مين قال", "t0": 1.7, "t1": 2.55},
+  {"img": "/downloads/gce/ep43_lib/7G-Tronic_722_9_ATT24_crop.jpg", "word": "جدولين", "t0": 2.55, "t1": 3.4}
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "fig1_diffs.png": {
+  "by": "draw_s107_v2.py",
+  "md5": "65f19026c80da70649312789293b7bb2",
+  "canvas": "1080x1242"
+ },
+ "fig2_torsen.png": {
+  "by": "draw_s107_v2.py",
+  "md5": "1bebbf1f22bfcef904fecde2983b16a6",
+  "canvas": "1080x1242"
+ },
+ "fig3_split.png": {
+  "by": "draw_s107_v2.py",
+  "md5": "42cca09a255c6851e6a6f246dddc7dea",
+  "canvas": "1080x1242"
+ },
+ "fig4_snow.png": {
+  "by": "draw_s107_v2.py",
+  "md5": "2f994a822b8021fcc4ec5cd889df9c5b",
+  "canvas": "1080x1242"
+ },
+ "fig5_timeline.png": {
+  "by": "draw_s107_v2.py",
+  "md5": "42886f377dd1dba142b8a4156d87d8fc",
+  "canvas": "1080x1242"
+ },
+ "fig1_diffs.mp4": {
+  "by": "draw_s107_anim.py",
+  "md5": "6b57188d8afee007b055c27e7c1fb6d0",
+  "canvas": "1080x1242",
+  "from": "fig1_diffs.png"
+ },
+ "fig2_torsen.mp4": {
+  "by": "draw_s107_anim.py",
+  "md5": "eafd34d867cf53fae5e01cb6c8cc112d",
+  "canvas": "1080x1242",
+  "from": "fig2_torsen.png"
+ },
+ "fig3_split.mp4": {
+  "by": "draw_s107_anim.py",
+  "md5": "30aa6fa6216fdbc746f29ae65362fef8",
+  "canvas": "1080x1242",
+  "from": "fig3_split.png"
+ },
+ "fig4_snow.mp4": {
+  "by": "draw_s107_anim.py",
+  "md5": "213d22abb23b41847692b914c60a0093",
+  "canvas": "1080x1242",
+  "from": "fig4_snow.png"
+ },
+ "fig5_timeline.mp4": {
+  "by": "draw_s107_anim.py",
+  "md5": "399f14c3711783b8aa63e0c64ba71b44",
+  "canvas": "1080x1242",
+  "from": "fig5_timeline.png"
+ }
+}

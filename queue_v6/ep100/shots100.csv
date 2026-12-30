@@ -1,0 +1,40 @@
+shot,t0,t1,line,type,file,card
+0,0.0,0.4,LEAD,LOGO,,
+1,0.4,6.67,1,PHOTO,lib/w111_crop2/P03.jpg,١٩٥٩|أغسطس
+2,6.67,12.86,2,PHOTO,lib/w111_crop2/P04.jpg,
+3,12.86,16.49,3,PHOTO,lib/w111_crop2/P06.jpg,
+4,16.49,21.8,4,PHOTO,lib/w111_crop2/P13.jpg,
+5,21.8,29.51,5,PHOTO,lib/w111_crop2/P09.jpg,W 111|سلسلة الموديل
+6,29.51,34.42,6,PHOTO,lib/w111_crop2/P05.jpg,
+7,34.42,41.37,7,DIAGRAM,dia/d01.jpg,
+8,41.37,49.0,8,DIAGRAM,dia/d01.jpg,الراكب في النص|العربية هي اللي تتشوه
+9,49.0,54.43,9,PHOTO,lib/w111_crop2/P07.jpg,
+10,54.43,59.38,10,PHOTO,lib/w111_crop2/P08.jpg,
+11,59.38,64.97,11,PHOTO,lib/w111_crop2/P12.jpg,
+12,64.97,69.4,12,PHOTO,lib/w111_crop2/P11.jpg,
+13,69.4,73.71,13,PHOTO,lib/w111_crop2/P10.jpg,
+14,73.71,77.1,14,DIAGRAM,dia/d02.jpg,
+15,77.1,84.61,15,DIAGRAM,dia/d03.jpg,
+16,84.61,89.28,16,PHOTO,lib/w111_crop2/P03.jpg,+٤ — +٥|حصان
+17,89.28,93.51,17,PHOTO,lib/w111_crop2/P01.jpg,١٩٦٢|أبريل
+18,93.51,98.34,18,DIAGRAM,dia/d04.jpg,
+19,98.34,103.89,19,PHOTO,lib/w111_crop2/P05.jpg,
+20,103.89,109.28,20,DIAGRAM,dia/d05.jpg,
+21,109.28,114.43,21,DIAGRAM,dia/d06.jpg,
+22,114.43,121.38,22,PHOTO,lib/w111_crop2/P04.jpg,١٩٦١|أبريل
+23,121.38,130.77,23,PHOTO,lib/w111_crop2/P06.jpg,١٤٠٠|مارك زيادة
+24,130.77,135.52,24,PHOTO,lib/w111_crop2/P13.jpg,
+25,135.52,138.91,25,PHOTO,lib/w111_crop2/P07.jpg,
+26,138.91,146.5,26,DIAGRAM,dia/d07.jpg,
+27,146.5,153.97,27,PHOTO,lib/w111_crop2/P08.jpg,١٩٦٤|يناير
+28,153.97,158.16,28,PHOTO,lib/w111_crop2/P12.jpg,١٦٠ ← ١٧٠|حصان
+29,158.16,165.43,29,PHOTO,lib/w111_crop2/P11.jpg,−٤٠|كجم
+30,165.43,172.82,30,PHOTO,lib/w111_crop2/P10.jpg,١٩٦٥|يوليو — أغسطس
+31,172.82,178.85,31,PHOTO,lib/w111_crop2/P03.jpg,
+32,178.85,185.68,32,PHOTO,lib/w111_crop2/P05.jpg,
+33,185.68,191.59,33,PHOTO,lib/w111_crop2/P06.jpg,+١٠ ← ١٢٠|حصان
+34,191.59,196.62,34,DIAGRAM,dia/d08.jpg,
+35,196.62,205.25,35,PHOTO,lib/w111_crop2/P09.jpg,٤١١٠٧|عربية
+36,205.25,211.52,36,PHOTO,lib/w111_crop2/P13.jpg,٣٤١|شاسيه
+37,211.52,219.39,37,DIAGRAM,dia/d09.jpg,٣٤٤٧٥١|عربية وشاسيه
+38,219.39,225.06,38,PHOTO,lib/w111_crop2/P07.jpg,

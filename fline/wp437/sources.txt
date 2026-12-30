@@ -1,0 +1,8 @@
+# wp437 — مصادر مستخرجة من ملفات الحلقة نفسها (SOURCES.md)
+# نقل آلي: الروابط والاقتباسات زي ما هي في الملف، من غير أي إضافة مني.
+
+https://www.rheinmetall.com/Rheinmetall%20Group/brochure-download/Power-Systems/F0061e1026-PB-Electrical-Coolant-Pumps-CWA.pdf
+
+- «electrically commutated main coolant pumps»
+- «main cooling of internal combustion engines, large battery packs, electric motors and fuel-cell stacks»
+- «zero flow during engine start-up and controlled post-run operation»

@@ -1,0 +1,18 @@
+[
+ {
+  "url": "https://www.mbusa.com/vcm/MB/DigitalAssets/pdfmb/maintenancebooklets/MY10-Maintenance-Booklet.pdf",
+  "file": "mbusa_my10_830847e2419b5aee.txt",
+  "sha256": "830847e2419b5aee",
+  "chars": 149717,
+  "fetched_at": "2026-12-29T13:42:36+02:00",
+  "via": "curl + pdftotext"
+ },
+ {
+  "url": "https://aftermarket.zf.com/lubricants-datasheets/lifeguardfluid-8/pds_zf_lifeguardfluid_8_en_20170920.pdf",
+  "file": "zf_lg8_281e68827be83802.txt",
+  "sha256": "281e68827be83802",
+  "chars": 3484,
+  "fetched_at": "2026-12-29T13:42:37+02:00",
+  "via": "curl + pdftotext"
+ }
+]

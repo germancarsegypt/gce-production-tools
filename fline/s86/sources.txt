@@ -1,0 +1,10 @@
+# s86 — مصادر مستخرجة من ملفات الحلقة نفسها (sources.md)
+# نقل آلي من غير أي إضافة: الروابط والاقتباسات زي ما هي في الملف.
+
+https://ownersmanual.kia.com/full_webhelp/MQ4a/2026/en_US/topics/t00369.html
+https://techinfo.honda.com/rjanisis/pubs/OM/AH/A3D42525IOM/enu/details/131241047-3554.html
+https://www.felpro.com/technical/tecblogs/felpro-exhaust-system-gaskets-basics.html
+https://apextechnation.com/articles/diagnosing-exhaust-leaks
+
+| 13 | اطلع وافحص من تحت | Kia OM + Honda OM (have exhaust inspected for leaks) | ١ | مؤكدة (الصياغة تتبدل لـ«افحص الشكمان») |
+**بديل مقترح لسطر ٧ (له مصدر):** «وممكن كمان تسمع رنّة لو مشدّاد الشكمان فكّت» — Apex، فقرة hangers.

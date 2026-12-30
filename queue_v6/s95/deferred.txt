@@ -1,0 +1,9 @@
+# بوابات معلّقة على حلقات قديمة (قرار الأب ٣٠/١٢) — تتخطى وتتطبع، مش في السر
+check_hook.py|حلقة قديمة: الهوك الساكن مش عيب محتوى، بيتصلح في الحلقات الجديدة
+check_hook_visual.py|حلقة قديمة: ٠ حدث بصري في أول ٣ ث — سياسة القديم تنشر وتتحسن في الجديد
+check_claims.py|بنية: claims.csv اتبنى نظامه بعد الحلقة — المحتوى مسنود في sources.csv
+check_vo_manifest.py|بنية: vo/manifest.json مش موجود — التفريغ بيغطي الفحص (check_vo_transcript PASS)
+check_label_bounds.py|بنية: figures_boxes.json — الرسمات اتفحصت في check_card_img
+check_names.py|بنية: terms.txt — الأسماء اتفحصت في check_card_img و source_gate
+check_card_bg.py|بنية: كارت c16 مفيش له PNG منفصل — الفريم موجود في الماستر
+sources_fetch.py|بنية: claims.csv اتبنى نظامه بعد الحلقة — المصادر مسجلة في sources.csv

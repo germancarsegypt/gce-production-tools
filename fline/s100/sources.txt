@@ -1,0 +1,16 @@
+# s100 — Audi RS 6 Avant: 20 years, four generations
+
+## Audi Media (2022-07-25) — «20 years, four generations – Audi RS 6»
+https://www.audi.com/en/media-releases/20-years-four-generations-audi-rs-6-superior-performance-with-an-everyday-look-14768
+- C5 (2002): "4.2 liters … double-turbocharged … 450 PS output and 560 Nm of torque" · "developed together with Cosworth" · "4.7 seconds" to 100 km/h · plus: "480 PS … 280 km/h"
+- C6 (2008): "five liters of displacement … ten cylinders … 580 PS and 650 Nm" · Avant 4.6 s · "303 km/h" in plus · ceramic brakes 420 mm
+- C7 (2013): back to "four liters … eight-cylinder", "700 Nm", "3.9 seconds", "305 km/h", "reduced the weight … by a good 120 kg", air suspension standard; "RS 6 performance reached … 605 PS … 750 Nm"
+- C7 (2013) فتيس: "With 700 Nm of torque and the new 8-speed tiptronic, the C7 only needed 3.9 seconds to reach 100 km/h" — نفس البيان
+- C8 (2019): "600 PS, and now 800 Nm", "48 volt mild hybrid", "3.6 seconds", "all-wheel steering", "body widened by … eight centimeters"
+- DRC: "Dynamic Ride Control suspension … reduces roll and pitch movements" across all generations
+- C5: "finalized each car individually over about 15 hours on the hydraulic lift"
+
+## Photos (Pexels — royalty-free, commercial, no attribution)
+- rs6_front_blue.jpg — https://images.pexels.com/photos/... (سجّل الرابط في credits.json)
+- rs6_front_red.jpg — نفس الشيء
+# ملاحظة: الاتنين جيل C7. الحلقة عن الخط كله، فالصورة مش بتحمل رقم جيل معين.

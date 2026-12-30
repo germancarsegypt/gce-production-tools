@@ -1,0 +1,29 @@
+{
+ "secs": 3.0,
+ "beats": [
+  {
+   "img": "queue_v6/s108/fig1_nardo.mp4",
+   "word": "عربية صغيرة",
+   "t0": 0.0,
+   "t1": 0.75
+  },
+  {
+   "img": "queue_v6/s108/fig5_numbers.mp4",
+   "word": "٥٠ ألف كيلو",
+   "t0": 0.75,
+   "t1": 1.5
+  },
+  {
+   "img": "fline/assets/s108/nardo.jpg",
+   "word": "بسرعة ٢٤٨",
+   "t0": 1.5,
+   "t1": 2.25
+  },
+  {
+   "img": "queue_v6/s108/fig4_shaft.mp4",
+   "word": "من غير توقف",
+   "t0": 2.25,
+   "t1": 3.0
+  }
+ ]
+}

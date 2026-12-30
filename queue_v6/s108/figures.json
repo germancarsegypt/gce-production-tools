@@ -1,0 +1,32 @@
+{
+ "fig1_nardo.png": {
+  "by": "draw_s108_anim.py",
+  "md5": "a1efc0672769477468358fc082ee0030",
+  "canvas": "1080x1242",
+  "animated": true
+ },
+ "fig2_valves.png": {
+  "by": "draw_s108_anim.py",
+  "md5": "0905c230195d20f55dd2cd3ace80da1d",
+  "canvas": "1080x1242",
+  "animated": true
+ },
+ "fig3_service.png": {
+  "by": "draw_s108_anim.py",
+  "md5": "1b37ef8123221888f5fed0e0adf86404",
+  "canvas": "1080x1242",
+  "animated": true
+ },
+ "fig4_shaft.png": {
+  "by": "draw_s108_anim.py",
+  "md5": "b6dee94d8f1c644a11412299bd648c09",
+  "canvas": "1080x1242",
+  "animated": true
+ },
+ "fig5_numbers.png": {
+  "by": "draw_s108_anim.py",
+  "md5": "f7d69492acf02b75a0da1178fa507d19",
+  "canvas": "1080x1242",
+  "animated": true
+ }
+}

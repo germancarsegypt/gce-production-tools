@@ -1,0 +1,29 @@
+{
+ "secs": 3.0,
+ "beats": [
+  {
+   "img": "/workspace/gce/fline/assets/s106/hero.jpg",
+   "word": "أول تيربو",
+   "t0": 0.0,
+   "t1": 0.75
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s106/c02.png",
+   "word": "مش بورش",
+   "t0": 0.75,
+   "t1": 1.5
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s106/c03.png",
+   "word": "ماخدتش حقها",
+   "t0": 1.5,
+   "t1": 2.25
+  },
+  {
+   "img": "/workspace/gce/fline/assets/s106/c04.png",
+   "word": "عربية أصغر",
+   "t0": 2.25,
+   "t1": 3.0
+  }
+ ]
+}

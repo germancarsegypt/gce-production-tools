@@ -1,0 +1,35 @@
+# s105 — مرسيدس-بنز ٣٠٠ إس إل «جناح النورس» (W 198)
+
+## A. Mercedes-Benz — «Mercedes-Benz 300 SL "Gullwing" (W 198)»
+https://www.mercedes-benz.com/en/innovation/milestones/mercedes-benz-300-sl-gullwing-w-198/
+- «The roots of the car's development lay in the USA: "What we need over here is a great Mercedes-Benz sports car," US importer Maximilian Hoffman is reported to have said.»
+- «In September 1953 he convinced the Board of Management at Daimler-Benz to build a series version of the successful 300 SL racing sports car.»
+- «Incredibly, just five months later in February 1954, the Mercedes-Benz 300 SL (W 198) made its sensational debut at the International Motor Sports Show in New York.»
+- «It was the world's first four-stroke production passenger car to be equipped with output- and efficiency-enhancing direct fuel injection.»
+- «Breath-taking engine output of 215 hp (158 kW) provided a top speed of 250 km/h, depending on final drive ratio. That made the 300 SL the fastest production car of its day.»
+- «a spaceframe that supported the engine, transmission and axles and left no room for conventional doors»
+- «The top-hinged, upswinging doors became the 300 SL's most distinctive feature and earned it the popular name "Gullwing".»
+- «In December 1999 it was voted Sports Car of the Century by a jury of trade journalists.»
+- «Even today the 300 SL is considered the ultimate dream car.»
+- «Weighing just 50 kilograms, the innovative spaceframe was a lightweight structure that offered maximum rigidity.»
+
+## B. Mercedes-Benz Public Archive — «Types 300 SL Coupé and 300 SL Roadster (W 198), 1954 - 1963»
+https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/Types-300-SL-Coup-and-300-SL-Roadster-W-198-1954---1963.xhtml?oid=4689
+- «for the first time fuel injection was used in a serial car by Mercedes-Benz; this resulted in an increase of horse power of 40 hp as compared to the carburettor racing car model»
+- «The lightweight construction - the complete car with spare tire, tools and fuel weighed only 1295 kg»
+- «From August 1954 until May 1957 1,400 units were built in Sindelfingen, 29 of them with a light-alloy body»
+- «At the Geneva Motor Show in March 1957, a roadster was presented as the successor of the gullwing model.»
+
+## C. Mercedes-Benz Public Archive — بيانات الموديل 300 SL
+https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/300-SL.xhtml?oid=4699
+- «Production period: 08.1954 - 05.1957»
+- «Rated output: 215 hp at 5800 rpm»
+- «Maximum speed: up to 260 km/h, depending on rear axle ratio»
+
+## أرقام اتشالت من الشاشة
+- **السرعة القصوى:** صفحة A بتقول 250 كم/س وصفحة C بتقول «up to 260 km/h, depending on rear axle ratio» — الرقم على الشاشة **٢٥٠ كم/س من صفحة A بس**، والـ٢٦٠ مش مكتوب في أي كارت ومش في الصوت.
+
+## الصور (Pexels — استخدام تجاري مجاني)
+- hero_side.jpg — https://www.pexels.com/photos/29648178/ — ٣٠٠ إس إل أزرق فاتح من الجنب على صخور، سما فاتحة. صفر ناس، مفيش لوحة.
+- doors.jpg — https://www.pexels.com/photos/17210413/ — الأبواب مفتوحة فوق في متحف. صفر ناس، مفيش لوحة. **خلفية غامقة: استثناء مبرّر — دي الصورة النضيفة الوحيدة للأبواب وهي بتفتح، والأبواب هي الحكاية.**
+- rear.jpg — https://www.pexels.com/photos/23928927/ — مؤخرة العربية في برلين، خلفية فاتحة. اللوحة الألمانية **مطموسة**، والباقي نضيف.

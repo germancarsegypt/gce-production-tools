@@ -1,0 +1,27 @@
+﻿shot,t0,t1,line,type,file,content
+1,0.0,3.0,LEAD,PHOTO,img_fix/P1_hook.jpg,
+2,3.0,5.8,1,DIAGRAM,dia/d02.png,
+3,5.8,8.56,1,PHOTO,img_fix/P2_front34.jpg,
+4,8.56,12.0,2,DIAGRAM,dia/d04.png,
+5,12.0,15.6,2,PHOTO,img_fix/P4_carpet.jpg,
+6,15.6,20.24,3,DIAGRAM,dia/d07.png,
+7,20.24,23.4,4,DIAGRAM,dia/d09.png,
+8,23.4,26.64,4,CARD,,١٨٠|W121
+9,26.64,29.6,5,DIAGRAM,dia/d11.png,
+10,29.6,32.56,5,PHOTO,img_fix/P3_side.jpg,
+11,32.56,36.84,6,DIAGRAM,dia/d13.png,
+12,36.84,40.3,7,DIAGRAM,dia/d15.png,
+13,40.3,43.8,7,CARD,,١٩٠٠|سي سي
+14,43.8,47.8,8,DIAGRAM,dia/d17.png,
+15,47.8,52.32,9,DIAGRAM,dia/d19.png,
+16,52.32,55.16,10,CARD,,١٠٠+|ميل/س
+17,55.16,58.76,11,DIAGRAM,dia/d21.png,
+18,58.76,65.72,12,DIAGRAM,dia/d22.png,
+19,65.72,70.34,13,DIAGRAM,dia/d24.png,
+20,70.34,74.96,13,PHOTO,img_fix/P5_hardtop.jpg,
+21,74.96,78.4,14,DIAGRAM,dia/d28.png,
+22,78.4,81.5,14,PHOTO,img_fix/P6_detail.jpg,
+23,81.5,85.16,14,DIAGRAM,dia/d30.png,
+24,85.16,91.12,15,DIAGRAM,dia/d31.png,
+25,91.12,96.12,16,DIAGRAM,dia/d32.png,
+26,96.12,99.12,OUTRO,LOGO,,

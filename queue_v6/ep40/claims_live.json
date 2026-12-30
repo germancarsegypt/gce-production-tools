@@ -1,0 +1,26 @@
+[
+ {
+  "url": "https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/221-series-S-Class-Saloons-2005---2009.xhtml?oid=453322",
+  "file": "A_d5c6f0a8c584aed9.txt",
+  "sha256": "d5c6f0a8c584aed9",
+  "chars": 34219,
+  "fetched_at": "2026-12-28T12:05:40+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/S-500-2005---2009.xhtml?oid=191730159",
+  "file": "B_0c9f532699b7e26d.txt",
+  "sha256": "0c9f532699b7e26d",
+  "chars": 3850,
+  "fetched_at": "2026-12-28T12:05:40+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/S-500-long-wheelbase-2005---2009.xhtml?oid=191730162",
+  "file": "C_88ac512909a13998.txt",
+  "sha256": "88ac512909a13998",
+  "chars": 3996,
+  "fetched_at": "2026-12-28T12:05:40+02:00",
+  "via": "tools web_fetch"
+ }
+]

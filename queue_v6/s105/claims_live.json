@@ -1,0 +1,18 @@
+[
+ {
+  "url": "https://www.mercedes-benz.com/en/innovation/milestones/mercedes-benz-300-sl-gullwing-w-198/",
+  "file": "A_08ec7395504c5b04.txt",
+  "sha256": "08ec7395504c5b04",
+  "chars": 1985,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ },
+ {
+  "url": "https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/Types-300-SL-Coup-and-300-SL-Roadster-W-198-1954---1963.xhtml?oid=4689",
+  "file": "B_11797dc7b91c9dec.txt",
+  "sha256": "11797dc7b91c9dec",
+  "chars": 13633,
+  "fetched_at": "2026-12-28T10:18:31+02:00",
+  "via": "tools web_fetch"
+ }
+]

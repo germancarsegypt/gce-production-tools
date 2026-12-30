@@ -1,0 +1,3 @@
+# Known wrong words. One per line: wrong<TAB>correct.
+# Grow this every time a mistake is caught, from any line.
+# The seed lives in caption_spellcheck.py (BLACKLIST) so it cannot be lost with this file.

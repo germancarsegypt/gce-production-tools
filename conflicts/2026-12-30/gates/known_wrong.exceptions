@@ -1,0 +1,6 @@
+# Blacklist entries that do appear in the real corpus, and why they stay.
+# Format: wrong<TAB>reason
+# The test refuses any blacklist entry found in corpus_words.txt unless it is explained here.
+# Every reason has to be checkable, not a shrug.
+
+الحواد	The only hit is a message quoting the defective caption itself back for review ("الصوت بيزيد مع السرعة وبيتغيّر مع الحواد"). It is the defect, not an example of the word being used. الحواد is not an Arabic word; the plural of حادثة is حوادث.

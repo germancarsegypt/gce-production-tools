@@ -1,0 +1,53 @@
+{
+ "version": 1,
+ "episode": "wp437",
+ "script_sha256": "e45e056e53c90532c427489875d99da44e521635def314a439e71f7c188a4273",
+ "lines": [
+  {
+   "n": 1,
+   "file": "ep437_l01.wav",
+   "dur": 3.94,
+   "sha256": "36a1c060801023a9673af3068a38fba162c1d015c0211d074da9d4330f614ffb",
+   "text_sha256": "4dcec7dcb96b59bc017dd4c8978cbe780e4ec900e00c2f7756bc0b749b2f4789"
+  },
+  {
+   "n": 2,
+   "file": "ep437_l02.wav",
+   "dur": 5.03,
+   "sha256": "dd28562c8552e86e12cdea0df940fc55d7470c079d8e36d3bd16e9449a4d1d33",
+   "text_sha256": "5ac4b4f089a3ef224f1a884fe201059c4bb65589dd175bd91886d5385d81f237"
+  },
+  {
+   "n": 3,
+   "file": "ep437_l03.wav",
+   "dur": 3.5,
+   "sha256": "10f7969b06006a42dfa2b551af8206288cfd4ab7661afc50828d8f198f11f6cb",
+   "text_sha256": "1d308fbe6860124cde00a36f11a882f74af319a386328e3a107e7efc945ba956"
+  },
+  {
+   "n": 4,
+   "file": "ep437_l04.wav",
+   "dur": 2.42,
+   "sha256": "53ba8ebe21a5f3b5710fddb37627c8e984e4233864af28adf57a456278c39192",
+   "text_sha256": "1426d99b35bbaf4086ffa7648b693ccae5568a26168a2cf774a5eb73a9f63263"
+  },
+  {
+   "n": 5,
+   "file": "ep437_l05.wav",
+   "dur": 3.3,
+   "sha256": "c10f4112ad3d0e548103c5beee73dc2602cd7d62c82fbb17446ed11405adb901",
+   "text_sha256": "6c95cd383545f97ea4715051f595a5055dde63e4ff38e0d0e66bff738db0d559"
+  },
+  {
+   "n": 6,
+   "file": "ep437_l06.wav",
+   "dur": 3.41,
+   "sha256": "ed41d111ab7723c25145e5c3eb4f05112838610b3c6ec3d9c8c2fdb9890f5721",
+   "text_sha256": "bc9a4b6e48caddb783be6071952c608c8d6cd74741d3006095bda8979d2e6211"
+  }
+ ],
+ "voice": "ar-EG-ShakirNeural",
+ "engine": "edge-tts",
+ "rate": "+22%",
+ "voice_evidence": "VO_README.md + ci/scripts/vo_shard.py: ar-EG-ShakirNeural · +22%"
+}

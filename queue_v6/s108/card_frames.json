@@ -1,0 +1,59 @@
+{
+ "w": 1080,
+ "h": 1242,
+ "cards": {
+  "fig1_nardo": {
+   "texts": [],
+   "panels": [],
+   "photo": false,
+   "by": "draw_s108_anim.py",
+   "kind": "diagram"
+  },
+  "fig2_valves": {
+   "texts": [],
+   "panels": [],
+   "photo": false,
+   "by": "draw_s108_anim.py",
+   "kind": "diagram"
+  },
+  "fig3_service": {
+   "texts": [],
+   "panels": [],
+   "photo": false,
+   "by": "draw_s108_anim.py",
+   "kind": "diagram"
+  },
+  "fig4_shaft": {
+   "texts": [],
+   "panels": [],
+   "photo": false,
+   "by": "draw_s108_anim.py",
+   "kind": "diagram"
+  },
+  "fig5_numbers": {
+   "texts": [],
+   "panels": [],
+   "photo": false,
+   "by": "draw_s108_anim.py",
+   "kind": "diagram"
+  },
+  "car_show": {
+   "texts": [],
+   "panels": [],
+   "photo": true,
+   "kind": "photo"
+  },
+  "nardo": {
+   "texts": [],
+   "panels": [],
+   "photo": true,
+   "kind": "photo"
+  },
+  "rekordwagen": {
+   "texts": [],
+   "panels": [],
+   "photo": true,
+   "kind": "photo"
+  }
+ }
+}
