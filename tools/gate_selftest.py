@@ -334,6 +334,12 @@ def check_secret_scan(work):
     open(ok, 'w', encoding='utf-8').write(
         'git push https://x-access-token@github.com/o/r.git\nرقم المثال 01234567890\n')
     rc_ok, out_ok = run([tool, '--path', ok])
+    # GitHub noreply: بيعدّي (مش إيميل حد) — والإيميل الشخصي فوق لسه بيتقفش.
+    nr = os.path.join(d, 'c2_noreply.yml')
+    open(nr, 'w', encoding='utf-8').write(
+        'git config user.email "maestro-bot@' + 'users.noreply.github.com"\n')
+    rc_nr, _ = run([tool, '--path', nr])
+    os.remove(nr)
     # كاشف التليفون: العشري لازم يعدّي، والرقم الحقيقي لازم يتقفش
     dec = os.path.join(d, 'd_decimal.json')
     open(dec, 'w', encoding='utf-8').write('"wer_named": 0.24806201550387597\n')
@@ -345,6 +351,9 @@ def check_secret_scan(work):
     open(ph, 'w', encoding='utf-8').write('كلمني على %s\n' % num)
     rc_ph, _ = run([tool, '--path', ph])
     os.remove(ph)
+    if rc_nr != 0:
+        return {'gate': 'secret_scan', 'rejected': False,
+                'why': 'عنوان GitHub noreply اتقفش — بيوقف CI على عنوان مش بتاع حد'}
     return {'gate': 'secret_scan', 'rejected': (rc_tok == 3 and rc_mail == 3 and rc_ok == 0
                                                and rc_dec == 0 and rc_ph == 3),
             'token': rc_tok, 'email': rc_mail, 'placeholder': rc_ok,

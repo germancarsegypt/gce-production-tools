@@ -66,6 +66,11 @@ ALLOW = {
     "s_xxx@ssh.lightning.ai": "عنصر نائب في توثيق",
     "s_xxxx@ssh.lightning.ai": "عنصر نائب في توثيق",
 }
+# عناوين GitHub noreply: مش إيميل حد — دي الطريقة القياسية إن CI يكومّت من غير
+# ما يحط عنوان شخصي. `maestro-cycle.yml` استخدم `maestro-bot@users.noreply.github.com`
+# فالبوابة وقفت الـCI كله على عنوان مش بتاع حد.
+NOREPLY = ("@users.noreply.github.com",)
+
 # ملف الأنماط الشخصية المحلي مش متتبَّع، ومحتواه هو الأنماط نفسها — فحصه
 # بيبلّغ عن نفسه كل مرة. الاستثناء لملف مش متتبَّع ومحدّد بالاسم، مش للمحتوى.
 SKIP_FILES = {".githooks/pre-commit", "tools/secret_scan.py",
@@ -76,6 +81,8 @@ SKIP_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".wav", ".mp3",
 
 def allowed(value):
     low = value.lower()
+    if any(low.endswith(suf) for suf in NOREPLY):
+        return True
     for k in ALLOW:
         if low == k.lower() or low.endswith("@" + k.lower()):
             return True
@@ -159,7 +166,9 @@ def main():
                 for dp, dns, fs in os.walk(p):
                     # .git مابيتدفعش، وكل كوميت بيسيب إيميل صاحبه في الـreflog.
                     # فحص بيصرخ ٢٤٥ مرة على حاجة مش في الريبو = فحص بيتجاهله الناس.
-                    dns[:] = [d for d in dns if d != '.git']
+                    # __pycache__ فيه نسخة مترجمة من الأداة نفسها، فالأنماط
+                    # بتتطابق مع نفسها ويصرخ على ‎.pyc‎ — ده ضجيج مش سر.
+                    dns[:] = [d for d in dns if d not in ('.git', '__pycache__')]
                     for f in fs:
                         fp = os.path.join(dp, f)
                         # normpath: `--path .` بيدي `./tools/x` وSKIP_FILES فيها
