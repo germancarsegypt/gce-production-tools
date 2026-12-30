@@ -565,6 +565,7 @@ class Stage(object):
                          confidence=out.get('confidence', confidence),
                          cost_usd=out.get('cost_usd', 0.0), latency_ms=latency_ms)
         env['executed'] = True
+        had_reasons = bool(env.get('reasons') or [])
         if stale_note:
             env['stale_inflight'] = stale_note
 
@@ -581,6 +582,14 @@ class Stage(object):
                 env['status'] = 'blocked'
                 env['reasons'] = list(env.get('reasons') or []) + problems
                 env['invalid'] = True
+        # حكم بلا سبب = عطل مسمّى في الأداة، مش رفض. الرفض اللي مابيقولش ليه
+        # بيتقري عطل، واللي بيقرا بيخمّن — فبنفشل بصوت عالي ونسمّي المرحلة.
+        if env.get('status') in ('blocked', 'failed') and not had_reasons:
+            env['status'] = 'failed'
+            env.setdefault('checks', {})['verdict_has_reason'] = False
+            env['reasons'] = ['حكم بلا سبب: %s رجّع رفض من غير ولا سبب — ده عطل في '
+                              'الأداة مش رفض' % to_stage]
+            env['invalid'] = True
 
         ok = may_advance(env)
         self.breaker.record(ok, now, reason=('; '.join(env.get('reasons') or [])[:200]))

@@ -311,6 +311,22 @@ def main():
     print('مسودة في: %s' % jp if a.json_only else 'مسودة في: %s · %s' % (mp, jp))
     # ناقص مصدر = مفيش نشر. مسودة تنفع للمراجعة، مش للنشر.
     src_missing = [x for x in pack['missing'] if 'مالوش مصدر' in x]
+    # الظرف بيتكتب **دايمًا**: البوابة اللي بترفض من غير ما تقول ليه بتخلّي اللي
+    # بيقرا يخمّن، وده أسوأ من الرفض نفسه. (٣٠ ديسمبر)
+    import handoff
+    checks = {'source_complete': not src_missing,
+              'pack_written': os.path.isfile(jp)}
+    reasons = []
+    if src_missing:
+        reasons.append('%d سطر من غير مصدر — الحزمة مسودة، مش جاهزة للنشر'
+                       % len(src_missing))
+        reasons.extend(src_missing[:4])
+    for x in (pack.get('missing') or []):
+        if 'مالوش مصدر' not in x and x not in reasons:
+            reasons.append(x)
+    env = handoff.emit_gate('publish', checks, confidence=0.85 if not src_missing else 0.3,
+                            artifact=jp, status='ok' if not src_missing else 'blocked',
+                            reasons=reasons)
     if src_missing:
         print('%d سطر من غير مصدر — الحزمة مسودة، مش جاهزة للنشر' % len(src_missing),
               file=sys.stderr)

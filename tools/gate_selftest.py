@@ -200,6 +200,33 @@ def _test1_copy(work, name, n_wavs=2):
     return ep
 
 
+def check_verdict_reason(work):
+    """حكم بلا سبب = عطل مسمّى، مش رفض. والرفض اللي بسبب يفضل رفض.
+
+    الرفض اللي مابيقولش ليه بيتقري عطل، واللي بيقرا بيخمّن — وده أسوأ من الرفض
+    نفسه، لأنه بيدرّب الناس على التخمين.
+    """
+    import tempfile as _tf
+    sd = _tf.mkdtemp(dir=work)
+    st = handoff.Stage('publish', sd)
+    env = st.run(cycle_id='c1', item_id='i1', from_stage='render', to_stage='publish',
+                 fn=lambda: {'status': 'blocked', 'checks': {'x': False}})
+    silent_fails = (env.get('status') == 'failed'
+                    and (env.get('checks') or {}).get('verdict_has_reason') is False
+                    and 'حكم بلا سبب' in ((env.get('reasons') or [''])[0]))
+    sd2 = _tf.mkdtemp(dir=work)
+    st2 = handoff.Stage('publish', sd2)
+    env2 = st2.run(cycle_id='c2', item_id='i1', from_stage='render', to_stage='publish',
+                   fn=lambda: {'status': 'blocked', 'checks': {'x': False},
+                               'reasons': ['سبب واضح']})
+    reasoned_blocks = env2.get('status') == 'blocked'
+    ok = silent_fails and reasoned_blocks
+    return {'gate': 'verdict_reason', 'rejected': ok, 'silent_fails': silent_fails,
+            'reasoned_blocks': reasoned_blocks,
+            'why': 'رفض بلا سبب = عطل مسمّى · ورفض بسبب فضل رفض' if ok
+                   else 'صامت=%s · مسبب=%s' % (silent_fails, reasoned_blocks)}
+
+
 def check_inflight_stale(work):
     """صف `inflight` بلا صلاحية سجن — لازم يتعلّم stale ويتنفّذ، مش يقفل العنصر للأبد.
 
@@ -2119,7 +2146,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_state,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
-          check_inflight_stale, check_input_audit,
+          check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert]
 
 
