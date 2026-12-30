@@ -339,10 +339,15 @@ REGISTRY = [
     ('huggingface (أرشيف)', 'publish', _probe_hf, ''),
     ('edge-tts (محلي)', 'voice', _probe_edge, ''),
     ('ffmpeg (رندر)', 'render', _probe_ffmpeg, ''),
-    ('youtube upload api', 'publish', _probe_yt, ''),
 ]
 # أدوات بتتكتب حالتها بالسبب من غير فحص: إما مدفوعة أو ميتة أو محتاجة حاجة مش موجودة.
 DEAD = [
+    # الرفع مش شغل المايسترو: الناشر واحد بالفعل وبيدير الكوتة. لو المايسترو رفع
+    # كمان، يبقى اتنين بيرفعوا على نفس القناة — كوتة بتتصادم وفيديو بيتنشر مرتين.
+    # حدّ المايسترو: بحث → سكربت → صوت → رندر → حزمة جاهزة. (٣٠ ديسمبر)
+    ('youtube upload api', 'publish', 'مقصود بره المايسترو',
+     'الرفع للناشر بتاع صاحب الحساب، مش للمايسترو — ناشر واحد بس على القناة عشان '
+     'الكوتة ماتتصادمش والفيديو مايتنشرش مرتين. مش مفاتيح ناقصة: قرار.'),
     ('kaggle (رندر)', 'render', 'مش موصول',
      'Kaggle طلب صورة بطاقة/جواز على خدمة تحقق تالتة — محمد رفض. مفيش توكن Kaggle في الريبو.'),
     ('lightning ai (شغل طويل)', 'render', 'ميت',
@@ -1072,8 +1077,15 @@ def cycle(args):
         if not env:
             continue
         last = env[-1]
-        status = ('published' if it['next'] == 'analytics' and handoff.may_advance(last)
-                  else ('blocked' if not handoff.may_advance(last) else last.get('to')))
+        pack = os.path.join(it['dir'] or '', 'publish_pack.json')
+        if (last.get('to') == 'publish' and not handoff.may_advance(last)
+                and it['dir'] and os.path.isfile(pack)):
+            # الحزمة جاهزة والرفع مش شغلنا — الحالة النهائية «مستنية الناشر»،
+            # مش محاولة فاشلة. (٣٠ ديسمبر)
+            status = 'ready-for-publish'
+        else:
+            status = ('published' if it['next'] == 'analytics' and handoff.may_advance(last)
+                      else ('blocked' if not handoff.may_advance(last) else last.get('to')))
         # حالة العنصر: append فقط في PIPELINE_LOG — مفيش update على أي تاب.
         try:
             wb.append('PIPELINE_LOG', [[it['id'], status, handoff.iso(now_utc())]])

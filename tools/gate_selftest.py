@@ -173,6 +173,31 @@ def check_wer_gate(work):
                    if (rc == 3 and rc_mean == 0 and rc_line == 3) else (out or '')[-200:]}
 
 
+def _synth_wav(path, freq=440, seconds=1):
+    """wav حقيقي بـffmpeg — بدل ما نعتمد على صوت متسجّل في الريبو.
+
+    الحلقة الحقيقية بتتولّد صوتها وقت التشغيل، فمفيش wav في الريبو. الفحص اللي
+    بيعدّي بالسكيب مش بيحمي حاجة، فبنصنع الصوت هنا. (٣٠ ديسمبر)
+    """
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                    'sine=frequency=%d:duration=%s' % (freq, seconds),
+                    '-ar', '44100', '-ac', '1', path], capture_output=True, text=True)
+    return os.path.exists(path)
+
+
+def _test1_copy(work, name, n_wavs=2):
+    """نسخة من queue/test1 بأصوات مصنوعة — للمحاكم اللي بتبني مانيفست."""
+    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
+    ep = os.path.join(work, name)
+    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', 'vo', '__pycache__'))
+    vod = os.path.join(ep, 'vo')
+    os.makedirs(vod, exist_ok=True)
+    for i in range(1, n_wavs + 1):
+        if not _synth_wav(os.path.join(vod, 'line_%03d.wav' % i), 300 + i):
+            return None
+    return ep
+
+
 def check_vo_manifest(work):
     """بصمة الصوت: صوت متغيّر أو نص متغيّر لازم يوقف الريندر.
 
@@ -253,15 +278,11 @@ def check_vo_dupes(work):
     منسوخة من حلقة تانية. ده الفحص اللي بيمسك النسخ.
     """
     import shutil
-    src = os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo')
-    src = os.path.abspath(src)
-    wavs = sorted(f for f in os.listdir(src) if f.endswith('.wav')) if os.path.isdir(src) else []
-    if len(wavs) < 1:
-        return {'gate': 'vo_dupes', 'skipped': 'مفيش wav في queue/test1'}
     root = os.path.join(work, 'dupes')
     for ep in ('a', 'b'):
         os.makedirs(os.path.join(root, ep, 'vo'), exist_ok=True)
-        shutil.copy2(os.path.join(src, wavs[0]), os.path.join(root, ep, 'vo', 'line_001.wav'))
+        if not _synth_wav(os.path.join(root, ep, 'vo', 'line_001.wav'), 300):
+            return {'gate': 'vo_dupes', 'skipped': 'ffmpeg مش موجود'}
         open(os.path.join(root, ep, 'cards.csv'), 'w', encoding='utf-8').write(
             'lines,kicker,title,sub,num,chip\n1,معلومة,سطر,سطر,,\n')
     clean_rc, _ = run([os.path.join(HERE, 'vo_dupes.py'), '--root', root])
@@ -288,11 +309,10 @@ def check_vo_zip(work):
     """
     import hashlib
     import zipfile
-    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo'))
-    wavs = sorted(f for f in os.listdir(src) if f.endswith('.wav')) if os.path.isdir(src) else []
-    if not wavs:
-        return {'gate': 'vo_zip', 'skipped': 'مفيش wav في queue/test1'}
-    a = open(os.path.join(src, wavs[0]), 'rb').read()
+    _zw = os.path.join(work, 'zipwav.wav')
+    if not _synth_wav(_zw, 300):
+        return {'gate': 'vo_zip', 'skipped': 'ffmpeg مش موجود'}
+    a = open(_zw, 'rb').read()
     b = bytearray(a)
     b[len(b) // 2] ^= 0x5A
     blobs = {'line_001.wav': a, 'line_002.wav': bytes(b)}
@@ -929,11 +949,9 @@ def check_vo_rebless(work):
     بيتأكد إن البوابة اتقفلت صح: سطر واحد، بإثبات، ومش حصانة دايمة.
     """
     import shutil, hashlib, json as _json
-    src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
-    if not os.path.isdir(src):
-        return {'gate': 'vo_rebless', 'skipped': 'مفيش حلقة اختبار في queue/test1'}
-    ep = os.path.join(work, 'rb_ep')
-    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    ep = _test1_copy(work, 'rb_ep', 2)
+    if not ep:
+        return {'gate': 'vo_rebless', 'skipped': 'ffmpeg مش موجود'}
     vm = os.path.join(HERE, 'vo_manifest.py')
     rc_b, out_b = run([vm, '--build', ep])
     if rc_b != 0:
@@ -1025,13 +1043,11 @@ def check_vo_lines_source(work):
     """
     import shutil, json as _json
     vm = os.path.join(HERE, 'vo_manifest.py')
-    src_wav = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1', 'vo', 'line_001.wav'))
-    if not os.path.exists(src_wav):
-        return {'gate': 'vo_lines_source', 'skipped': 'مفيش wav في queue/test1'}
     ep = os.path.join(work, 'ci_ep')
     os.makedirs(ep, exist_ok=True)
     for i in (1, 2, 3):
-        shutil.copy2(src_wav, os.path.join(ep, 'ep41_l%02d.wav' % i))
+        if not _synth_wav(os.path.join(ep, 'ep41_l%02d.wav' % i), 300 + i):
+            return {'gate': 'vo_lines_source', 'skipped': 'ffmpeg مش موجود'}
     lines = os.path.join(work, 'lines_vo.txt')
     with open(lines, 'w', encoding='utf-8') as f:
         f.write('== s41 مدخل\nالسطر الأول\nالسطر التاني\nالسطر التالت\n')
@@ -1438,18 +1454,18 @@ def check_wer_stale(work):
     src = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
     if not os.path.isdir(src):
         return {'gate': 'wer_stale', 'skipped': 'مفيش حلقة اختبار'}
-    ep = os.path.join(work, 'st_ep')
-    shutil.copytree(src, ep, ignore=shutil.ignore_patterns('manifest.json', '__pycache__'))
+    ep = _test1_copy(work, 'st_ep', 1)
+    if not ep:
+        return {'gate': 'wer_stale', 'skipped': 'ffmpeg مش موجود'}
     vm = os.path.join(HERE, 'vo_manifest.py')
     rc_b, out_b = run([vm, '--build', ep])
     if rc_b != 0:
         return {'gate': 'wer_stale', 'rejected': False, 'why': 'بناء المانيفست فشل: ' + (out_b or '')[-160:]}
-    cards = os.path.join(ep, 'cards.csv')
-    rows = list(_csv.reader(open(cards, encoding='utf-8-sig')))
-    col = rows[0].index('sub') if 'sub' in rows[0] else len(rows[0]) - 1
-    rows[1][col] = rows[1][col] + ' وزيادة'
-    with open(cards, 'w', encoding='utf-8', newline='') as f:
-        _csv.writer(f).writerows(rows)
+    # النص المنطوق مصدره lines.txt — تغييره هو اللي بيعمل «قديم»، مش cards.csv
+    lt = os.path.join(ep, 'lines.txt')
+    open(lt, 'a', encoding='utf-8').write('')  # نفس عدد السطور
+    raw = open(lt, encoding='utf-8').read()
+    open(lt, 'w', encoding='utf-8').write(raw.rstrip('\n') + ' وزيادة\n')
     stale, hard, man = W._stale_lines(ep)
     detects = stale == {1} and not hard
     # صوت متغيّر = مش قديم، ده مش موثّق → لازم يوقف

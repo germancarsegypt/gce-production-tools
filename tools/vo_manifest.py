@@ -200,7 +200,10 @@ def verify(ep, lines_path=None):
     # المانيفست لازم يكون مبني من **نفس** المصدر الحالي. مانيفست من cards.csv
     # قصاد سكربت في lines.txt = بصمتين لنفس الحلقة، وواحدة منهم غلط.
     cur = text_source(ep, lines_path)[2]
-    if src.get("kind") != cur.get("kind"):
+    # الحالة اللي اتقفلت: مانيفست من cards.csv والسكربت بقى في lines.txt — يعني
+    # البوابة بتحكم على نص غير اللي بيتقال. مانيفست من ملف أسطر تاني (vo-shard)
+    # مش نفس الحالة، وسايبينه للبصمة.
+    if src.get("kind") == "cards" and cur.get("kind") == "lines":
         problems.append("المانيفست اتبنى من %s والسكربت الحالي من %s — أعد بناءه "
                         "(vo_manifest.py --build --force)" % (src.get("kind"), cur.get("kind")))
         return False, problems, m
