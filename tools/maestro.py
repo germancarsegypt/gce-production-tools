@@ -498,6 +498,31 @@ def _llm(prompt, max_tokens=700):
     return out, who
 
 
+def pick_quote(page, hint='', lo=40, hi=260):
+    """جملة موجودة حرفيًا في النص — قص ولزق، مش إعادة كتابة.
+
+    بيرجّع (الجملة، البداية، النهاية) أو ('', 0, 0). الجملة بتتأكد بـsubstring
+    على النص المحفوظ قبل ما ترجع، فمستحيل تطلع جملة مش موجودة.
+    """
+    words = {w.lower() for w in re.findall(r'[A-Za-z][A-Za-z0-9\-]{2,}', hint or '')}
+    junk = ('copy short link', 'facebook', 'linkedin', 'xing', 'cookie', '©',
+            'newsletter', 'privacy policy', 'all rights reserved')
+    best, best_score = ('', 0, 0), -99
+    for mt in re.finditer(r'[^.!?\n]{%d,%d}[.!?]' % (lo, hi), page or ''):
+        s = mt.group(0).strip()
+        if not s or s not in page:
+            continue
+        low = s.lower()
+        if any(j in low for j in junk):
+            continue
+        score = 2 * sum(1 for w in words if w in low)
+        if re.search(r'\b(1[89]\d{2}|20\d{2})\b', s):
+            score += 1          # جملة فيها سنة = معلومة، مش واجهة
+        if score > best_score:
+            best, best_score = (s, mt.start(), mt.end()), score
+    return best
+
+
 def sec_research(item, ctx):
     """بحث: كل مصدر بيتقري، ويتكتب له `ar` (صياغة عربية) و`quote_en`، وبعدها البوابة تحكم."""
     ep = item['dir']
@@ -510,7 +535,7 @@ def sec_research(item, ctx):
         return {'status': 'blocked', 'checks': {'sources_rows': False},
                 'reasons': ['مفيش sources.csv أو فاضي — السطر من غير مصدر مش منشور']}
     fields = list(rows[0].keys())
-    for f in ('ar', 'quote_en', 'read_by', 'read_at'):
+    for f in ('ar', 'quote_en', 'quote_start', 'quote_end', 'read_by', 'read_at'):
         if f not in fields:
             fields.append(f)
     used, filled = [], 0
@@ -537,8 +562,7 @@ def sec_research(item, ctx):
                         'notes': ['المصدر: %s' % (r.get('url') or ''),
                                   'مفيش نسخة محفوظة: %s' % snap]}
         prompt = ('اقرا النص ده من صفحة مصدر، وبعدين رجّع JSON بس من غير أي كلام حواليه:\n'
-                  '{"ar": "<إعادة صياغة عربية للمعلومة اللي السطر بيقولها، ٨–٢٠ كلمة>",'
-                  ' "quote_en": "<جملة إنجليزي حرفية من النص بتأكد المعلومة>"}\n\n'
+                  '{"ar": "<إعادة صياغة عربية للمعلومة اللي السطر بيقولها، ٨–٢٠ كلمة>"}\n\n'
                   'السطر: %s\n\nالنص:\n%s' % (r.get('text', ''), page[:6000]))
         try:
             out, who = _llm(prompt)
@@ -552,7 +576,14 @@ def sec_research(item, ctx):
             return {'status': 'blocked', 'checks': {'ar_filled': False},
                     'reasons': ['رد الموديل مفيهوش ar للسطر %s' % r.get('line')]}
         r['ar'] = d.get('ar', '').strip()
-        r['quote_en'] = (d.get('quote_en') or '').strip()
+        # الاقتباس بيتقص من النص نفسه، ويتأكد إنه موجود حرفيًا قبل الحفظ.
+        quote, qs, qe = pick_quote(page, (r.get('text') or '') + ' ' + (item.get('topic') or ''))
+        if not quote:
+            return {'status': 'failed', 'checks': {'quote_from_text': False},
+                    'reasons': ['مفيش جملة في النص تصلح اقتباس للسطر %s' % r.get('line')]}
+        r['quote_en'] = quote
+        r['quote_start'] = qs
+        r['quote_end'] = qe
         r['read_by'] = 'maestro:' + (who or '')
         r['read_at'] = handoff.iso(now_utc())
         filled += 1

@@ -388,8 +388,8 @@ def main():
         reasons.append('سطر %d رابط ميت (HTTP %s)' % (n, code))
     for n in no_ar:
         reasons.append('سطر %d مفيش صياغة عربية للمصدر' % n)
-    for n, _why in not_in_page:
-        reasons.append('سطر %d الاقتباس مش متحقق من الصفحة' % n)
+    for n, why in not_in_page:
+        reasons.append('سطر %d %s' % (n, why))
     for n, _mn, _mi in mismatch:
         reasons.append('سطر %d المصدر مش بيثبت السطر' % n)
     handoff.emit_gate('source', checks, 1.0, artifact=a.ep, reasons=reasons)
