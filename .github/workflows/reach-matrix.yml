@@ -1,0 +1,31 @@
+name: reach-matrix
+
+# مصفوفة الوصول: كل مصدر بيوصل من مين. الرنر بيقيس نصه هو بس — `reachable_prod`
+# بيتقاس من صندوق الإنتاج، مش من هنا. أي مصدر مش بيوصل من الرنر بيتسجل، والقرار
+# (يفضل على الصندوق ولا لأ) بيتاخد من الجدول مش من التخمين.
+on:
+  schedule:
+    - cron: '20 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: قياس كل مصدر من الرنر
+        env:
+          GCE_ROUTER_URL: ${{ vars.GCE_ROUTER_URL }}
+          GCE_ROUTER_TOKEN: ${{ secrets.GCE_ROUTER_TOKEN }}
+          GCE_SHEET_WEBAPP: ${{ vars.GCE_SHEET_WEBAPP }}
+          GCE_SHEET_KEY: ${{ secrets.GCE_SHEET_KEY }}
+          GCE_STATE_DIR: state
+        run: |
+          python3 tools/reach.py --side runner
+          echo "--- نفس القياس، مقروء للمراجعة ---"
+          python3 tools/reach.py --side runner --dry
