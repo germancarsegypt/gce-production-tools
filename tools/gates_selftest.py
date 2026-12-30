@@ -32,6 +32,7 @@ PA = os.path.join(REPO, 'gates', 'prep_audio.py')
 DC = os.path.join(REPO, 'gates', 'dupcheck.py')
 SC = os.path.join(REPO, 'gates', 'slot_check.py')
 G1 = os.path.join(REPO, 'gates', 'gate1.py')
+PH = os.path.join(REPO, 'gates', 'check_photos.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -54,7 +55,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -172,6 +173,44 @@ def main():
         expect('dupcheck: ملف غايب = ٣ مش ١', [DC, '/tmp/gates_nope.mp4'], 3, 'not found')
         expect('slot_check: من غير مدخل يرفض', [SC], 2, 'usage')
         expect('gate1: ملف غايب يرفض', [G1, '/tmp/gates_nope.mp4'], 3, 'exists')
+
+        # ---- check_photos: «المراجع مش اللي عمل الشغل» مش «المراجع إنسان» ----
+        HEAD = 'photo\tproducer\tproducer_kind\tby\tby_kind\tverdict\tflags\n'
+
+        def photos(name, body, want_rc, want_text, extra=None):
+            f = os.path.join(sd, 'review.tsv')
+            open(f, 'w', encoding='utf-8').write(HEAD + body)
+            expect(name, [PH, f] + (extra or []), want_rc, want_text)
+
+        # ١) نفس الوكيل عمل الشغل وراجعه → رفض
+        photos('photos: نفس الوكيل يرفض',
+               'img1.png\tphoto-agent\tagent\tphoto-agent\tagent\tapprove\t-\n',
+               3, 'المراجع هو اللي عمل الشغل')
+        # ٢) وكيل تاني بيراجع → عدّى، والصف بيقول مين راجع
+        photos('photos: وكيل تاني يعدّي',
+               'img2.png\tphoto-agent\tagent\tphoto-reviewer-2\tagent\tapprove\t-\n',
+               0, 'by=photo-reviewer-2')
+        # ٣) إنسان بيراجع → عدّى
+        photos('photos: إنسان يعدّي',
+               'img3.png\tphoto-agent\tagent\tmohamed\thuman\tapprove\tpeople\n',
+               0, 'kind=human')
+        # ٤) صف بدون مراجع مسمّى → رفض
+        photos('photos: بلا مراجع يرفض',
+               'img4.png\tphoto-agent\tagent\t\tagent\tapprove\t-\n',
+               3, 'مفيش مراجع مسمّى')
+        # ٥) بلا by_kind → رفض (مش عارفين مين راجع)
+        photos('photos: بلا by_kind يرفض',
+               'img5.png\tphoto-agent\tagent\tr1\t\tapprove\t-\n',
+               3, 'by_kind لازم')
+        # ٦) الحالات الحساسة: --human-only بيرفض الوكيل ويقبل الإنسان
+        photos('photos: حساس + وكيل يرفض',
+               'img6.png\tphoto-agent\tagent\tr2\tagent\tapprove\tpeople\n',
+               3, 'محتاجة مراجع إنسان', ['--human-only'])
+        photos('photos: حساس + إنسان يعدّي',
+               'img7.png\tphoto-agent\tagent\tmohamed\thuman\tapprove\tchildren\n',
+               0, 'kind=human', ['--human-only'])
+        # ٧) ملف غايب = مفيش مدخل مش نجاح
+        expect('photos: ملف غايب = مفيش مدخل', [PH, '/tmp/gates_nope.tsv'], 2, 'MISSING_INPUT')
 
         # ---- GCE_STATE: المسار من البيئة مش من نص ثابت ----
         st = tempfile.mkdtemp(prefix='state_')
