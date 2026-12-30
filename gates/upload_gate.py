@@ -66,6 +66,14 @@ if _lg.returncode!=0: die(_lg.stdout.strip() or 'AI label gate refused')
 print(_lg.stdout.strip())
 # gate1 مقصود إنه يفضل مسار ثابت بره مجلد الحالة (main، 29 ديسمبر): ده الملف
 # اللي كل الوكلاء بينادوه، ونقله اتلغى. مفيش GCE_STATE هنا — عن قصد.
+# WER RECEIPT PRECONDITION (main، 28 ديسمبر): الفيديو مش بيتنشر من غير رقم فحص
+# صوت مقاس على حلقة كاملة. كان بيطلع عادي لو الفحص اتخطى أو الرندر جاي من مسار
+# تاني — الإيصال كان في ملف محدش بيسأله وقت الرفع.
+_wg=subprocess.run(['python3',os.path.join(STATE,'wer_receipt_gate.py'),'--file',path],
+                   capture_output=True,text=True)
+print(_wg.stdout.strip())
+if _wg.returncode!=0:
+    die('WER receipt refused: '+(_wg.stdout.strip() or _wg.stderr.strip() or 'بوابة رقم فحص الصوت رفضت'))
 gate_cmd=['python3','/downloads/gate1.py',path,'--slot='+_slot,'--date='+_date]
 if ssim is not None: gate_cmd.append('--ssim='+ssim)
 if waiver is not None: gate_cmd.append('--ssim-waiver='+waiver)

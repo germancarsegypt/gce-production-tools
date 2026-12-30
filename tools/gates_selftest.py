@@ -33,6 +33,7 @@ DC = os.path.join(REPO, 'gates', 'dupcheck.py')
 SC = os.path.join(REPO, 'gates', 'slot_check.py')
 G1 = os.path.join(REPO, 'gates', 'gate1.py')
 PH = os.path.join(REPO, 'gates', 'check_photos.py')
+WER = os.path.join(REPO, 'gates', 'wer_receipt_gate.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -55,7 +56,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -229,6 +230,33 @@ def main():
                 open(broken, 'w', encoding='utf-8').write(src)
                 expect('caption: البوابة المكسورة اختباره بيمسكها',
                        [os.path.join(tmpg, 'test_gate.py')], 1, '')
+        # ---- wer_receipt_gate: الفيديو مش بيتنشر من غير رقم مقاس ----
+        wg = tempfile.mkdtemp(prefix='werrec_')
+        made.append(wg)
+        wout = os.path.join(wg, 'out')
+        os.makedirs(wout, exist_ok=True)
+
+        def wrec(name, payload, vid='x'):
+            open(os.path.join(wout, name + '_final.mp4'), 'wb').write(b'x')
+            if payload is not None:
+                _json.dump(payload, open(os.path.join(wout, name + '_wer.json'), 'w', encoding='utf-8'))
+            return [WER, '--file', os.path.join(wout, name + '_final.mp4'), '--out', wout]
+
+        big = {'episode': 'ep', 'model': 'm', 'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12,
+                                                        'errors': 1} for i in range(1, 51)]}
+        expect('wer: إيصال مقاس على حلقة كاملة يعدّي', wrec('good', big), 0, 'OK WER')
+        expect('wer: مفيش إيصال يرفض',
+               wrec('none', None), 3, 'مفيش إيصال فحص صوت')
+        expect('wer: قياس على كلمات قليلة يرفض',
+               wrec('short', {'rows': [{'card': 1, 'wer': 0.1, 'ref_words': 5, 'errors': 0}]}),
+               3, 'والأرضية')
+        expect('wer: كل السطور قديمة يرفض',
+               wrec('stale', {'rows': [{'card': 1, 'wer': 0.1, 'ref_words': 600,
+                                        'errors': 1, 'stale': True}]}), 3, 'كل السطور قديمة')
+        expect('wer: رقم فوق السقف يرفض',
+               wrec('bad', {'rows': [{'card': 1, 'wer': 0.9, 'ref_words': 600, 'errors': 540}]}),
+               3, 'فوق السقف')
+
         # ---- تغطية gates/: كل بوابة لازم تكون مغطّاة ----
         covered = open(os.path.abspath(__file__), encoding='utf-8').read()
         gd = os.path.join(REPO, 'gates')

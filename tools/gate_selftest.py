@@ -1724,6 +1724,68 @@ def check_commit_email(work):
                    % (r_bad.returncode, r_ok.returncode, r_rng.returncode)}
 
 
+def check_wer_receipt(work):
+    """الفيديو مش بيتنشر من غير رقم فحص صوت مقاس على حلقة كاملة.
+
+    الإيصال كان بيتكتب في `out/` ومحدش بيسأله وقت الرفع، ففيديو من غير قياس كان
+    بيطلع عادي. الاختبار بيدي البوابة خمس حالات: مقاس كفاية (يعدّي)، ومفيش إيصال،
+    وقياس على كلمات قليلة، وكل السطور قديمة، ورقم فوق السقف — الأربعة لازم يترفضوا.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'wer_receipt_gate.py')
+    wout = os.path.join(work, 'werout')
+    os.makedirs(wout, exist_ok=True)
+
+    def case(name, payload):
+        vid = os.path.join(wout, name + '_final.mp4')
+        with open(vid, 'wb') as f:
+            f.write(b'x')
+        if payload is not None:
+            with open(os.path.join(wout, name + '_wer.json'), 'w', encoding='utf-8') as f:
+                json.dump(payload, f, ensure_ascii=False)
+        r = subprocess.run([PY_, gate, '--file', vid, '--out', wout],
+                           capture_output=True, text=True, timeout=120)
+        return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+    big = {'episode': 'ep', 'model': 'm',
+           'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12, 'errors': 1} for i in range(1, 51)]}
+    rc_ok, o_ok = case('good', big)
+    rc_none, o_none = case('none', None)
+    rc_short, o_short = case('short', {'rows': [{'card': 1, 'wer': 0.1, 'ref_words': 5, 'errors': 0}]})
+    rc_stale, o_stale = case('stale', {'rows': [{'card': 1, 'wer': 0.1, 'ref_words': 600,
+                                                'errors': 1, 'stale': True}]})
+    rc_bad, o_bad = case('bad', {'rows': [{'card': 1, 'wer': 0.9, 'ref_words': 600, 'errors': 540}]})
+    # التوصيل: `upload_gate` بينادي البوابة دي فعلًا. مجلد حالة فيه بدائل بتعدّي
+    # (عنوان · صوت · إفصاح) وبوابة الـWER الحقيقية — فيديو بلا إيصال لازم يوقف الرفع.
+    st = os.path.join(work, 'werstate')
+    os.makedirs(st, exist_ok=True)
+    for name in ('title_gate.py', 'prep_audio.py', 'label_gate.py'):
+        with open(os.path.join(st, name), 'w', encoding='utf-8') as f:
+            f.write('import sys\nprint("OK")\nsys.exit(0)\n')
+    shutil.copy(gate, os.path.join(st, 'wer_receipt_gate.py'))
+    vid = os.path.join(wout, 'wire_final.mp4')
+    with open(vid, 'wb') as f:
+        f.write(b'x')
+    tf = os.path.join(work, 'wire_title.txt')
+    with open(tf, 'w', encoding='utf-8') as f:
+        f.write('عنوان حقيقي\n')
+    df = os.path.join(work, 'wire_desc.txt')
+    with open(df, 'w', encoding='utf-8') as f:
+        f.write('الإفصاح: محتوى مولّد بالذكاء الاصطناعي.\nقناة تعليمية مستقلة.\n')
+    rw = subprocess.run([PY_, os.path.join(HERE, '..', 'gates', 'upload_gate.py'),
+                         vid, tf, df, '2026-12-31T18:00:00+02:00'],
+                        capture_output=True, text=True, timeout=300,
+                        env=dict(os.environ, GCE_STATE=st, GCE_OUT=wout))
+    ow = (rw.stdout or '') + (rw.stderr or '')
+    wired = (rw.returncode == 3 and 'WER receipt refused' in ow)
+
+    ok = (rc_ok == 0 and 'OK WER' in o_ok and rc_none == 3 and 'مفيش إيصال' in o_none
+          and rc_short == 3 and 'والأرضية' in o_short and rc_stale == 3 and 'قديمة' in o_stale
+          and rc_bad == 3 and 'فوق السقف' in o_bad and wired)
+    return {'gate': 'wer_receipt', 'rejected': ok,
+            'why': 'كامل %d · مفيش %d · قليل %d · قديم %d · فوق السقف %d · توصيل الرفع %d'
+                   % (rc_ok, rc_none, rc_short, rc_stale, rc_bad, rw.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1737,7 +1799,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt]
 
 
 def main():
