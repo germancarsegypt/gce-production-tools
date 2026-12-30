@@ -7,6 +7,8 @@
 """
 import argparse
 import csv
+import datetime
+import json
 import os
 import sys
 
@@ -50,6 +52,12 @@ def main():
                 continue
             with open(path, 'w', encoding='utf-8') as out:
                 out.write(text)
+            meta = {'url': url, 'http_status': 200, 'bytes': len(text),
+                    'fetched_at': datetime.datetime.now(datetime.timezone.utc)
+                    .replace(microsecond=0).isoformat(),
+                    'tool': 'maestro._fetch (UA متصفح ← curl)'}
+            with open(os.path.join(outdir, '%s.json' % line), 'w', encoding='utf-8') as mf:
+                json.dump(meta, mf, ensure_ascii=False, indent=1)
             print('سطر %s: %d حرف → %s' % (line, len(text), path))
             ok += 1
     print('تم: %d · فشل: %d' % (ok, bad))

@@ -25,6 +25,7 @@
     ده اللي بيمنع البوابة من إنها تقول «كل سطر له مصدر» وهي مش بتقارن الكلام.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -132,13 +133,49 @@ def _norm_page(t):
     return re.sub(r'\s+', ' ', t).strip()
 
 
+# مواقع بتحظر UA المتصفح وبتسمح لـcurl (mercedes-benz-publicarchive: 403 للمتصفح،
+# 200 لـcurl). بنجرّب الاتنين — «مش قادر أوصل» مش «الرابط ميت».
+UA_LIST = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+           '(KHTML, like Gecko) Chrome/120.0 Safari/537.36', 'curl/8.5.0')
+
+
+def _curl(timeout, extra, url):
+    for ua in UA_LIST:
+        yield subprocess.run(['curl', '-sS', '-L', '--max-time', timeout, '-A', ua]
+                             + list(extra) + [url], capture_output=True, text=True)
+
+
 def fetch_text(url, timeout=30):
     """نص الصفحة. فاضي لو مش موصول."""
-    p = subprocess.run(['curl', '-sS', '-L', '--max-time', str(timeout),
-                        '-A', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
-                              '(KHTML, like Gecko) Chrome/120.0 Safari/537.36',
-                        url], capture_output=True, text=True)
-    return p.stdout or ''
+    for p in _curl(str(timeout), [], url):
+        if p.stdout:
+            return p.stdout
+    return ''
+
+
+def snapshot_for(ep, n):
+    """نسخة محفوظة للمصدر: (نص، ميتا) أو (None, None).
+
+    الميتا فيها url وhttp_status وfetched_at — عشان البوابة تفرّق بين «الرابط ميت»
+    و«الجهاز ده مش قادر يوصل»، وتعلّم الصف verified_from_snapshot.
+    """
+    txt = os.path.join(ep, 'sources', '%d.txt' % n)
+    meta = os.path.join(ep, 'sources', '%d.json' % n)
+    if not os.path.isfile(txt):
+        return None, None
+    d = {}
+    if os.path.isfile(meta):
+        try:
+            with open(meta, encoding='utf-8') as fh:
+                d = json.load(fh) or {}
+        except ValueError:
+            d = {}
+    try:
+        with open(txt, encoding='utf-8') as fh:
+            return fh.read(), d
+    except OSError:
+        return None, None
+
 
 
 def quote_in_page(quote, page_text):
@@ -152,15 +189,19 @@ def http_status(url):
     """(كود, سبب). ٠ = مش موصول. مش بنستخدم urllib لأن curl بيقول الحالة الحقيقية."""
     if not subprocess.run(['sh', '-c', 'command -v curl'], capture_output=True).returncode == 0:
         return 0, 'curl مش موجود'
-    p = subprocess.run(['curl', '-sS', '-o', '/dev/null', '--max-time', '25', '-L',
-                        '-A', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
-                              '(KHTML, like Gecko) Chrome/120.0 Safari/537.36',
-                        '-w', '%{http_code}', url], capture_output=True, text=True)
-    code = (p.stdout or '').strip()
-    try:
-        return int(code), ''
-    except ValueError:
-        return 0, (p.stderr or 'رد مش مفهوم')[:120]
+    last = (0, 'مش موصول')
+    for p in _curl('25', ['-o', '/dev/null', '-w', '%{http_code}'], url):
+        code = (p.stdout or '').strip()
+        try:
+            n = int(code)
+        except ValueError:
+            last = (0, (p.stderr or 'رد مش مفهوم')[:120])
+            continue
+        if n in (401, 403, 429):
+            last = (n, '')
+            continue
+        return n, ''
+    return last
 
 
 def main():
@@ -225,6 +266,7 @@ def main():
 
     blocked, dead, proven = [], [], []
     not_in_page = []
+    snap_verified = []   # (n, meta) — اتأكدنا من نسخة محفوظة، مش من الشبكة
     if a.check_http:
         for n, r in sorted(rows.items()):
             if n < 1 or n > len(lines):
@@ -239,6 +281,13 @@ def main():
                     proven.append((n, code))
                 else:
                     blocked.append((n, code, r['url']))
+            elif code == 0:
+                # مش قادر أوصل ≠ رابط ميت. لو فيه نسخة محفوظة، بنتحقق منها.
+                text, meta = snapshot_for(a.ep, n)
+                if text is not None:
+                    snap_verified.append((n, meta))
+                else:
+                    dead.append((n, code or why, r['url']))
             elif code < 200 or code >= 400:
                 dead.append((n, code or why, r['url']))
 
@@ -254,6 +303,12 @@ def main():
                 continue
             # الصفوف اللي اتغطت في مسار الـ403 (محجوب + إثبات) مش محتاجة تحقّق صفحة
             if n in [b[0] for b in blocked] or n in [x[0] for x in proven]:
+                continue
+            snap = dict(snap_verified).get(n)
+            if snap is not None:
+                text, _meta = snapshot_for(a.ep, n)
+                if not quote_in_page(q, text or ''):
+                    not_in_page.append((n, 'الاقتباس مش موجود في النسخة المحفوظة'))
                 continue
             u = r['url']
             if u not in cache:
@@ -283,6 +338,9 @@ def main():
         for n, code in proven:
             print('  سطر %-3d مصدره محجوب (HTTP %s) بس عليه إثبات قراية — عدّى'
                   % (n, code))
+        for n, meta in snap_verified:
+            print('  سطر %-3d متحقق من نسخة محفوظة (HTTP %s · %s) — مش من الشبكة'
+                  % (n, meta.get('http_status', '?'), meta.get('fetched_at', '?')))
         for n, why, url in dead:
             print('  سطر %-3d رابط ميت (%s): %s' % (n, why, url[:70]))
         for n in no_ar:
@@ -315,6 +373,9 @@ def main():
     if a.verify_quote:
         checks['quotes_in_page'] = not not_in_page
     reasons = []
+    for n, meta in snap_verified:
+        reasons.append('سطر %d متحقق من نسخة محفوظة (%s) — verified_from_snapshot'
+                       % (n, meta.get('fetched_at', '?')))
     for n in missing:
         reasons.append('سطر %d مالوش مصدر' % n)
     for n in nolink:
