@@ -1649,6 +1649,10 @@ def check_state_paths(work):
     d1 = os.path.join(work, 'desc.txt')
     w(t1, 'عنوان سليم\n')
     w(d1, 'وصف فيه الإفصاح\n')
+    # الملف نفسه لازم يكون موجود: البوابة بترفض المدخل الناقص قبل أي شرط تاني،
+    # وده سلوك مقصود — الاختبار بيقيس الشرط اللي بعده مش وجود الملف.
+    with open(os.path.join(work, 'v.mp4'), 'wb') as f:
+        f.write(b'x')
     r1 = subprocess.run([PY_, os.path.join(HERE, '..', 'gates', 'upload_gate.py'),
                          os.path.join(work, 'v.mp4'), t1, d1, '2026-12-31T18:00:00+02:00'],
                         capture_output=True, text=True, timeout=300,
@@ -1776,7 +1780,7 @@ def check_wer_receipt(work):
                         capture_output=True, text=True, timeout=300,
                         env=dict(os.environ, GCE_STATE=st, GCE_OUT=wout))
     ow = (rw.stdout or '') + (rw.stderr or '')
-    wired = (rw.returncode == 3 and 'WER receipt refused' in ow)
+    wired = (rw.returncode == 3 and 'رقم فحص الصوت' in ow)
 
     ok = (rc_ok == 0 and 'OK WER' in o_ok and rc_none == 3 and 'مفيش إيصال' in o_none
           and rc_short == 3 and 'والأرضية' in o_short and rc_stale == 3 and 'قديمة' in o_stale
@@ -1784,6 +1788,62 @@ def check_wer_receipt(work):
     return {'gate': 'wer_receipt', 'rejected': ok,
             'why': 'كامل %d · مفيش %d · قليل %d · قديم %d · فوق السقف %d · توصيل الرفع %d'
                    % (rc_ok, rc_none, rc_short, rc_stale, rc_bad, rw.returncode)}
+
+
+def check_prepublish(work):
+    """باب واحد للنشر: `tools/upload.py` كان بيرفع من غير أي شرط.
+
+    البوابات كلها كانت على `gates/upload_gate.py`، والمسار التاني (الـAPI) كان
+    بيوصل ليوتيوب من غير عنوان ولا إفصاح ولا شرط صوت ولا رقم WER. الاختبار بيثبت
+    إن الشروط بترفض من البابين، وإن البوابة بتشتغل قبل ما الأداة تلمس المفاتيح.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'prepublish_gate.py')
+    wout = os.path.join(work, 'ppout')
+    os.makedirs(wout, exist_ok=True)
+    vid = os.path.join(wout, 'ep9_final.mp4')
+    with open(vid, 'wb') as f:
+        f.write(b'x')
+    desc_ok = 'الإفصاح: محتوى مولّد بالذكاء الاصطناعي، الصور والصوت.\nقناة تعليمية مستقلة.\n'
+    df = os.path.join(work, 'pp_desc.txt')
+    with open(df, 'w', encoding='utf-8') as f:
+        f.write(desc_ok)
+    df_bad = os.path.join(work, 'pp_desc_bad.txt')
+    with open(df_bad, 'w', encoding='utf-8') as f:
+        f.write('قناة تعليمية مستقلة بلا سطر إفصاح.\n')
+    # مجلد حالة: عنوان وإفصاح وصوت حقيقيين، والصوت/العلم بدائل بتعدّي — عشان
+    # نوصل لشرط رقم الصوت بدل ما نقف عند أول شرط في التسلسل.
+    st = os.path.join(work, 'ppstate')
+    os.makedirs(st, exist_ok=True)
+    for name in ('prep_audio.py', 'label_gate.py'):
+        with open(os.path.join(st, name), 'w', encoding='utf-8') as f:
+            f.write('import sys\nprint("OK")\nsys.exit(0)\n')
+    for name in ('title_gate.py', 'wer_receipt_gate.py'):
+        shutil.copy(os.path.join(HERE, '..', 'gates', name), os.path.join(st, name))
+    env = dict(os.environ, GCE_OUT=wout, GCE_STATE=st)
+
+    def pp(desc_file):
+        r = subprocess.run([PY_, gate, '--file', vid, '--title', 'عنوان حقيقي',
+                            '--desc-file', desc_file],
+                           capture_output=True, text=True, timeout=300, env=env)
+        return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+    rc_norec, o_norec = pp(df)          # مفيش إيصال WER
+    rc_nodisc, o_nodisc = pp(df_bad)    # مفيش إفصاح
+
+    # الباب التاني: tools/upload.py لازم يرفض قبل ما يشوف المفاتيح. مسار مفاتيح
+    # مش موجود — لو الأداة وصلت له، هتقول «مفيش مفاتيح» بدل رفض الشرط.
+    up = os.path.join(HERE, 'upload.py')
+    r_up = subprocess.run([PY_, up, '--file', vid, '--title', 'عنوان حقيقي',
+                           '--description', desc_ok, '--creds', os.path.join(work, 'nope.json')],
+                          capture_output=True, text=True, timeout=300, env=env)
+    o_up = (r_up.stdout or '') + (r_up.stderr or '')
+    wired = (r_up.returncode == 3 and 'الرفع متوقف' in o_up and 'مفاتيح' not in o_up)
+
+    ok = (rc_norec == 3 and 'رقم فحص الصوت' in o_norec
+          and rc_nodisc == 3 and 'الإفصاح' in o_nodisc and wired)
+    return {'gate': 'prepublish', 'rejected': ok,
+            'why': 'مفيش إيصال %d · مفيش إفصاح %d · الباب التاني %d'
+                   % (rc_norec, rc_nodisc, r_up.returncode)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
@@ -1799,7 +1859,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish]
 
 
 def main():

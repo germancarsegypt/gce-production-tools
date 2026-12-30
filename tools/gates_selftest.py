@@ -34,6 +34,7 @@ SC = os.path.join(REPO, 'gates', 'slot_check.py')
 G1 = os.path.join(REPO, 'gates', 'gate1.py')
 PH = os.path.join(REPO, 'gates', 'check_photos.py')
 WER = os.path.join(REPO, 'gates', 'wer_receipt_gate.py')
+PREP = os.path.join(REPO, 'gates', 'prepublish_gate.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -56,7 +57,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -256,6 +257,21 @@ def main():
         expect('wer: رقم فوق السقف يرفض',
                wrec('bad', {'rows': [{'card': 1, 'wer': 0.9, 'ref_words': 600, 'errors': 540}]}),
                3, 'فوق السقف')
+
+        # ---- prepublish_gate: الباب الواحد للنشر ----
+        pv = tempfile.mkdtemp(prefix='prepub_')
+        made.append(pv)
+        pvid = os.path.join(pv, 'ep_final.mp4')
+        open(pvid, 'wb').write(b'x')
+        pdesc = os.path.join(pv, 'd.txt')
+        open(pdesc, 'w', encoding='utf-8').write('قناة تعليمية مستقلة بلا إفصاح.\n')
+        expect('prepublish: ملف مش موجود يرفض',
+               [PREP, '--file', os.path.join(pv, 'nope.mp4'), '--title', 'عنوان'],
+               3, 'الملف مش موجود')
+        expect('prepublish: بلا عنوان يرفض', [PREP, '--file', pvid], 3, 'مفيش عنوان')
+        expect('prepublish: وصف بلا إفصاح يرفض',
+               [PREP, '--file', pvid, '--title', 'عنوان حقيقي', '--desc-file', pdesc],
+               3, 'الإفصاح')
 
         # ---- تغطية gates/: كل بوابة لازم تكون مغطّاة ----
         covered = open(os.path.abspath(__file__), encoding='utf-8').read()
