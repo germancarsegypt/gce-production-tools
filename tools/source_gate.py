@@ -160,7 +160,11 @@ def snapshot_for(ep, n):
     و«الجهاز ده مش قادر يوصل»، وتعلّم الصف verified_from_snapshot.
     """
     txt = os.path.join(ep, 'sources', '%d.txt' % n)
+    html = os.path.join(ep, 'sources', '%d.html' % n)
     meta = os.path.join(ep, 'sources', '%d.json' % n)
+    # التحقق على النص المنزوع (نفس تمثيل الاقتباس)؛ الخام للـhash بس.
+    if not os.path.isfile(txt) and os.path.isfile(html):
+        txt = html
     if not os.path.isfile(txt):
         return None, None
     d = {}
@@ -176,6 +180,14 @@ def snapshot_for(ep, n):
     except OSError:
         return None, None
 
+
+
+def strip_html(raw):
+    """نفس `maestro.strip_html` بالحرف — تمثيل واحد للطرفين، وإلا الاقتباس
+    بيتقص من نص والتحقق بيحصل على نص تاني."""
+    raw = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', raw or '')
+    text = re.sub(r'(?s)<[^>]+>', ' ', raw)
+    return re.sub(r'\s+', ' ', text).strip()
 
 
 def quote_in_page(quote, page_text):
@@ -312,7 +324,7 @@ def main():
                 continue
             u = r['url']
             if u not in cache:
-                cache[u] = fetch_text(u)
+                cache[u] = strip_html(fetch_text(u))
             if not cache[u].strip():
                 # فحص ماقدرش ينفّذ مش فحص ناجح
                 not_in_page.append((n, 'الصفحة مش بترد — الاقتباس مش متحقق'))

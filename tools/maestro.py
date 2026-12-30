@@ -24,6 +24,7 @@
 import argparse
 import csv
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -481,12 +482,20 @@ def _get(url, timeout=25):
     raise last
 
 
-def _fetch(url, timeout=25):
-    raw = _get(url, timeout=timeout)
-    raw = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', raw)
+def strip_html(raw):
+    """نص منزوع الوسوم — للقراية والموديل بس، مش للتحقق."""
+    raw = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', raw or '')
     text = re.sub(r'(?s)<[^>]+>', ' ', raw)
-    text = re.sub(r'\s+', ' ', text).strip()
-    return text
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _fetch_raw(url, timeout=25):
+    """الخام زي ما جه من الشبكة — ده اللي الاقتباس بيتقص منه والبوابة بتقارن بيه."""
+    return _get(url, timeout=timeout)
+
+
+def _fetch(url, timeout=25):
+    return strip_html(_fetch_raw(url, timeout=timeout))
 
 
 def _llm(prompt, max_tokens=700):
@@ -535,7 +544,8 @@ def sec_research(item, ctx):
         return {'status': 'blocked', 'checks': {'sources_rows': False},
                 'reasons': ['مفيش sources.csv أو فاضي — السطر من غير مصدر مش منشور']}
     fields = list(rows[0].keys())
-    for f in ('ar', 'quote_en', 'quote_start', 'quote_end', 'read_by', 'read_at'):
+    for f in ('ar', 'quote_en', 'quote_start', 'quote_end', 'quote_sha256',
+              'read_by', 'read_at'):
         if f not in fields:
             fields.append(f)
     used, filled = [], 0
@@ -547,14 +557,38 @@ def sec_research(item, ctx):
                     'reasons': ['offline: مفيش قراية للمصادر ولا موديل يكتب ar']}
         # لو الرنر مش قادر يوصل للمصدر (شبكة/حظر IP)، بنقرا نسخة محفوظة جوه الحلقة.
         # النسخة بتتعمل من جهاز بيوصل للمصدر بـtools/snapshot_source.py.
-        snap = os.path.join(ep, 'sources', '%s.txt' % (r.get('line') or '1'))
+        snapdir = os.path.join(ep, 'sources')
+        line_no = r.get('line') or '1'
+        snap_txt = os.path.join(snapdir, '%s.txt' % line_no)
+        snap_html = os.path.join(snapdir, '%s.html' % line_no)
+        raw = ''
         page = ''
         try:
-            page = _fetch(r.get('url') or '')
+            raw = _fetch_raw(r.get('url') or '')
+            page = strip_html(raw)
+            # النسخة بتتسجل **دايمًا** (مش لما الشبكة تفشل بس): نجاح الشبكة متغير.
+            try:
+                os.makedirs(snapdir, exist_ok=True)
+                with open(snap_html, 'w', encoding='utf-8') as fh:
+                    fh.write(raw)
+                with open(snap_txt, 'w', encoding='utf-8') as fh:
+                    fh.write(page)
+                with open(os.path.join(snapdir, '%s.json' % line_no), 'w',
+                          encoding='utf-8') as fh:
+                    json.dump({'url': r.get('url') or '', 'http_status': 200,
+                               'bytes': len(raw),
+                               'raw_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest(),
+                               'fetched_at': handoff.iso(now_utc()),
+                               'tool': 'maestro._fetch_raw'}, fh, ensure_ascii=False, indent=1)
+                used.append('research:snapshot-saved')
+            except OSError as e:  # noqa: BLE001
+                used.append('research:snapshot-failed:%s' % str(e)[:40])
         except Exception as e:  # noqa: BLE001
-            if os.path.isfile(snap):
-                with open(snap, encoding='utf-8') as fh:
-                    page = fh.read()
+            if os.path.isfile(snap_html) or os.path.isfile(snap_txt):
+                with open(snap_html if os.path.isfile(snap_html) else snap_txt,
+                          encoding='utf-8') as fh:
+                    raw = fh.read()
+                page = strip_html(raw) if os.path.isfile(snap_html) else raw
                 used.append('research:snapshot')
             else:
                 return {'status': 'blocked', 'checks': {'source_fetch': False},
@@ -577,7 +611,12 @@ def sec_research(item, ctx):
                     'reasons': ['رد الموديل مفيهوش ar للسطر %s' % r.get('line')]}
         r['ar'] = d.get('ar', '').strip()
         # الاقتباس بيتقص من النص نفسه، ويتأكد إنه موجود حرفيًا قبل الحفظ.
-        quote, qs, qe = pick_quote(page, (r.get('text') or '') + ' ' + (item.get('topic') or ''))
+        # الاقتباس من النص المنزوع الوسوم — ونفس الدالة بالظبط هي اللي البوابة
+        # بتستخدمها على اللي بتنزّله، فالتمثيل واحد. الـhash بيتسجل على الخام
+        # عشان نعرف الاقتباس بتاع أنهي نسخة من الصفحة.
+        quote, qs, qe = pick_quote(page,
+                                   (r.get('text') or '') + ' ' + (item.get('topic') or ''))
+        r['quote_sha256'] = hashlib.sha256((raw or page).encode('utf-8')).hexdigest()
         if not quote:
             return {'status': 'failed', 'checks': {'quote_from_text': False},
                     'reasons': ['مفيش جملة في النص تصلح اقتباس للسطر %s' % r.get('line')]}
