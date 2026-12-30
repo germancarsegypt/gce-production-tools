@@ -92,9 +92,17 @@ def run_gate(gate, cmd, cycle, item, from_stage, timeout=1800):
     return got
 
 
-def run_one(gate, ep, cycle, item, state_dir, from_stage='', extra=None, now=None):
+def run_one(gate, ep, cycle, item, state_dir, from_stage='', extra=None, now=None,
+            key_scope=''):
+    """بوابة واحدة بظرفها.
+
+    `key_scope` بيفصل مفتاح البوابة عن مفتاح القسم اللي بيلفّها. من غيره، قسم
+    `publish` بيلفّ `Stage('publish')` وبيتادى جواه `run_one('publish')` — نفس
+    المفتاح بالظبط، فالبوابة بتقرا صف `inflight` اللي القسم لسه كاتبه وتقول
+    «الأثر مش معروف» وترفض. يعني الحاجز كان بيقفل نفسه. (٣٠ ديسمبر)
+    """
     st = handoff.Stage(gate, state_dir, now=now)
-    key = handoff.idem_key(cycle, item or 'local', gate)
+    key = handoff.idem_key(cycle, item or 'local', gate + (':' + key_scope if key_scope else ''))
     cmd = build_cmd(gate, ep, extra)
     env = st.run(cycle_id=cycle, item_id=item or 'local', from_stage=from_stage or 'prev',
                  to_stage=gate, idempotency_key=key,

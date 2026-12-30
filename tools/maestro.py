@@ -860,8 +860,10 @@ def sec_publish(item, ctx):
     """نشر: حزمة النشر + بوابة الجدولة. الرفع نفسه لو مفاتيحه موجودة."""
     ep = item['dir']
     checks, reasons, notes, used = {}, [], [], []
+    # key_scope: مفتاح البوابة غير مفتاح القسم — القسم بيلفّ Stage باسم publish،
+    # فمن غير الفصل البوابة بتقرا صف القسم نفسه وتقفل على نفسها.
     env = gate_envelope.run_one('publish', ep, ctx.cycle, item['id'], ctx.state_dir,
-                                from_stage='render')
+                                from_stage='render', key_scope='gate')
     checks['gate_publish'] = handoff.may_advance(env)
     if not checks['gate_publish']:
         reasons += (env.get('reasons') or ['بوابة النشر رفضت'])[:3]
