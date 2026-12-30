@@ -1,0 +1,60 @@
+name: bench-render
+
+# نفس حلقة القياس (١٢ كارت، مخرج ٨١٫٦ ث) على رانر ٤ معالج — للمقارنة بالبوكس.
+# البوكس: رندر ٣٣٫٧ ث · جولة كاملة بالبوابات ٦٣٫٤ ث · ذروة رام ٩٧ ميجا.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: spec
+        run: |
+          echo "NPROC=$(nproc)"; grep -m1 'model name' /proc/cpuinfo || true; free -m | head -2
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra tesseract-ocr tesseract-ocr-ara
+          python3 -m pip install -q pillow numpy
+      - name: build pack
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          ep='/tmp/pack/ep70'; os.makedirs(ep+'/vo', exist_ok=True)
+          ar="٠١٢٣٤٥٦٧٨٩"
+          hind=lambda n: "".join(ar[int(d)] for d in str(n))
+          lines=["الطلمبة بتخر زيت لما الكوعة تبوظ","وده بيخلي الموتور يسخن في الزحمة","الترموستات بتقفل والمراوح بتفضل ساكتة","النتيجة إن الزيت بيفقد لزوجته بسرعة","والخرطوم بيتنفخ من الضغط الزايد","لما تلاقي بقعة زيت تحت العربية اتحرك فورا","الفحص بياخد عشر دقايق بس في الورشة","والتكلفة بتفرق كتير لو استنيت","غير الكوعة قبل ما الموتور يتأثر","واختار قطعة أصلية مش تقليد","السواقة الهادية بتطول عمر الموتور","والصيانة الدورية هي الفرق الحقيقي"]
+          rows=["lines,kicker,title,sub,num,chip"]
+          for i,l in enumerate(lines,1):
+              rows.append('%d,معلومة,الطلمبة والزيت,%s,,%s' % (i,l,hind(i)))
+          open(ep+'/cards.csv','w',encoding='utf-8').write("\n".join(rows)+"\n")
+          open(ep+'/lines.txt','w',encoding='utf-8').write("\n".join(lines)+"\n")
+          for i in range(1,len(lines)+1):
+              subprocess.run(['ffmpeg','-y','-v','error','-f','lavfi','-i','anullsrc=r=48000:cl=mono','-t','6',
+                              ep+'/vo/line_%03d.wav'%i],check=True)
+          print("pack ok")
+          PY
+          GCE_VOICE_QC=off python3 tools/vo_manifest.py --build /tmp/pack/ep70 | tail -2
+      - name: render (measured)
+        run: |
+          T0=$(date +%s%N)
+          GCE_VOICE_QC=off python3 tools/render30.py /tmp/pack/ep70; RC=$?
+          T1=$(date +%s%N)
+          echo "FULL_RUN_WALL_S=$(( (T1-T0)/1000000 ))ms rc=$RC"
+          echo "--- timing.json ---"; cat out/ep70_timing.json
+          ls -l out/ep70_final.mp4 || true
+      - name: peak rss
+        run: |
+          python3 - <<'PY'
+          import subprocess, resource, time
+          t0=time.time()
+          subprocess.run(["python3","tools/render30.py","/tmp/pack/ep70"],env={**__import__('os').environ,"GCE_VOICE_QC":"off"},capture_output=True)
+          print("PEAK_RSS_MB", round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss/1024))
+          print("SECOND_RUN_WALL_S", round(time.time()-t0,1))
+          PY
