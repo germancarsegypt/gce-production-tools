@@ -3,7 +3,7 @@
 
     python3 bench_tts.py            # 14 سطر من نص حلقات حقيقية
 """
-import sys, subprocess, time, urllib.request, os
+import sys, subprocess, time, urllib.request, os, socket, argparse
 
 PKGS = ["resampy==0.4.3", "librosa==0.10.0", "s3tokenizer", "transformers==4.46.3",
         "diffusers==0.29.0", "omegaconf==2.3.0", "resemble-perth==1.0.1",
@@ -30,6 +30,25 @@ LINES = [
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lines", type=int, default=14)
+    ap.add_argument("--tag", default="")
+    a = ap.parse_args()
+    global LINES
+    LINES = LINES[:max(1, a.lines)]
+    try:
+        host = socket.gethostname()
+    except Exception:
+        host = "?"
+    ncpu = os.cpu_count()
+    mem = ""
+    try:
+        for ln in open("/proc/meminfo"):
+            if ln.startswith("MemTotal"):
+                mem = ln.strip()
+    except Exception:
+        pass
+    print("TAG", a.tag, "HOST", host, "NCPU", ncpu, mem, flush=True)
     t_pip = time.time()
     subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + PKGS, capture_output=True)
     print("pip_s", round(time.time() - t_pip, 1), flush=True)
@@ -57,8 +76,9 @@ def main():
                    cfg_weight=0.5, audio_prompt_path="/tmp/ref.flac")
         print("LINE", i + 1, round(time.time() - t0, 1), flush=True)
     d = time.time() - t0
-    print("RESULT device=%s n=%d total_s=%.1f sec_per_line=%.1f lines_per_min=%.2f"
-          % (dev, len(LINES), d, d / len(LINES), len(LINES) / d * 60), flush=True)
+    print("RESULT tag=%s host=%s device=%s n=%d total_s=%.1f sec_per_line=%.1f lines_per_min=%.2f lines_per_hour=%.0f"
+          % (a.tag, host, dev, len(LINES), d, d / len(LINES), len(LINES) / d * 60,
+             len(LINES) / d * 3600), flush=True)
 
 
 if __name__ == "__main__":
