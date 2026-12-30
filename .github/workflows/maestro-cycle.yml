@@ -47,6 +47,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: سطّب ffmpeg وبايثون
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra || sudo apt-get install -y -qq ffmpeg fonts-noto-core

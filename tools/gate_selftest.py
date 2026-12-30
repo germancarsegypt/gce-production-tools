@@ -2179,6 +2179,65 @@ def check_rule_refs(work):
                    % (rc_missing, rc_allowed, rc_stale, rc_empty)}
 
 
+def check_maestro_skip(work):
+    """قسم بيتخطّى من غير ما يعدّ تخطّيه = تشغيل أخضر ماعملش حاجة.
+
+    `claims` كان القسم الوحيد اللي بيعدّ تخطّيه؛ الباقي كان بيسيب ملاحظة وسطر
+    الحلقة يقول «تمام». الاختبار بيقيس الحارس (`ensure_evidence`) والعدّاد
+    (`mark_skipped`) على الوحدة نفسها.
+    """
+    sys.path.insert(0, HERE)
+    try:
+        import maestro as M
+    except Exception as e:  # noqa: BLE001
+        return {'gate': 'maestro_skip', 'skipped': 'maestro مش مقروء: %s' % str(e)[:80]}
+
+    no_evidence = M.ensure_evidence({'status': 'ok'})
+    with_checks = M.ensure_evidence({'status': 'ok', 'checks': {'x': True}})
+    with_skip = M.ensure_evidence({'status': 'ok', 'skipped': 1})
+    blocked = M.ensure_evidence({'status': 'blocked', 'reasons': ['س']})
+    counted = M.mark_skipped({'status': 'ok'}, 'سبب أول')
+    counted2 = M.mark_skipped(counted, 'سبب تاني')
+
+    ok = (no_evidence['status'] == 'blocked' and 'مفيش دليل' in (no_evidence.get('reasons') or [''])[0]
+          and with_checks['status'] == 'ok' and with_skip['status'] == 'ok'
+          and blocked['status'] == 'blocked'
+          and counted2['skipped'] == 2 and len(counted2['skipped_why']) == 2)
+    return {'gate': 'maestro_skip', 'rejected': ok,
+            'why': 'بلا دليل %s · بفحص %s · بتخطّي %s · عدّاد %d'
+                   % (no_evidence['status'], with_checks['status'], with_skip['status'],
+                      counted2['skipped'])}
+
+
+def check_ci_step_timeout(work):
+    """خطوة تنزيل من غير سقف زمني = التعليق بياخد وقت الـjob كله.
+
+    الاختبار: ووركفلو فيه pip install بلا timeout يترفض · نفسه بسقف يعدّي ·
+    مجلد فاضي يترفض (مفيش مدخل مش نجاح).
+    """
+    gate = os.path.join(HERE, 'ci_step_timeout.py')
+    bad_dir = os.path.join(work, 'to_bad')
+    ok_dir = os.path.join(work, 'to_ok')
+    empty_dir = os.path.join(work, 'to_empty')
+    for d in (bad_dir, ok_dir, empty_dir):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(bad_dir, 'w.yml'), 'w', encoding='utf-8') as f:
+        f.write('jobs:\n  a:\n    steps:\n      - name: سطّب\n        run: |\n'
+                '          python3 -m pip install -q numpy\n')
+    with open(os.path.join(ok_dir, 'w.yml'), 'w', encoding='utf-8') as f:
+        f.write('jobs:\n  a:\n    steps:\n      - name: سطّب\n        timeout-minutes: 10\n'
+                '        run: |\n          python3 -m pip install -q numpy\n')
+    r_bad = subprocess.run([PY_, gate, '--dir', bad_dir], capture_output=True, text=True, timeout=120)
+    r_ok = subprocess.run([PY_, gate, '--dir', ok_dir], capture_output=True, text=True, timeout=120)
+    r_empty = subprocess.run([PY_, gate, '--dir', empty_dir], capture_output=True, text=True, timeout=120)
+    ok = (r_bad.returncode == 3 and 'pip install' not in (r_bad.stdout or '')
+          and 'من غير سقف' in (r_bad.stdout or '')
+          and r_ok.returncode == 0 and r_empty.returncode == 3)
+    return {'gate': 'ci_step_timeout', 'rejected': ok,
+            'why': 'بلا سقف %d · بسقف %d · فاضي %d'
+                   % (r_bad.returncode, r_ok.returncode, r_empty.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -2192,7 +2251,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_verdict_reason, check_inflight_stale, check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout]
 
 
 def main():

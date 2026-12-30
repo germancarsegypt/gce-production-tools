@@ -38,6 +38,7 @@ jobs:
           fetch-depth: 0
 
       - name: سطّب اللي البوابات محتاجاه
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra \
@@ -91,6 +92,10 @@ jobs:
       # مابقاش ليه لزوم بيفشّل الفحص.
       - name: القواعد بتسمّي أدوات موجودة
         run: python3 tools/rule_refs_check.py
+
+      # خطوة تنزيل من غير سقف زمني: التعليق بياخد وقت الـjob كله ومحدش يعرف السبب.
+      - name: كل خطوة تنزيل ليها سقف
+        run: python3 tools/ci_step_timeout.py
 
       - name: مفيش فحص بنتيجته بتترمي
         run: python3 tools/ci_swallow_audit.py

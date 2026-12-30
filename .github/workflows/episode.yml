@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: سطّب ffmpeg والخطوط وبايثون
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           # tesseract-ocr-ara: بوابة النص بتقرا اللي على الشاشة. من غيرها البوابة

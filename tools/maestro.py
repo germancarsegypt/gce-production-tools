@@ -750,7 +750,7 @@ def sec_script(item, ctx):
            'checks': checks, 'reasons': reasons, 'notes': notes,
            'artifact': os.path.join(ep, 'lines.txt'), 'confidence': 0.85}
     if 'gate_claims' not in checks:
-        env['skipped'] = 1
+        mark_skipped(env, 'script/claims: مفيش claims.txt')
     return env
 
 
@@ -872,13 +872,15 @@ def sec_publish(item, ctx):
     checks['gate_sched'] = handoff.may_advance(sched)
     if not checks['gate_sched']:
         notes.append('جدولة: ' + ' · '.join((sched.get('reasons') or [])[:2]))
+    out = {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
+           'checks': checks, 'reasons': reasons, 'notes': notes, 'tools_used': used,
+           'artifact': os.path.join(ep, 'publish_pack.json'), 'confidence': 0.85}
     if _probe_yt()[0] == 'متسجل':
         used.append('youtube:creds')
     else:
         notes.append('الرفع مش موصول (مفيش مفاتيح يوتيوب) — الحزمة جاهزة والرفع يدوي/بعد التوكن')
-    return {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
-            'checks': checks, 'reasons': reasons, 'notes': notes, 'tools_used': used,
-            'artifact': os.path.join(ep, 'publish_pack.json'), 'confidence': 0.85}
+        mark_skipped(out, 'publish/upload: مفيش مفاتيح يوتيوب')
+    return out
 
 
 def sec_analytics(item, ctx):
@@ -887,12 +889,14 @@ def sec_analytics(item, ctx):
     kpi = ctx.wb.read_rows('KPI_DAILY')
     checks = {'workbook_read': bool(rows or kpi) or not ctx.wb.live}
     notes = ['PIPELINE: %d صف · KPI_DAILY: %d صف' % (len(rows), len(kpi))]
+    out = {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
+           'checks': checks,
+           'reasons': [] if checks['workbook_read'] else ['الوركبوك مش مقروء: %s' % ctx.wb.note],
+           'notes': notes, 'confidence': 0.8}
     if not _probe_yt()[0] == 'متسجل':
         notes.append('المشاهدات مش معروفة: مفيش توكن YouTube Analytics — الرقم مش بيتخمّن')
-    return {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
-            'checks': checks,
-            'reasons': [] if checks['workbook_read'] else ['الوركبوك مش مقروء: %s' % ctx.wb.note],
-            'notes': notes, 'confidence': 0.8}
+        mark_skipped(out, 'analytics/views: مفيش توكن يوتيوب')
+    return out
 
 
 SECTION_FN = {'research': sec_research, 'script': sec_script, 'voice': sec_voice,
@@ -950,6 +954,7 @@ def run_item(item, ctx, start):
         else:
             def wrapped(fn=fn, sec=sec):
                 out = fn(item, ctx)
+                out = ensure_evidence(out)
                 if isinstance(out, dict):
                     for n in (out.get('notes') or []):
                         ctx.notes.append('%s/%s: %s' % (item['id'], sec, n))
@@ -966,6 +971,32 @@ def run_item(item, ctx, start):
     return out
 
 
+def ensure_evidence(out):
+    """قسم بيرجع «تمام» من غير فحص ولا تخطّي معدود = تشغيل أخضر ماعملش حاجة.
+
+    main، ٣٠ ديسمبر: الحكم في مكان واحد، مش في كل قسم — والقسم اللي بيتخطّى لازم
+    يعدّ تخطّيه (`mark_skipped`)، وإلا النتيجة «مفيش دليل» مش «تمام».
+    """
+    if (isinstance(out, dict) and out.get('status') == 'ok'
+            and not out.get('checks') and not out.get('skipped')):
+        return dict(out, status='blocked', checks={'anything_checked': False},
+                    reasons=['القسم رجع تمام من غير أي فحص ولا تخطّي معدود '
+                             '— مفيش دليل إنه عمل حاجة'])
+    return out
+
+
+def mark_skipped(env, why):
+    """عدّاد تخطّي لكل قسم: العدد + السبب.
+
+    main، ٣٠ ديسمبر: `claims` كان القسم الوحيد اللي بيعدّ تخطّيه. باقي الأقسام
+    كانت بتتخطّى وتسيب ملاحظة في الـnotes بس — وسطر الحلقة يقول «تمام». القسم
+    اللي بيتخطّى ومابيعدّش تخطّيه = تشغيل أخضر ماعملش حاجة.
+    """
+    env['skipped'] = int(env.get('skipped') or 0) + 1
+    env.setdefault('skipped_why', []).append(why)
+    return env
+
+
 def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
     used, skipped = [], []
     for r in doctor_rows:
@@ -974,6 +1005,12 @@ def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
         else:
             skipped.append('%s: %s (%s)' % (r['tool'], r['state'], r['detail']))
     used = sorted(set(used) | ctx.used)
+    # عدّاد التخطّي لكل قسم — الرقم في سطر الحلقة، مش في الـnotes اللي محدش بيقراها.
+    per_sec = {}
+    for e in envs:
+        if e.get('skipped'):
+            per_sec[e.get('to')] = per_sec.get(e.get('to'), 0) + int(e['skipped'])
+    skip_line = ' · '.join('%s %d' % (sec, per_sec[sec]) for sec in SECTIONS if sec in per_sec)
     stale = ['%s/%s (من %s)' % (e.get('item_id'), e.get('to'), e.get('stale_inflight'))
              for e in envs if e.get('stale_inflight')]
     acts, blockers, rejected = [], [], 0
@@ -991,7 +1028,8 @@ def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
     return [ctx.cycle, handoff.iso(now_utc()), 'cron',
             ' · '.join(acts)[:1800] or 'مفيش عناصر',
             ' · '.join(sorted(set(used)))[:900],
-            ' · '.join(skipped)[:1800],
+            ((' · '.join(skipped) + (' · متخطّى لكل قسم: ' + skip_line if skip_line else ''))
+             if (skipped or skip_line) else '')[:1800],
             (' · '.join(['لقيت %d inflight قديم — علّمته stale وأعدت التنفيذ: %s'
                          % (len(stale), ' · '.join(stale))] if stale else [] +
                         sorted({n for e in envs for n in (e.get('notes') or [])}))

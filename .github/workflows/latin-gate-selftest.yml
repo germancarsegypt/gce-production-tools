@@ -29,6 +29,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: سطّب Pillow (render30 بيستوردها)
+        timeout-minutes: 10
         run: python3 -m pip install --quiet pillow
       - name: الفحص الذاتي — ٤ حالات لازم تعدّي و٥ لازم تفشل
         run: python3 tools/latin_gate_selftest.py

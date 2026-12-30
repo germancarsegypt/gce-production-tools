@@ -28,6 +28,7 @@ jobs:
           free -m
           df -h / | tail -1
       - name: install ffmpeg
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
@@ -53,6 +54,7 @@ jobs:
           T1=$(date +%s%N)
           echo "ENCODE_4_PARALLEL_WALL_MS=$(( (T1-T0)/1000000 ))"
       - name: pipeline script smoke
+        timeout-minutes: 10
         run: |
           python3 -m pip install -q pillow numpy
           python3 tools/latin_gate_selftest.py && echo "PIPELINE_SCRIPT_OK"

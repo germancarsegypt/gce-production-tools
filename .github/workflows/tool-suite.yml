@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: سطّب اللي الأدوات محتاجاه
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra \
