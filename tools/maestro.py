@@ -532,6 +532,21 @@ def pick_quote(page, hint='', lo=40, hi=260):
     return best
 
 
+def required_terms(line_text, terms_path=None):
+    """الأرقام والأسماء اللي لازم تظهر في الصياغة العربية (نفس فحص البوابة)."""
+    try:
+        import source_gate
+    except Exception:  # noqa: BLE001
+        return [], []
+    path = terms_path or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                      'terms_ar.txt')
+    terms = source_gate.load_terms(path)
+    if not terms:
+        return [], []
+    return source_gate.compare(line_text or '', '', terms)[0], \
+        source_gate.compare(line_text or '', '', terms)[1]
+
+
 def sec_research(item, ctx):
     """بحث: كل مصدر بيتقري، ويتكتب له `ar` (صياغة عربية) و`quote_en`، وبعدها البوابة تحكم."""
     ep = item['dir']
@@ -596,9 +611,14 @@ def sec_research(item, ctx):
                         'reasons': ['مصدر السطر %s مش مقروء: %s' % (r.get('line'), str(e)[:120])],
                         'notes': ['المصدر: %s' % (r.get('url') or ''),
                                   'مفيش نسخة محفوظة: %s' % snap]}
+        miss_nums, miss_names = required_terms(r.get('text') or '')
+        must = ' · '.join([str(x) for x in miss_nums] + list(miss_names))
         prompt = ('اقرا النص ده من صفحة مصدر، وبعدين رجّع JSON بس من غير أي كلام حواليه:\n'
                   '{"ar": "<إعادة صياغة عربية للمعلومة اللي السطر بيقولها، ٨–٢٠ كلمة>"}\n\n'
-                  'السطر: %s\n\nالنص:\n%s' % (r.get('text', ''), page[:6000]))
+                  'شرط إلزامي: الصياغة العربية لازم تحتوي نفس الأرقام والأسماء دي بالحرف%s\n\n'
+                  'السطر: %s\n\nالنص:\n%s'
+                  % ((': ' + must) if must else ' (لو السطر فيه أرقام أو أسماء فنية)',
+                     r.get('text', ''), page[:6000]))
         try:
             out, who = _llm(prompt)
             used.append('research:%s' % who)
@@ -610,7 +630,33 @@ def sec_research(item, ctx):
         if not (d.get('ar') or '').strip():
             return {'status': 'blocked', 'checks': {'ar_filled': False},
                     'reasons': ['رد الموديل مفيهوش ar للسطر %s' % r.get('line')]}
-        r['ar'] = d.get('ar', '').strip()
+        ar_text = d.get('ar', '').strip()
+        # الشرط عند اللي بيكتب: لو الصياغة مافيهاش الأرقام/الأسماء، بنطلب مرة
+        # تانية بالمفقود بالاسم، وبعدها بنفشل هنا — مش عند البوابة.
+        for attempt in (1, 2):
+            mn, mi = required_terms(r.get('text') or '')
+            have = ar_text
+            miss_n = [x for x in mn if str(x) not in have]
+            miss_i = [x for x in mi if x not in have]
+            if not miss_n and not miss_i:
+                break
+            if attempt == 2:
+                return {'status': 'failed', 'checks': {'ar_has_terms': False},
+                        'reasons': ['الصياغة العربية ناقصة: %s' % ' · '.join(
+                            [str(x) for x in miss_n] + miss_i)],
+                        'tools_used': used}
+            try:
+                out2, who2 = _llm(
+                    'أعد صياغة السطر ده بالعربي في ٨–٢٠ كلمة، ولازم تحتوي حرفيًا على: %s\n'
+                    'السطر: %s\nرجّع JSON بس: {"ar": "..."}'
+                    % (' · '.join([str(x) for x in miss_n] + miss_i), r.get('text', '')), 300)
+                used.append('research:%s' % who2)
+                m2 = re.search(r'\{.*\}', out2, re.S)
+                d2 = json.loads(m2.group(0)) if m2 else {}
+                ar_text = (d2.get('ar') or ar_text).strip()
+            except Exception:  # noqa: BLE001
+                break
+        r['ar'] = ar_text
         # الاقتباس بيتقص من النص نفسه، ويتأكد إنه موجود حرفيًا قبل الحفظ.
         # الاقتباس من النص المنزوع الوسوم — ونفس الدالة بالظبط هي اللي البوابة
         # بتستخدمها على اللي بتنزّله، فالتمثيل واحد. الـhash بيتسجل على الخام
