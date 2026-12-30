@@ -39,6 +39,9 @@ jobs:
             exit "$rc"
           fi
 
+      # تنبيه واحد مابيتكررش: issue واحد بعنوان ثابت بيتحدّث في مكانه. لو كل
+      # فشل فتح issue جديد، الصندوق بيتملي بنفس الشكوى والناس بتتعلم تتجاهلها —
+      # يعني الحارس بيرجع لصفر. المنطق في tools/slot_alert.py، مش في الـYAML.
       - name: نبه لو فيه سلوت فاضي
         if: failure()
         env:
@@ -48,12 +51,13 @@ jobs:
           REASONS: ${{ steps.check.outputs.reasons }}
         run: |
           if [ -z "$DAY" ]; then DAY=$(date -u -d '+3 hours' +%F); fi
-          title="سلوتس فاضية: $DAY"
-          body="الأوقات الفاضية لبكرة ($DAY): ${EMPTY:-(مفيش تفاصيل — الفحص نفسه فشل)}"
-          if [ -n "$REASONS" ]; then body="$body"$'\n'"السبب: $REASONS"; fi
-          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
+          python3 tools/slot_alert.py fire --day "$DAY" \
+            --empty "${EMPTY:-}" --reasons "${REASONS:-}"
+
+      # أول ما يوم يتسجل والحارس يعدّي، التنبيه بيتقفل لوحده.
+      - name: اقفل التنبيه لما الجدول يعدّي
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/slot_alert.py clear --day "$(date -u -d '+3 hours' +%F)"

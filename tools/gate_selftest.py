@@ -2045,6 +2045,59 @@ def check_slot_record(work):
                    % (rc_before, rc_after, rc_dup, n_times, rc_bad, rc_over)}
 
 
+def check_slot_alert(work):
+    """تنبيه واحد بيفضل واحد: مابيفتحش issue كل يوم، وبيتقفل لوحده.
+
+    الحارس بقى بيفشل كل يوم لحد ما حد يسجّل يوم. لو كل فشل بيفتح issue جديد،
+    الصندوق بيتملي بنفس الشكوى والناس بتتعلم تتجاهلها. الاختبار بيحط `gh` مزيّف
+    على الـPATH وبيشوف النداءات: إنشاء مرة واحدة · تعديل في مكانه بعد كده ·
+    إغلاق لما يتسجل يوم.
+    """
+    stub_dir = os.path.join(work, 'ghstub')
+    os.makedirs(stub_dir, exist_ok=True)
+    calls = os.path.join(work, 'gh_calls.log')
+    stub = os.path.join(stub_dir, 'gh')
+    with open(stub, 'w', encoding='utf-8') as f:
+        f.write('#!/bin/sh\necho "$@" >> "%s"\n' % calls)
+        f.write('case "$1 $2" in\n')
+        f.write('  "issue list") echo "${STUB_LIST:-[]}" ;;\n')
+        f.write('  "issue view") echo "{\\"body\\": \\"${STUB_BODY:-}\\"}" ;;\n')
+        f.write('  *) echo ok ;;\n')
+        f.write('esac\n')
+    os.chmod(stub, 0o755)
+    tool = os.path.join(HERE, 'slot_alert.py')
+
+    def run_alert(mode, day, extra_env=None):
+        env = dict(os.environ, PATH=stub_dir + os.pathsep + os.environ.get('PATH', ''),
+                   GH_TOKEN='stub', **(extra_env or {}))
+        if os.path.exists(calls):
+            os.remove(calls)
+        r = subprocess.run([PY_, tool, mode, '--day', day, '--empty', '09:00',
+                            '--reasons', 'اليوم مالوش سلوت'], capture_output=True,
+                           text=True, timeout=120, env=env)
+        log = open(calls, encoding='utf-8').read() if os.path.exists(calls) else ''
+        return r.returncode, log, (r.stdout or '') + (r.stderr or '')
+
+    rc_new, log_new, _ = run_alert('fire', '2026-12-31')
+    rc_edit, log_edit, _ = run_alert('fire', '2027-01-01',
+                                     {'STUB_LIST': '[{"number": 7, "title": "سلوتس فاضية"}]',
+                                      'STUB_BODY': 'آخر مرة اشتغل: 2026-12-31'})
+    rc_clear, log_clear, _ = run_alert('clear', '2027-01-02',
+                                       {'STUB_LIST': '[{"number": 7, "title": "سلوتس فاضية"}]'})
+    rc_notok = subprocess.run([PY_, tool, 'fire', '--day', '2027-01-03'],
+                              capture_output=True, text=True, timeout=60,
+                              env=dict(os.environ, PATH=stub_dir + os.pathsep + os.environ.get('PATH', ''),
+                                       GH_TOKEN='')).returncode
+
+    ok = (rc_new == 0 and 'issue create' in log_new
+          and rc_edit == 0 and 'issue edit 7' in log_edit and 'issue create' not in log_edit
+          and rc_clear == 0 and 'issue close 7' in log_clear
+          and rc_notok == 3)
+    return {'gate': 'slot_alert', 'rejected': ok,
+            'why': 'إنشاء %d · تعديل %d · إغلاق %d · بلا توكن %d'
+                   % (rc_new, rc_edit, rc_clear, rc_notok)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -2058,7 +2111,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_inflight_stale, check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert]
 
 
 def main():
