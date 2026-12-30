@@ -65,7 +65,9 @@ jobs:
 
       # منطق تصفير الكوتة وعرض /ledger — على الكود الحقيقي (src/reset.mjs).
       - name: الراوتر — تصفير الكوتة وعرض الـledger
-        run: node orchestrator/test/reset.test.mjs
+        run: |
+          node orchestrator/test/reset.test.mjs
+          node orchestrator/test/ledger_endpoint.test.mjs
 
       - name: مفيش سر في الشجرة
         run: python3 tools/secret_scan.py --path .

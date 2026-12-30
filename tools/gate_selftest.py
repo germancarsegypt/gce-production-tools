@@ -1582,6 +1582,41 @@ def check_publishing_suite(work):
             'why': 'الطقم عدّى على الشجرة (%d) ورفض البوابة المكسورة (%d)' % (rc, rc2)}
 
 
+def check_ledger_endpoint(work):
+    """`GET /ledger` بيرجّع أرقام صالحة — والفحص بيمسك الرجوع للصف الخام.
+
+    الاختبار بينادي `fetch()` الحقيقي على D1 مزيّف (test/ledger_endpoint.test.mjs).
+    السلبي: نرجّع الـhandler للصف الخام في نسخة مؤقتة، والاختبار لازم يفشل.
+    """
+    import shutil as _sh
+    import tempfile as _tf
+    repo = os.path.dirname(HERE)
+    t = os.path.join(repo, 'orchestrator', 'test', 'ledger_endpoint.test.mjs')
+    if not os.path.isfile(t):
+        return {'gate': 'ledger_endpoint', 'rejected': False, 'why': 'مفيش اختبار النقطة'}
+    r = subprocess.run(['node', t], capture_output=True, text=True, cwd=repo, timeout=300)
+    ok_real = r.returncode == 0
+    tmp = _tf.mkdtemp(prefix='ledger_neg_')
+    try:
+        _sh.copytree(os.path.join(repo, 'orchestrator'), os.path.join(tmp, 'orchestrator'))
+        idx = os.path.join(tmp, 'orchestrator', 'src', 'index.mjs')
+        src = open(idx, encoding='utf-8').read()
+        marker = 'const v = ledgerView(r, t);'
+        if marker not in src:
+            return {'gate': 'ledger_endpoint', 'rejected': False,
+                    'why': 'مفيش نداء ledgerView في الـhandler — العرض رجع خام'}
+        src = src.replace(marker, 'const v = { used: r.used_tokens, used_stored: r.used_tokens, '
+                                  'reset_utc: r.reset_utc, reset_due: false, reset_state: "x" };', 1)
+        open(idx, 'w', encoding='utf-8').write(src)
+        r2 = subprocess.run(['node', os.path.join(tmp, 'orchestrator', 'test', 'ledger_endpoint.test.mjs')],
+                            capture_output=True, text=True, cwd=tmp, timeout=300)
+    finally:
+        _sh.rmtree(tmp, ignore_errors=True)
+    return {'gate': 'ledger_endpoint', 'rejected': ok_real and r2.returncode != 0,
+            'rc': r.returncode, 'rc_reverted': r2.returncode,
+            'why': 'النقطة عدّت (%d) والرجوع للخام اتمسك (%d)' % (r.returncode, r2.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1595,7 +1630,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint]
 
 
 def main():
