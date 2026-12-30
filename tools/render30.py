@@ -290,10 +290,12 @@ def main():
     # فحص الصوت: المانيفست بيثبت إن الملفات ما اتغيّرتش، وده بيثبت إنها **بتقول
     # النص فعلاً**. الاتنين مش حاجة واحدة — صوت حلقة تانية ممكن يبقى سليم ومش موثّق
     # لنص الحلقة دي. الفحص بيوقف الرندر مش بيبلّغ بعده.
-    # GCE_VOICE_QC=off للاستثناء الصريح (وبيتكتب في السجل إنه اتشال).
+    # التخطّي (المتغيّر أو العلم) قراره في مكان واحد: `voice_qc_switch`. وقبل كده
+    # كان مكتوب هنا وفي `lightning_run` بصيغتين — والعلم كان شغال في واحد بس.
+    import voice_qc_switch as VQS
     wer_summary = None
-    if (os.environ.get("GCE_VOICE_QC", "on").lower() not in ("off", "0", "no")
-            and "--no-voice-qc" not in sys.argv):
+    qc_skipped, qc_why = VQS.decision(sys.argv)
+    if not qc_skipped:
         qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "wer.py"),
                              "--ep", ep,
                              # بوابة سطرية جنب بوابة المتوسط: ٩ سطور سليمة + سطر
@@ -333,7 +335,17 @@ def main():
                  "—" if wr.get("wer_named") is None else "%.1f%%" % (float(wr["wer_named"]) * 100),
                  wr.get("lines"), wr.get("model")), flush=True)
     else:
-        print("voice_qc: متخطّى صراحةً (GCE_VOICE_QC=off) — الصوت مش متفحص", flush=True)
+        # التعليق القديم كان بيقول «وبيتكتب في السجل» — ما كانش بيتكتب في أي سجل.
+        # دلوقتي بيتكتب ملف دائم، ولو الكتابة فشلت مفيش رندر: تخطّي مش مسجّل =
+        # فحص مش موجود، والفيديو يبان زي اللي اتفحص.
+        try:
+            _mk = VQS.record_skip(os.environ.get("GCE_OUT", "out"), ep, qc_why, sys.argv)
+        except Exception as e:  # noqa: BLE001
+            print("GATE: فحص الصوت متخطّى ومش قادر أسجّل التخطّي (%s) — مفيش رندر" % e,
+                  flush=True)
+            return 4
+        print("voice_qc: متخطّى صراحةً (%s) — الصوت مش متفحص · مسجّل في %s"
+              % (qc_why, _mk), flush=True)
 
     dmap = {int(e["n"]): float(e["dur"]) for e in man["lines"]}
     wav = {int(e["n"]): e["file"] for e in man["lines"]}

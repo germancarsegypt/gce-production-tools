@@ -95,7 +95,9 @@ def check_pack(pack):
     # بياخد GCE_VOICE_QC=off لأنه مش هيقدر يوصّل Groq. والرقم بيتكتب في إيصال،
     # لأن الرندر البعيد مش بيرجّعه: من غير الإيصال الرقم بيضيع مع الرن.
     wer = None
-    if not missing and os.environ.get('GCE_VOICE_QC', 'on').lower() not in ('off', '0', 'no'):
+    import voice_qc_switch as VQS2
+    _skip, _why = VQS2.decision(sys.argv)
+    if not missing and not _skip:
         wer_out = os.path.join(pack, 'wer.json')
         qc = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wer.py'),
                              '--ep', pack,

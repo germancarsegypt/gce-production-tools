@@ -37,7 +37,7 @@ def refuse(msg):
     return 3
 
 
-def candidates(path, out_dir):
+def candidates(path, out_dir, suffix='_wer.json'):
     base = os.path.basename(path)
     stem = base.rsplit('.', 1)[0]
     names = []
@@ -47,7 +47,7 @@ def candidates(path, out_dir):
     names.append(stem)
     seen, out = set(), []
     for n in names:
-        p = os.path.join(out_dir, n + '_wer.json')
+        p = os.path.join(out_dir, n + suffix)
         if p not in seen:
             seen.add(p)
             out.append(p)
@@ -118,6 +118,22 @@ def main():
 
     if not os.path.isfile(a.file):
         return refuse('الملف مش موجود: %s — البوابة مابتعدّيش على مدخل ناقص' % a.file)
+
+    # تخطّي الفحص المسجّل بيقفل النشر — حتى لو فيه إيصال قديم من رن تاني في نفس
+    # المجلد. الإيصال القديم بيبان كأنه قياس للحلقة دي، والتخطّي بيقول إن مفيش
+    # قياس حصل في الرن ده. الاتنين مع بعض = الحقيقة هي التخطّي.
+    skips = candidates(a.file, a.out, '_wer_skipped.json')
+    for sp in skips:
+        if os.path.isfile(sp):
+            try:
+                sk = json.load(open(sp, encoding='utf-8'))
+            except Exception:  # noqa: BLE001
+                sk = {}
+            return refuse('الريندر ده اتخطى فيه فحص الصوت (%s · %s) — الفيديو مش '
+                          'مفحوص، والإيصال اللي في المجلد مش من الرن ده. سجّل الصوت '
+                          'من جديد أو شغّل الفحص: %s'
+                          % (sk.get('reason') or '؟', sk.get('at') or '؟',
+                             os.path.basename(sp)))
 
     if a.receipt:
         found = a.receipt if os.path.isfile(a.receipt) else None

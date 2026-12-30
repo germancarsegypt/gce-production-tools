@@ -652,6 +652,93 @@ def check_backup_restore(work):
                    else (out_ok or out_num)[-200:]}
 
 
+def check_voice_qc_door(work):
+    """مفتاح فحص الصوت: قرار واحد، وباب واحد.
+
+    نفس الشرط كان مكتوب تلات مرات بصيغ مختلفة (`render30` بيقرا المتغيّر والعلم،
+    `lightning_run` المتغيّر بس). الباب اللي أوسع من التاني مش قرار — هو نسخة قديمة.
+    الحالات: القيم المقبولة تتخطّى · قيمة غريبة **مش** إذن · ومفيش ملف تاني بيقرا
+    المتغيّر بنفسه.
+    """
+    sys.path.insert(0, HERE)
+    import voice_qc_switch as V
+    cases = [
+        ({}, [], False), ({'GCE_VOICE_QC': 'off'}, [], True),
+        ({'GCE_VOICE_QC': '0'}, [], True), ({'GCE_VOICE_QC': 'no'}, [], True),
+        ({'GCE_VOICE_QC': 'OFF'}, [], True), ({}, ['--no-voice-qc'], True),
+        ({'GCE_VOICE_QC': 'on'}, [], False), ({'GCE_VOICE_QC': 'maybe'}, [], False),
+        ({'GCE_VOICE_QC': ''}, [], False),
+    ]
+    table_ok = all(V.decision(argv, env)[0] is want for env, argv, want in cases)
+    # باب واحد: مفيش ملف تاني بيقرا المتغيّر
+    repo = os.path.dirname(HERE)
+    readers = []
+    for dp, dns, fs in os.walk(repo):
+        dns[:] = [d for d in dns if d not in ('.git', '__pycache__', 'queue', 'queue_v6')]
+        for f in fs:
+            if not f.endswith('.py'):
+                continue
+            fp = os.path.join(dp, f)
+            # المفتاح نفسه، والملف اللي بيفحص (اللي جواه نص البحث) — دول مش قارئين.
+            # من غير الاستثناء ده الفحص بيمسك نفسه، وده ضجيج مش نتيجة.
+            if os.path.abspath(fp) in (os.path.abspath(os.path.join(HERE, 'voice_qc_switch.py')),
+                                       os.path.abspath(__file__)):
+                continue
+            try:
+                txt = open(fp, encoding='utf-8', errors='replace').read()
+            except OSError:
+                continue
+            if "environ.get('GCE_VOICE_QC'" in txt or 'environ.get("GCE_VOICE_QC"' in txt \
+                    or "environ['GCE_VOICE_QC']" in txt:
+                readers.append(os.path.relpath(fp, repo))
+    single = not readers
+    # والتخطّي بيتسجل: ملف دائم باسم الحلقة
+    d = os.path.join(work, 'qcskip')
+    p = V.record_skip(d, 'ep9', '--no-voice-qc', ['x'])
+    recorded = os.path.isfile(p) and '--no-voice-qc' in open(p, encoding='utf-8').read()
+    ok = table_ok and single and recorded
+    return {'gate': 'voice_qc_door', 'rejected': ok,
+            'table': table_ok, 'single_door': single, 'recorded': recorded,
+            'readers': readers[:5],
+            'why': '٩ حالات · باب واحد · التخطّي مسجّل' if ok
+                   else 'قارئين تانيين: %s · جدول %s · تسجيل %s'
+                        % (readers[:5] or 'مفيش', table_ok, recorded)}
+
+
+def check_wer_skip_marker(work):
+    """تخطّي فحص الصوت المسجّل بيقفل النشر، حتى لو فيه إيصال قديم.
+
+    الريندر بيكتب `out/<ep>_wer_skipped.json` لما يتخطّى. إيصال قديم في نفس
+    المجلد بيبان كأنه قياس للحلقة دي — والبوابة لازم تاخد التخطّي.
+    """
+    import json as _json
+    sys.path.insert(0, HERE)
+    import vo_manifest as VM
+    out = os.path.join(work, 'skipout')
+    ep = os.path.join(work, 'skipep')
+    os.makedirs(out, exist_ok=True)
+    os.makedirs(ep, exist_ok=True)
+    open(os.path.join(ep, 'lines.txt'), 'w', encoding='utf-8').write('سطر.\nتاني.\n')
+    sh, _l, _e = VM.script_hash(ep)
+    vid = os.path.join(out, 'ep7_final.mp4')
+    open(vid, 'wb').write(b'x')
+    rc_path = os.path.join(out, 'ep7_wer.json')
+    _json.dump({'episode': 'ep7', 'model': 'm', 'script_sha256': sh,
+                'rows': [{'card': i, 'wer': 0.1, 'ref_words': 12, 'errors': 1}
+                         for i in range(1, 51)]},
+               open(rc_path, 'w', encoding='utf-8'))
+    gate = os.path.join(HERE, os.pardir, 'gates', 'wer_receipt_gate.py')
+    rc_clean, out_clean = run([gate, '--file', vid, '--out', out, '--min-words', '10', '--ep', ep])
+    _json.dump({'episode': 'ep7', 'reason': '--no-voice-qc', 'at': '2026-12-30T20:00:00'},
+               open(os.path.join(out, 'ep7_wer_skipped.json'), 'w', encoding='utf-8'))
+    rc_skip, out_skip = run([gate, '--file', vid, '--out', out, '--min-words', '10', '--ep', ep])
+    named = 'اتخطى' in out_skip and '--no-voice-qc' in out_skip
+    ok = rc_clean == 0 and rc_skip == 3 and named
+    return {'gate': 'wer_skip_marker', 'rejected': ok,
+            'clean': rc_clean, 'skip': rc_skip,
+            'why': 'بلا تخطّي ٠ · بتخطّي مسجّل ٣' if ok else (out_clean or out_skip)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2420,7 +2507,8 @@ def check_ci_step_timeout(work):
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
-          check_wer_script_attr, check_backup_restore, check_timeline,
+          check_wer_script_attr, check_backup_restore,
+          check_voice_qc_door, check_wer_skip_marker, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
