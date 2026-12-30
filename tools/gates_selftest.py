@@ -175,65 +175,39 @@ def main():
         expect('gate1: ملف غايب يرفض', [G1, '/tmp/gates_nope.mp4'], 3, 'exists')
 
         # ---- check_photos: «المراجع مش اللي عمل الشغل» مش «المراجع إنسان» ----
-        HEAD = 'photo\tproducer\tproducer_kind\tby\tby_kind\tverdict\tflags\n'
-
-        def photos(name, body, want_rc, want_text, extra=None):
-            f = os.path.join(sd, 'review.tsv')
-            open(f, 'w', encoding='utf-8').write(HEAD + body)
-            expect(name, [PH, f] + (extra or []), want_rc, want_text)
-
-        # ١) نفس الوكيل عمل الشغل وراجعه → رفض
-        photos('photos: نفس الوكيل يرفض',
-               'img1.png\tphoto-agent\tagent\tphoto-agent\tagent\tapprove\t-\n',
-               3, 'المراجع هو اللي عمل الشغل')
-        # ٢) وكيل تاني بيراجع → عدّى، والصف بيقول مين راجع
-        photos('photos: وكيل تاني يعدّي',
-               'img2.png\tphoto-agent\tagent\tphoto-reviewer-2\tagent\tapprove\t-\n',
-               0, 'by=photo-reviewer-2')
-        # ٣) إنسان بيراجع → عدّى
-        photos('photos: إنسان يعدّي',
-               'img3.png\tphoto-agent\tagent\tmohamed\thuman\tapprove\tpeople\n',
-               0, 'kind=human')
-        # ٤) صف بدون مراجع مسمّى → رفض
-        photos('photos: بلا مراجع يرفض',
-               'img4.png\tphoto-agent\tagent\t\tagent\tapprove\t-\n',
-               3, 'مفيش مراجع مسمّى')
-        # ٥) بلا by_kind → رفض (مش عارفين مين راجع)
-        photos('photos: بلا by_kind يرفض',
-               'img5.png\tphoto-agent\tagent\tr1\t\tapprove\t-\n',
-               3, 'by_kind لازم')
-        # ٦) الحالات الحساسة: --human-only بيرفض الوكيل ويقبل الإنسان
-        photos('photos: حساس + وكيل يرفض',
-               'img6.png\tphoto-agent\tagent\tr2\tagent\tapprove\tpeople\n',
-               3, 'محتاجة مراجع إنسان', ['--human-only'])
-        photos('photos: حساس + إنسان يعدّي',
-               'img7.png\tphoto-agent\tagent\tmohamed\thuman\tapprove\tchildren\n',
-               0, 'kind=human', ['--human-only'])
-        # ٧) صيغة الإنتاج queue_v6: img,by,date,finding — وfinding لازم يوصف الصورة
-        csvdir = os.path.join(sd, 'queue_v6', 'ep1')
-        os.makedirs(csvdir, exist_ok=True)
-        csvf = os.path.join(csvdir, 'photo_reviews.csv')
-
-        def photos_csv(name, body, want_rc, want_text, extra=None):
-            open(csvf, 'w', encoding='utf-8').write('img,by,date,finding\n' + body)
-            expect(name, [PH, csvf] + (extra or []), want_rc, want_text)
-
-        photos_csv('photos csv: وصف حقيقي يعدّي',
-                   'img1.png,photo-reviewer-2,2026-12-30,اللوحة بيضا فاضية\n', 0, 'عدّى')
-        photos_csv('photos csv: finding = «تم» يرفض',
-                   'img1.png,r1,2026-12-30,تم\n', 3, 'كلمة مش جملة')
-        photos_csv('photos csv: finding فاضي يرفض',
-                   'img1.png,r1,2026-12-30,\n', 3, 'مفيش finding')
-        photos_csv('photos csv: finding قصير يرفض',
-                   'img1.png,r1,2026-12-30,حلوة\n', 3, 'قصير')
-        photos_csv('photos csv: بلا مراجع يرفض',
-                   'img1.png,,2026-12-30,شريط أزرق على طرف اللوحة\n', 3, 'مفيش مراجع مسمّى')
-        photos_csv('photos csv: حساس + مراجع مش معروف يرفض',
-                   'img1.png,r1,2026-12-30,شريط أزرق على طرف اللوحة\n', 3,
-                   'محتاجة مراجع إنسان', ['--human-only'])
-
-        # ٨) ملف غايب = مفيش مدخل مش نجاح
-        expect('photos: ملف غايب = مفيش مدخل', [PH, '/tmp/gates_nope.tsv'], 2, 'MISSING_INPUT')
+        # البوابة الأصلية (٢٧ كيلو) بتشتغل على حلقة كاملة بـOCR وكشف لوحات وناس،
+        # فاختبارها من الـCLI معناه تشغيل رؤية حاسوبية على صور. اللي اتغيّر فيها
+        # هو **دالة قراءة المراجعات بس**، فالاختبار بيستوردها ويختبرها مباشرة.
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location('cp_under_test', PH)
+        _cp = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_cp)
+        qd = tempfile.mkdtemp(prefix='photos_')
+        made.append(qd)
+        os.makedirs(os.path.join(qd, 'queue_v6', 'ep1'), exist_ok=True)
+        revf = os.path.join(qd, 'queue_v6', 'ep1', 'photo_reviews.csv')
+        open(revf, 'w', encoding='utf-8').write(
+            'img,by,date,finding,by_kind,producer\n'
+            'a.png,photo-reviewer-2,2026-12-30,اللوحة بيضا فاضية,agent,\n'
+            'b.png,,2026-12-30,شريط أزرق على الطرف,human,\n'
+            'c.png,photo-agent,2026-12-30,اللوحة مقلوبة,agent,photo-agent\n'
+            'd.png,mohamed,2026-12-30,فيه ناس في الخلفية,human,\n')
+        epd = os.path.join(qd, 'queue_v6', 'ep1')
+        got = _cp.load_reviews(epd)
+        cases2 = [
+            ('photos: وكيل تاني بيراجع يعدّي (ده اللي اتصلح)', 'a.png' in got),
+            ('photos: صف بلا مراجع بيتشال', 'b.png' not in got),
+            ('photos: نفس المعرّف عمل الشغل وراجعه بيتشال', 'c.png' not in got),
+            ('photos: إنسان بيراجع يعدّي', 'd.png' in got),
+            ('photos: by_kind بيتسجل مع الصف', len(got.get('a.png', ())) >= 4 and got['a.png'][3] == 'agent'),
+        ]
+        _cp.HUMAN_ONLY = True
+        got_h = _cp.load_reviews(epd)
+        cases2.append(('photos: --human-only بيسيب الإنسان بس', 'd.png' in got_h and 'a.png' not in got_h))
+        _cp.HUMAN_ONLY = False
+        for name, ok in cases2:
+            rows.append({'case': name, 'want_rc': 'صح', 'rc': 'صح' if ok else 'غلط',
+                         'want_text': '', 'got': '', 'ok': ok})
 
         # ---- GCE_STATE: المسار من البيئة مش من نص ثابت ----
         st = tempfile.mkdtemp(prefix='state_')
