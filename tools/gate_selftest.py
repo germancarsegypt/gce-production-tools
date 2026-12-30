@@ -1989,6 +1989,62 @@ def check_ci_swallow(work):
                    % (r_bad.returncode, r_ok.returncode, r_empty.returncode)}
 
 
+def check_slot_record(work):
+    """السجل اللي بيفضل فاضي = حارس بيعدّي على لا شيء.
+
+    `slots.json` كان `days: {}` ومحدش بيكتب فيه، والحارس الليلي كان بيقول «مفيش
+    جدول متغذّي» ويعدّي. الاختبار: السجل بيكتب، الحارس بيقبل بعد الكتابة، التكرار
+    مابيكررش، وقت مش في القايمة بيترفض، والسقف اليومي بيتقيس على الشكل الجديد.
+    """
+    import shutil as _sh
+    rec = os.path.join(HERE, 'slot_record.py')
+    gate = os.path.join(HERE, 'sched_gate.py')
+    src = os.path.join(HERE, '..', 'schedule', 'slots.json')
+    path = os.path.join(work, 'slots.json')
+    _sh.copy(src, path)
+    day = '2027-03-04'
+
+    def rec_(slot, platform='youtube', date=day):
+        r = subprocess.run([PY_, rec, '--path', path, '--date', date, '--slot', slot,
+                            '--platform', platform], capture_output=True, text=True, timeout=120)
+        return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+    def gate_(date=day):
+        r = subprocess.run([PY_, gate, '--path', path, '--require-day', '--date', date, '--json'],
+                           capture_output=True, text=True, timeout=120)
+        try:
+            d = json.loads(r.stdout)
+        except Exception:
+            d = {}
+        return r.returncode, d
+
+    rc_before, d_before = gate_()          # قبل التسجيل: لازم يرفض
+    rc_rec, _ = rec_('21:00')
+    rc_after, d_after = gate_()            # بعده: لازم يقبل
+    rc_dup, o_dup = rec_('21:00')          # التكرار مابيكررش
+    with open(path, encoding='utf-8') as f:
+        n_times = len(((json.load(f).get('days') or {}).get(day) or {}).get('youtube') or [])
+    rc_bad, o_bad = rec_('23:45')          # وقت مش من القايمة
+
+    # السقف: السجل بيمنع التكرار، فالسقف بيتقاس على الشكل اللي بيتكتب في الملف
+    # مباشرةً (٤ أوقات تيكتوك في يوم) — وده اللي بيخلّي القاموس أفضل من القايمة:
+    # القايمة المسطحة مش بتقول المنصة أصلاً.
+    with open(path, encoding='utf-8') as f:
+        _d = json.load(f)
+    _d['days'][day] = {'youtube': ['21:00'],
+                       'tiktok': ['09:00', '09:00', '13:00', '21:00']}
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(_d, f, ensure_ascii=False)
+    rc_over, d_over = gate_()
+    reasons = ' '.join((d_over.get('envelope') or {}).get('reasons') or [])
+
+    ok = (rc_before == 3 and rc_rec == 0 and rc_after == 0 and rc_dup == 0
+          and n_times == 1 and rc_bad == 3 and rc_over == 3 and 'السقف' in reasons)
+    return {'gate': 'slot_record', 'rejected': ok,
+            'why': 'قبل %d · بعد %d · تكرار %d (سطر %d) · وقت غلط %d · سقف %d'
+                   % (rc_before, rc_after, rc_dup, n_times, rc_bad, rc_over)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -2002,7 +2058,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_inflight_stale, check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record]
 
 
 def main():

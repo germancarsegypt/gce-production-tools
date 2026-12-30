@@ -73,9 +73,30 @@ def check(path, date=None, require_day=False):
         dup = sorted({s for s in slots if slots.count(s) > 1})
         reasons.append('سلوتس مكررة: %s' % '، '.join(dup[:6]))
 
+    # اليوم ممكن يكون قايمة أوقات (الشكل القديم) أو قاموس منصة → أوقات.
+    # الشكل التاني هو اللي بيخلّي السقف اليومي قابل للفحص.
+    def day_times(v):
+        if isinstance(v, list):
+            return list(v)
+        if isinstance(v, dict):
+            out = []
+            for x in v.values():
+                if isinstance(x, list):
+                    out += x
+            return out
+        return []
+
+    def day_platforms(v):
+        if not isinstance(v, dict):
+            return {}
+        return {k: len(x) for k, x in v.items() if isinstance(x, list)}
+
+    posts = d.get('posts') if isinstance(d.get('posts'), dict) else {}
+    ceilings = posts.get('ceiling') if isinstance(posts.get('ceiling'), dict) else {}
+    target = posts.get('target_per_day')
+
     bad_days = [k for k in days if not ISO_DATE.match(str(k))]
-    unknown = sorted({s for v in days.values() if isinstance(v, list) for s in v
-                      if s not in slots})
+    unknown = sorted({s for v in days.values() for s in day_times(v) if s not in slots})
     checks['days_are_dates'] = not bad_days
     checks['day_slots_known'] = not unknown
     if bad_days:
@@ -83,10 +104,29 @@ def check(path, date=None, require_day=False):
     if unknown:
         reasons.append('أوقات في days مش من قايمة slots: %s' % '، '.join(unknown[:6]))
 
+    # السقف اليومي: سقف لكل منصة، بيتقاس على اللي متسجّل فعلاً في اليوم.
+    over, counted = [], 0
+    for day in sorted(days):
+        per = day_platforms(days[day])
+        if not per:
+            continue
+        counted += 1
+        for plat, n in per.items():
+            lim = ceilings.get(plat)
+            if isinstance(lim, int) and n > lim:
+                over.append('%s: %s %d فوق السقف %d' % (day, plat, n, lim))
+    checks['within_ceiling'] = not over
+    if over:
+        reasons.append('تجاوز السقف اليومي: %s' % '؛ '.join(over[:5]))
+    rep['target_per_day'] = target
+    rep['ceiling'] = ceilings
+    rep['days_counted'] = counted
+
     if date:
-        filled = [s for s in (days.get(date) or []) if s in slots]
+        filled = [s for s in day_times(days.get(date) or []) if s in slots]
         rep['filled'] = filled
         rep['empty'] = [s for s in slots if s not in filled]
+        rep['per_platform'] = day_platforms(days.get(date) or {})
         if require_day:
             checks['target_day_covered'] = bool(filled)
             if not filled:

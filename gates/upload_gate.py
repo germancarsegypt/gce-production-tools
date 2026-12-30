@@ -61,5 +61,36 @@ row=[vid, r['snippet']['title'], 'PENDING', r['status'].get('publishAt',''),
      '✅' if 'الإفصاح' in desc else '❌', '✅' if 'قناة تعليمية' in desc else '❌',
      'paid=UNSET', 'ai=UNSET', 'needs_studio_confirm', '', 'ssim='+(ssim or ('waived:'+waiver if waiver else 'MISSING'))]
 with open(LOG,'a',encoding='utf-8') as f: f.write('\t'.join(row)+'\n')
+# السجل: بعد رفع ناجح بس، اكتب اليوم والسلوت في schedule/slots.json. من غير
+# الكتابة دي الحارس الليلي بيفضل يقول «الجدول فاضي» — والرفع نفسه صح.
+def _slot_tool():
+    for p in (os.path.join(STATE, 'slot_record.py'),
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'tools', 'slot_record.py')):
+        if os.path.isfile(p):
+            return p
+    return None
+def _slots_path():
+    for p in (os.environ.get('GCE_SLOTS') or '',
+              'schedule/slots.json',
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'schedule', 'slots.json')):
+        if p and os.path.isfile(p):
+            return p
+    return None
+_tool, _slots = _slot_tool(), _slots_path()
+if not _tool or not _slots:
+    print('REFUSED: الفيديو اترفع (%s) والجدول ماتسجلش — أداة السجل %s، ملف الجدول %s'
+          % (vid, _tool or 'مش موجودة', _slots or 'مش موجود'))
+    sys.exit(3)
+_sr = subprocess.run(['python3', _tool, '--from-publish-at', publish_at,
+                      '--platform', 'youtube', '--path', _slots],
+                     capture_output=True, text=True)
+print(_sr.stdout.strip())
+if _sr.returncode != 0:
+    print('REFUSED: الفيديو اترفع (%s) والجدول ماتسجلش — %s'
+          % (vid, (_sr.stdout or _sr.stderr).strip()[:200]))
+    sys.exit(3)
+
 print('UPLOADED', vid, '|', r['status'].get('publishAt'), '|', size, 'bytes')
 print('STATUS needs_studio_confirm — set Paid promotion=No + AI use=Yes in Studio, reload, then run apply_confirm.py')

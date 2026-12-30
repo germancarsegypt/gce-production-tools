@@ -172,7 +172,26 @@ def main():
     r = upload(a.file, a.title, a.description, a.privacy, a.publish_at,
                [t for t in a.tags.split(',') if t.strip()], creds_path=a.creds)
     print(json.dumps(r, ensure_ascii=False, indent=1))
-    return 0 if r.get('ok') else 1
+    if not r.get('ok'):
+        return 1
+
+    # السجل: بعد رفع ناجح بس. من غير الكتابة دي الحارس الليلي بيفضل يقول
+    # «الجدول فاضي» — والرفع نفسه صح.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import slot_record as SR
+    except Exception as e:  # noqa: BLE001
+        print('REFUSED: الفيديو اترفع والجدول ماتسجلش — slot_record مش مقروء: %s' % e)
+        return 3
+    slots = (os.environ.get('GCE_SLOTS')
+             or os.path.join(REPO, 'schedule', 'slots.json'))
+    try:
+        ok, msg, _day = SR.record(slots, *SR.cairo_slot(a.publish_at), platform='youtube')
+        print('OK ' + msg)
+    except Exception as e:  # noqa: BLE001
+        print('REFUSED: الفيديو اترفع (%s) والجدول ماتسجلش — %s' % (r.get('id'), e))
+        return 3
+    return 0
 
 
 if __name__ == '__main__':
