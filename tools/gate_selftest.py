@@ -2084,6 +2084,13 @@ def check_slot_alert(work):
                                       'STUB_BODY': 'آخر مرة اشتغل: 2026-12-31'})
     rc_clear, log_clear, _ = run_alert('clear', '2027-01-02',
                                        {'STUB_LIST': '[{"number": 7, "title": "سلوتس فاضية"}]'})
+    # تنبيه تاني من نفس العيلة (العنوان القديم فيه التاريخ) لازم يتقفل لوحده،
+    # وغير العيلة (issue تاني) مايتلمسش.
+    rc_dupe, log_dupe, _ = run_alert('fire', '2027-01-04', {
+        'STUB_LIST': '[{"number": 7, "title": "سلوتس فاضية"},'
+                     ' {"number": 3, "title": "سلوتس فاضية: 2026-12-31"},'
+                     ' {"number": 2, "title": "مكتبة قطع"}]',
+        'STUB_BODY': 'آخر مرة اشتغل: 2026-12-31'})
     rc_notok = subprocess.run([PY_, tool, 'fire', '--day', '2027-01-03'],
                               capture_output=True, text=True, timeout=60,
                               env=dict(os.environ, PATH=stub_dir + os.pathsep + os.environ.get('PATH', ''),
@@ -2092,10 +2099,12 @@ def check_slot_alert(work):
     ok = (rc_new == 0 and 'issue create' in log_new
           and rc_edit == 0 and 'issue edit 7' in log_edit and 'issue create' not in log_edit
           and rc_clear == 0 and 'issue close 7' in log_clear
+          and rc_dupe == 0 and 'issue close 3' in log_dupe and 'issue close 2' not in log_dupe
+          and 'issue close 7' not in log_dupe
           and rc_notok == 3)
     return {'gate': 'slot_alert', 'rejected': ok,
-            'why': 'إنشاء %d · تعديل %d · إغلاق %d · بلا توكن %d'
-                   % (rc_new, rc_edit, rc_clear, rc_notok)}
+            'why': 'إنشاء %d · تعديل %d · إغلاق %d · مكرر اتقفل %d · بلا توكن %d'
+                   % (rc_new, rc_edit, rc_clear, rc_dupe, rc_notok)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,

@@ -25,6 +25,8 @@ import sys
 
 TITLE = 'سلوتس فاضية'
 MAX_DATES = 14
+# أي تنبيه بنفس العيلة: العنوان القديم كان فيه التاريخ («سلوتس فاضية: 2026-12-31»).
+FAMILY = 'سلوتس فاضية'
 MARK = 'تواريخ التنبيه:'
 
 
@@ -35,16 +37,45 @@ def gh(args):
     return r.stdout
 
 
-def find_open():
+def list_open():
     out = gh(['issue', 'list', '--state', 'open', '--json', 'number,title'])
     try:
         rows = json.loads(out or '[]')
     except Exception:
         rows = []
-    for r in rows:
+    return rows
+
+
+def find_open(rows=None):
+    for r in (rows if rows is not None else list_open()):
         if (r.get('title') or '').strip() == TITLE:
             return int(r['number'])
     return None
+
+
+def retire_duplicates(rows, survivor):
+    """يقفل أي تنبيه تاني من نفس العيلة، ويشاور على الباقي.
+
+    ده مش تنظيف مرة واحدة: بيشتغل في كل تشغيل، فلو حاجة فتحت تنبيه تاني بكرة
+    بيتقفل لوحده بدل ما يتراكم.
+    """
+    closed = []
+    for r in rows:
+        num = int(r.get('number') or 0)
+        title = (r.get('title') or '').strip()
+        if not num or num == survivor:
+            continue
+        if not title.startswith(FAMILY):
+            continue
+        try:
+            gh(['issue', 'comment', str(num), '--body',
+                'مكرر: التنبيه بقى واحد بعنوان ثابت (#%d). ده اتقفل عشان مايبقاش '
+                'فيه تنبيهين مفتوحين لنفس المشكلة.' % survivor])
+            gh(['issue', 'close', str(num)])
+            closed.append(num)
+        except Exception as e:  # noqa: BLE001
+            print('تنبيه: #%d ماتقفلش: %s' % (num, e))
+    return closed
 
 
 def merge_dates(body, day):
@@ -77,11 +108,15 @@ def render_fire(day, empty, reasons, dates):
 
 
 def fire(day, empty, reasons):
-    num = find_open()
+    rows = list_open()
+    num = find_open(rows)
     if num is None:
         body = render_fire(day, empty, reasons, [day])
         gh(['issue', 'create', '--title', TITLE, '--body', body])
-        return 0, 'issue جديد'
+        # العنوان الجديد مش معروف قبل الإنشاء، فبنقرا القايمة تاني عشان نقفل
+        # أي تنبيه قديم من نفس العيلة.
+        dupes = retire_duplicates(list_open(), find_open(list_open()) or 0)
+        return 0, 'issue جديد' + (' · اتقفل مكرر: %s' % dupes if dupes else '')
     old = gh(['issue', 'view', str(num), '--json', 'body'])
     try:
         old_body = (json.loads(old or '{}') or {}).get('body') or ''
@@ -89,16 +124,20 @@ def fire(day, empty, reasons):
         old_body = ''
     _merged, dates = merge_dates(old_body, day)
     gh(['issue', 'edit', str(num), '--body', render_fire(day, empty, reasons, dates)])
-    return 0, 'issue #%d اتحدّث في مكانه' % num
+    dupes = retire_duplicates(rows, num)
+    return 0, ('issue #%d اتحدّث في مكانه' % num
+               + (' · اتقفل مكرر: %s' % dupes if dupes else ''))
 
 
 def clear(day):
-    num = find_open()
+    rows = list_open()
+    num = find_open(rows)
     if num is None:
         return 0, 'مفيش تنبيه مفتوح'
     gh(['issue', 'comment', str(num), '--body', 'اتقفل: يوم %s اتسجل في الجدول.' % day])
     gh(['issue', 'close', str(num)])
-    return 0, 'issue #%d اتقفل' % num
+    dupes = retire_duplicates(rows, num)
+    return 0, 'issue #%d اتقفل' % num + (' · اتقفل مكرر: %s' % dupes if dupes else '')
 
 
 def main():
