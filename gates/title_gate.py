@@ -20,7 +20,9 @@ import os
 import re
 import sys
 
-INDEX = '/downloads/gce_state/yt_titles.tsv'
+# مجلد الحالة: البيئة الأول، والافتراضي هو المسار القديم بالحرف (main، 30 ديسمبر).
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
+INDEX = os.path.join(STATE, 'yt_titles.tsv')
 
 TIME_RE = re.compile(r'^\s*\d{1,2}\s*[:.]\s*\d{2}\s*(?:[APap]\.?[Mm]\.?)?\s*$')
 HOUR_RE = re.compile(r'^\s*\d{1,2}\s*(?:[APap]\.?[Mm]\.?)?\s*$')
@@ -77,7 +79,11 @@ def main():
         # superseded.tsv. It stays on the channel (the archive is never deleted) but it
         # must not block the live one's title.
         sup = set()
-        sup_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'superseded.tsv')
+        # superseded.tsv: مجلد الحالة الأول (اللي الأداة بتقرا منه الفهرس)، وبعده
+        # جانب الأداة نفسها — ده اللي كان بيشتغل قبل ما المسار يتحوّل.
+        sup_path = os.path.join(STATE, 'superseded.tsv')
+        if not os.path.isfile(sup_path):
+            sup_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'superseded.tsv')
         if os.path.isfile(sup_path):
             with open(sup_path, encoding='utf-8') as sf:
                 next(sf, None)

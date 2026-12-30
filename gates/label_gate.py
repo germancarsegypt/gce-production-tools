@@ -16,9 +16,12 @@ Modes
 """
 import argparse, datetime, os, sys
 
-LOG = '/downloads/gce_state/ai_label.tsv'
-UP = ['/downloads/gce_state/upload.py', '/downloads/gce_state/upload2.py',
-      '/downloads/gce_state/upload_gate.py']
+# مجلد الحالة: البيئة الأول، والافتراضي هو المسار القديم بالحرف (main، 30 ديسمبر).
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
+
+LOG = os.path.join(STATE, 'ai_label.tsv')
+UP = [os.path.join(STATE, 'upload.py'), os.path.join(STATE, 'upload2.py'),
+      os.path.join(STATE, 'upload_gate.py')]
 
 def rows():
     if not os.path.exists(LOG):

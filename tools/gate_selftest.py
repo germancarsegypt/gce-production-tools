@@ -1626,6 +1626,62 @@ def check_ledger_endpoint(work):
             'why': 'النقطة عدّت (%d) والرجوع للخام اتمسك (%d)' % (r.returncode, r2.returncode)}
 
 
+def check_state_paths(work):
+    """مسارات مجلد الحالة بتتقرا من GCE_STATE — مش مكتوبة جوّه الأداة.
+
+    تلات أدوات (`upload_gate` · `title_gate` · `label_gate`) كانت شايلة
+    `/downloads/gce_state/...` جوّاها. الاختبار بيحط مجلد حالة مؤقت ويشوف الأداة
+    بتقرا منه فعلًا. لو المسار رجع ثابت تاني، التلاتة بتقع: الفهرس القديم مش
+    موجود، فالبوابة بتعدّي المكرر وتعدّي من غير ما تلاقي سكربت الرفع.
+    """
+    def w(path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(text)
+
+    res = {}
+
+    # ١) upload_gate لازم ينادي title_gate اللي في مجلد الحالة
+    st1 = os.path.join(work, 'state1')
+    w(os.path.join(st1, 'title_gate.py'),
+      "import sys\nprint('REFUSED: فحص العنوان المزيف')\nsys.exit(2)\n")
+    t1 = os.path.join(work, 'title.txt')
+    d1 = os.path.join(work, 'desc.txt')
+    w(t1, 'عنوان سليم\n')
+    w(d1, 'وصف فيه الإفصاح\n')
+    r1 = subprocess.run([PY_, os.path.join(HERE, '..', 'gates', 'upload_gate.py'),
+                         os.path.join(work, 'v.mp4'), t1, d1, '2026-12-31T18:00:00+02:00'],
+                        capture_output=True, text=True, timeout=300,
+                        env=dict(os.environ, GCE_STATE=st1))
+    o1 = (r1.stdout or '') + (r1.stderr or '')
+    res['upload_gate'] = (r1.returncode == 3 and 'فحص العنوان المزيف' in o1)
+
+    # ٢) title_gate لازم يقرا فهرس العناوين من مجلد الحالة (مكرر = رفض)
+    st2 = os.path.join(work, 'state2')
+    w(os.path.join(st2, 'yt_titles.tsv'), 'id\ttitle\nvid1\tعنوان مكرر\n')
+    r2 = subprocess.run([PY_, os.path.join(HERE, '..', 'gates', 'title_gate.py'),
+                         '--title', 'عنوان مكرر'],
+                        capture_output=True, text=True, timeout=120,
+                        env=dict(os.environ, GCE_STATE=st2))
+    o2 = (r2.stdout or '') + (r2.stderr or '')
+    res['title_gate'] = (r2.returncode == 2 and 'already exists' in o2)
+
+    # ٣) label_gate لازم يقرا سكربتات الرفع من مجلد الحالة (ناقص علم الإفصاح = رفض)
+    st3 = os.path.join(work, 'state3')
+    w(os.path.join(st3, 'upload.py'), 'print("no flag here")\n')
+    r3 = subprocess.run([PY_, os.path.join(HERE, '..', 'gates', 'label_gate.py'),
+                         '--check', '--platform', 'youtube'],
+                        capture_output=True, text=True, timeout=120,
+                        env=dict(os.environ, GCE_STATE=st3))
+    o3 = (r3.stdout or '') + (r3.stderr or '')
+    res['label_gate'] = (r3.returncode == 3 and 'upload.py' in o3)
+
+    ok = all(res.values())
+    return {'gate': 'state_paths', 'rejected': ok,
+            'why': 'المسار من البيئة: ' + ' · '.join('%s %s' % (k, 'أيوه' if v else 'لأ')
+                                                     for k, v in res.items())}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1639,7 +1695,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths]
 
 
 def main():

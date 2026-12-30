@@ -6,8 +6,12 @@ or if gate1 does not PASS on the file, or if the title is empty.
 """
 import json, sys, os, subprocess, urllib.request, datetime
 
-LOG='/downloads/gce_state/upload_log.tsv'
-def tok(): return json.load(open('/downloads/gce_state/access.json'))['access_token']
+# مجلد الحالة: البيئة الأول، والافتراضي هو المسار اللي الأداة اشتغلت عليه دايمًا
+# (main، 30 ديسمبر). المتغيّر مش متظبط = نفس السلوك بالحرف.
+STATE = os.environ.get('GCE_STATE', '/downloads/gce_state')
+
+LOG=os.path.join(STATE, 'upload_log.tsv')
+def tok(): return json.load(open(os.path.join(STATE, 'access.json')))['access_token']
 
 def die(msg):
     print('REFUSED:', msg); sys.exit(3)
@@ -26,7 +30,7 @@ desc  = open(desc_file, encoding='utf-8').read()
 if not title: die('title is empty')
 # TITLE/DESC GATE (main, 28 Dec 22:16): empty, clock-time or duplicate titles and
 # empty descriptions stop the upload here, with a message naming the field.
-_gate = ['python3', '/downloads/gce_state/title_gate.py',
+_gate = ['python3', os.path.join(STATE, 'title_gate.py'),
          '--title-file', title_file, '--desc-file', desc_file]
 if any(a == '--allow-dup-title' for a in sys.argv[1:]):
     _gate.append('--allow-dup')
@@ -51,15 +55,17 @@ except Exception:
 print('SLOT', _date, _slot, 'Cairo')
 # AUDIO PRECONDITION (main, 29 Dec 20:48): every path, not just b3. Sample rate >= 44100
 # and true peak <= -1.0 dBTP. A broken file is refused here with the exact fix command.
-_pa=subprocess.run(['python3','/downloads/gce_state/prep_audio.py',path,'--check-only'],capture_output=True,text=True)
+_pa=subprocess.run(['python3',os.path.join(STATE,'prep_audio.py'),path,'--check-only'],capture_output=True,text=True)
 if _pa.returncode==2:
-    die('audio precondition failed (sample rate / true peak): '+_pa.stdout.strip()+' -> run: python3 /downloads/gce_state/prep_audio.py '+path)
+    die('audio precondition failed (sample rate / true peak): '+_pa.stdout.strip()+' -> run: python3 '+os.path.join(STATE,'prep_audio.py')+' '+path)
 # AI DISCLOSURE PRECONDITION (main, 29 Dec 21:30): there is no way to add the
 # label after posting, so it is checked before the upload, not after.
-_lg=subprocess.run(['python3','/downloads/gce_state/label_gate.py','--check','--platform','youtube'],
+_lg=subprocess.run(['python3',os.path.join(STATE,'label_gate.py'),'--check','--platform','youtube'],
                    capture_output=True,text=True)
 if _lg.returncode!=0: die(_lg.stdout.strip() or 'AI label gate refused')
 print(_lg.stdout.strip())
+# gate1 مقصود إنه يفضل مسار ثابت بره مجلد الحالة (main، 29 ديسمبر): ده الملف
+# اللي كل الوكلاء بينادوه، ونقله اتلغى. مفيش GCE_STATE هنا — عن قصد.
 gate_cmd=['python3','/downloads/gate1.py',path,'--slot='+_slot,'--date='+_date]
 if ssim is not None: gate_cmd.append('--ssim='+ssim)
 if waiver is not None: gate_cmd.append('--ssim-waiver='+waiver)
