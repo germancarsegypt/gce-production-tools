@@ -45,7 +45,9 @@ def commits(rng, rev):
         return [out], 'دفعة أولى لفرع — آخر كوميت بس (%s)' % head[:7]
     rc, out, err = git(['rev-list', '%s..%s' % (before, head)])
     if rc != 0:
-        return None, 'المدى مش مقروء: ' + err[:120]
+        return None, ('المدى مش مقروء (%s..%s): %s — لو الكلون سطحي، نزّل التاريخ '
+                      'بـfetch-depth: 0؛ البوابة مابتعدّيش من غير ما تفحص'
+                      % (before[:12], head, err[:120]))
     return ([x for x in out.splitlines() if x], '%d كوميت في الدفعة' % len(out.splitlines()))
 
 
