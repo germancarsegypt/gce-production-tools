@@ -760,10 +760,29 @@ def cycle(args):
         health.append([sec, sec, '≥97%', '%d/%d' % (len(ok), tot),
                        round(100.0 * len(ok) / tot, 1) if tot else '', '', '',
                        br['state'], handoff.iso(now_utc()), handoff.iso(now_utc())])
-    for r in doc:
-        health.append(['tool:' + r['tool'], r['section'], '—', r['state'], '', '', '', '',
-                       r['detail'][:180], '', handoff.iso(now_utc())])
     wb.append('SYSTEM_HEALTH', health)
+    # ٣-ب) سجل الأدوات في تاب TOOL_REGISTRY (اللي موجود في الوركبوك أصلًا).
+    #     الموجود بيتحدّث في مكانه (الحالة والسبب والتاريخ) وبس؛ الصف الكامل بيتكتب
+    #     للأداة الجديدة. الكتابة الكاملة على صف موجود بتمسح ملاحظات حد تاني.
+    STATE_EN = {'شغال': 'active', 'متسجل': 'active', 'مش موصول': 'not_connected',
+                'واقع': 'down', 'ميت': 'dead', 'مدفوع': 'paid_excluded',
+                'محدود': 'limited', 'بينتهي': 'expiring', 'مش متفحص': 'untested'}
+    have = {}
+    for row in wb.read('TOOL_REGISTRY'):
+        if isinstance(row, list) and row and str(row[0]).strip():
+            have[str(row[0]).strip().lower()] = row
+    now_iso = handoff.iso(now_utc())
+    for r in doc:
+        key = r['tool'].split(' (')[0].strip().lower()
+        status = STATE_EN.get(r['state'], r['state'])
+        if key in have:
+            wb.update_row('TOOL_REGISTRY', 'tool_name', have[key][0],
+                          {'last_used': now_iso, 'status': status,
+                           'idle_reason': r['detail'][:200]})
+        else:
+            wb.append('TOOL_REGISTRY', [[r['tool'], r['section'], '', '', now_iso,
+                                         now_iso, '', status, r['detail'][:200],
+                                         '', 'كتبه المايسترو تلقائيًا']])
     # ٤) KPI اليوم — صف واحد لكل يوم
     today = cairo_day()
     published = len([1 for r in wb.read('PIPELINE')
