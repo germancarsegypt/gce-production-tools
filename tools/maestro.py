@@ -744,9 +744,14 @@ def sec_script(item, ctx):
             reasons += (env.get('reasons') or ['بوابة الادعاءات رفضت'])[:3]
     else:
         notes.append('مفيش claims.txt — بوابة الادعاءات متخطّاة (متسجلة في CYCLE_LOG)')
-    return {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
-            'checks': checks, 'reasons': reasons, 'notes': notes,
-            'artifact': os.path.join(ep, 'lines.txt'), 'confidence': 0.85}
+    # بوابة اتحطّت جانبًا (مفيش claims.txt) = «عدّى على قد اللي اشتغل»، مش «عدّى».
+    # العدد بيتكتب في سطر الحلقة عشان الرقم ما يطمّنش وهو مش مطمّن. (٣٠ ديسمبر)
+    env = {'status': 'ok' if all(v is True for v in checks.values()) else 'blocked',
+           'checks': checks, 'reasons': reasons, 'notes': notes,
+           'artifact': os.path.join(ep, 'lines.txt'), 'confidence': 0.85}
+    if 'gate_claims' not in checks:
+        env['skipped'] = 1
+    return env
 
 
 def sec_voice(item, ctx):
@@ -970,6 +975,8 @@ def _cycle_log_row(ctx, envs, items, doctor_rows, start_ts):
     acts, blockers, rejected = [], [], 0
     for e in envs:
         tag = '%s/%s:%s' % (e.get('item_id'), e.get('to'), e.get('status'))
+        if e.get('skipped'):
+            tag += ' (متخطّى %d)' % int(e['skipped'])
         if handoff.may_advance(e):
             acts.append(tag)
         else:
