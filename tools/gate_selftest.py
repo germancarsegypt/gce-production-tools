@@ -2134,6 +2134,51 @@ def check_slot_alert(work):
                    % (rc_new, rc_edit, rc_clear, rc_dupe, rc_notok)}
 
 
+def check_rule_refs(work):
+    """قاعدة بتسمّي أداة مش موجودة = قاعدة مش متطبقة، وبتتقري كأنها متطبقة.
+
+    الاختبار: مستند بيسمّي أداة مش موجودة يترفض · استثناء مكتوب بسبب يعدّي ·
+    استثناء مابقاش ليه لزوم (الأداة موجودة) يترفض · مستند فاضي يترفض.
+    """
+    gate = os.path.join(HERE, 'rule_refs_check.py')
+    root = os.path.join(work, 'rr')
+    os.makedirs(os.path.join(root, 'tools'), exist_ok=True)
+    doc = os.path.join(root, 'RULES.md')
+    allow = os.path.join(root, 'allow.txt')
+
+    def run_():
+        r = subprocess.run([PY_, gate, '--doc', doc, '--allow', allow, '--root', root],
+                           capture_output=True, text=True, timeout=120)
+        return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+    with open(doc, 'w', encoding='utf-8') as f:
+        f.write('1. القاعدة بتستخدم `ghost_tool.py` و`real_tool.py`.\n')
+    with open(os.path.join(root, 'tools', 'real_tool.py'), 'w') as f:
+        f.write('# exists\n')
+    open(allow, 'w').close()
+    rc_missing, o_missing = run_()
+
+    with open(allow, 'w', encoding='utf-8') as f:
+        f.write('ghost_tool.py  # في خط الإنتاج\n')
+    rc_allowed, o_allowed = run_()
+
+    with open(allow, 'w', encoding='utf-8') as f:
+        f.write('ghost_tool.py  # في خط الإنتاج\nreal_tool.py  # مابقاش ليه لزوم\n')
+    rc_stale, o_stale = run_()
+
+    with open(doc, 'w', encoding='utf-8') as f:
+        f.write('مفيش أدوات هنا.\n')
+    rc_empty, _ = run_()
+
+    ok = (rc_missing == 3 and 'ghost_tool.py' in o_missing
+          and rc_allowed == 0 and 'مستثنى' in o_allowed
+          and rc_stale == 3 and 'مابقاش ليه لزوم' in o_stale
+          and rc_empty == 3)
+    return {'gate': 'rule_refs', 'rejected': ok,
+            'why': 'ناقصة %d · مستثناة %d · استثناء بايت %d · مستند فاضي %d'
+                   % (rc_missing, rc_allowed, rc_stale, rc_empty)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -2147,7 +2192,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_verdict_reason, check_inflight_stale, check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs]
 
 
 def main():
