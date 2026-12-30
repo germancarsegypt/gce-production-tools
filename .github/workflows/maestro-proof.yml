@@ -1,0 +1,58 @@
+name: maestro-proof
+
+# إثبات القاطع: ٣ فشل متتالي على نفس القسم → القاطع بيفتح، و`blocked_until` بيتكتب،
+# والمحاولة الرابعة بترجع `circuit_open` من غير تنفيذ.
+#
+# مفيش apt ولا pip هنا بالقصد: الإثبات مش محتاج ffmpeg ولا موديلات، ومحتاج يخلص في
+# ثواني عشان يبقى دليل تقدر تعيده في أي وقت — مش رحلة تثبيت.
+on:
+  workflow_dispatch:
+    inputs:
+      section:
+        description: 'القسم اللي نفشّله بالقصد'
+        required: false
+        default: 'voice'
+      count:
+        description: 'كام فشل متتالي (٣ = القاطع بيفتح)'
+        required: false
+        default: '3'
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: الدورة بفشل متعمد + قراية حالة القاطع
+        env:
+          SECTION: ${{ github.event.inputs.section || 'voice' }}
+          COUNT: ${{ github.event.inputs.count || '3' }}
+          GCE_STATE_DIR: state
+        run: |
+          set -o pipefail
+          python3 tools/maestro.py cycle --offline --limit 1 \
+            --inject-failure "$SECTION" --inject-count "$COUNT" > cycle.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('cycle.json', encoding='utf-8'))
+          print('cycle:', d['cycle_id'])
+          for e in d['envelopes']:
+              print('  %-8s %-8s blocked_until=%s | %s' % (
+                  e['to'], e['status'], e.get('blocked_until'),
+                  (e.get('reasons') or [''])[0][:70]))
+          print('breaker state:', d['breakers'])
+          b = (d.get('breaker_detail') or {}).get('voice') or {}
+          print('opens=%s cooldown=%sh next_probe=%s' % (
+              b.get('opens'), b.get('cooldown_hours'), b.get('next_probe_at')))
+          ok = (d['breakers'].get('voice') == 'open'
+                and any(e.get('blocked_until') for e in d['envelopes'])
+                and any(e['status'] == 'blocked' for e in d['envelopes']))
+          print('PROOF:', 'PASS' if ok else 'FAIL')
+          raise SystemExit(0 if ok else 1)
+          PY
+          echo "--- DLQ ---"
+          python3 tools/handoff.py dlq --state-dir state | tail -6
