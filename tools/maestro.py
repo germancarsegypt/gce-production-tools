@@ -520,13 +520,22 @@ def sec_research(item, ctx):
         if ctx.offline:
             return {'status': 'blocked', 'checks': {'ar_filled': False},
                     'reasons': ['offline: مفيش قراية للمصادر ولا موديل يكتب ar']}
+        # لو الرنر مش قادر يوصل للمصدر (شبكة/حظر IP)، بنقرا نسخة محفوظة جوه الحلقة.
+        # النسخة بتتعمل من جهاز بيوصل للمصدر بـtools/snapshot_source.py.
+        snap = os.path.join(ep, 'sources', '%s.txt' % (r.get('line') or '1'))
         page = ''
         try:
             page = _fetch(r.get('url') or '')
         except Exception as e:  # noqa: BLE001
-            return {'status': 'blocked', 'checks': {'source_fetch': False},
-                    'reasons': ['مصدر السطر %s مش مقروء: %s' % (r.get('line'), str(e)[:120])],
-                    'notes': ['المصدر: %s' % (r.get('url') or '')]}
+            if os.path.isfile(snap):
+                with open(snap, encoding='utf-8') as fh:
+                    page = fh.read()
+                used.append('research:snapshot')
+            else:
+                return {'status': 'blocked', 'checks': {'source_fetch': False},
+                        'reasons': ['مصدر السطر %s مش مقروء: %s' % (r.get('line'), str(e)[:120])],
+                        'notes': ['المصدر: %s' % (r.get('url') or ''),
+                                  'مفيش نسخة محفوظة: %s' % snap]}
         prompt = ('اقرا النص ده من صفحة مصدر، وبعدين رجّع JSON بس من غير أي كلام حواليه:\n'
                   '{"ar": "<إعادة صياغة عربية للمعلومة اللي السطر بيقولها، ٨–٢٠ كلمة>",'
                   ' "quote_en": "<جملة إنجليزي حرفية من النص بتأكد المعلومة>"}\n\n'
