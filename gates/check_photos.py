@@ -34,6 +34,7 @@ CACHE = "/tmp/ocr_cache_v2.json"
 
 # الحالات الحساسة (ناس · لوحات · أطفال): إنسان بس. السياسة في RULES 57.
 HUMAN_ONLY = False
+_human_override = {}      # حكم البشري على صورة بعينها (photo_checks.csv)
 
 def _ck(path):
     """بصمة الملف نفسه — لو الصورة اتغيرت والاسم زي ما هو، الكاش لازم يسقط."""
@@ -345,7 +346,24 @@ def video_frames3(path):
     return out
 
 
+def load_human_override(ep):
+    """photo_checks.csv بعمود override=1: البشري شاف الصورة وحكم. حكمه بيكسب الآلة."""
+    p = os.path.join(ep, "photo_checks.csv")
+    if not os.path.exists(p):
+        return
+    for r in csv.DictReader(open(p, encoding="utf-8-sig")):
+        if str(r.get("override") or "").strip() in ("1", "yes", "true"):
+            _human_override[os.path.basename(str(r.get("img") or ""))] = r
+
+
+def is_diagram_src(path):
+    """رسمة/سكرين: dNN.png أو fig* — مفيش لوحات ولا ناس فيها، والمصنّفات بتغلط عليها."""
+    b = os.path.basename(str(path)).lower()
+    return (b.startswith("d") and b[1:3].isdigit() and b.endswith(".png")) or b.startswith("fig")
+
+
 def check_ep(ep, strict=False, quiet=False):
+    load_human_override(ep)
     beats_path = os.path.join(ep, "beats.csv")
     if not os.path.exists(beats_path):
         print("مفيش beats.csv في %s" % ep, file=sys.stderr); sys.exit(3)
@@ -414,7 +432,7 @@ def check_ep(ep, strict=False, quiet=False):
                 ppl += len(_a) if isinstance(_a, (list, tuple)) else int(_a or 0)
                 if not _drawn:
                     txt += ocr_hits(f)
-                    _b = plate_hits(f)
+                    _b = 0 if (is_diagram_src(p) or _human_override.get(os.path.basename(p))) else plate_hits(f)
                     plt += len(_b) if isinstance(_b, (list, tuple)) else int(_b or 0)
             if _drawn:
                 drawn.add(p)
@@ -457,7 +475,9 @@ def check_ep(ep, strict=False, quiet=False):
                     scan = _bg
             try:
                 txt, ppl, plt = _with_deadline(
-                    lambda: (ocr_hits(scan), people_hits(scan), plate_hits(scan)),
+                    lambda: (ocr_hits(scan), people_hits(scan),
+                             (0 if (is_diagram_src(p) or _human_override.get(os.path.basename(p)))
+                              else plate_hits(scan))),
                     IMAGE_TIMEOUT)
             except TimeoutError:
                 rows.append((p, "TIMEOUT", 0, 0, 0, "عدّى حد الفحص %ds" % IMAGE_TIMEOUT))
