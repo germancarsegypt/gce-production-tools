@@ -105,7 +105,15 @@ def read_script(path):
 
 
 def main():
-    ep, script = sys.argv[1].rstrip("/"), sys.argv[2]
+    if len(sys.argv) < 2:
+        print("usage: check_card_line.py <ep> [script.txt] [--strict]")
+        return 2
+    ep = sys.argv[1].rstrip("/")
+    # السكربت اختياري: الوكيل بينادي بـ<ep> بس. الافتراضي fline/<ep>/script.txt،
+    # ولو مش موجود البوابة بتنزل على beats.csv وتقول إنها قرأت بديل — مش بتقع
+    # بـIndexError (main قرر: ٣٠ ديسمبر).
+    args = [a for a in sys.argv[2:] if not a.startswith("--")]
+    script = args[0] if args else os.path.join("fline", os.path.basename(ep), "script.txt")
     strict = "--strict" in sys.argv
     # الحلقة اللي مفيهاش script.txt: نقرا beats.csv كبديل — ونقول إننا قرينا بديل.
     if not os.path.exists(script):
@@ -257,4 +265,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # sys.exit(main()) مش main(): main بيرجّع ٣ في مسار الرفض، ونداء عريان بيرمي
+    # الكود فالأداة بتخرج ٠ وهي بترفض — بوابة مابتقدرش تفشل.
+    sys.exit(main())
