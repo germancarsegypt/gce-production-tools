@@ -209,6 +209,37 @@ def main():
             rows.append({'case': name, 'want_rc': 'صح', 'rc': 'صح' if ok else 'غلط',
                          'want_text': '', 'got': '', 'ok': ok})
 
+        # ---- caption_spellcheck: عنده اختباره الخاص (gates/test_gate.py) ----
+        # مش بنعيد كتابة حالاته هنا: بنشغّل اختباره زي ما هو ونتأكد إنه بيرفض
+        # فعلاً لما البوابة تتكسر.
+        CAP = os.path.join(REPO, 'gates', 'caption_spellcheck.py')
+        CAPT = os.path.join(REPO, 'gates', 'test_gate.py')
+        if os.path.isfile(CAPT):
+            expect('caption: اختباره الخاص بيعدّي', [CAPT], 0, 'PASS')
+            # سلبي: كسر البوابة في نسخة مؤقتة → الاختبار لازم يفشل
+            tmpg = tempfile.mkdtemp(prefix='cap_')
+            made.append(tmpg)
+            for f in ('caption_spellcheck.py', 'test_gate.py'):
+                shutil.copy(os.path.join(REPO, 'gates', f), tmpg)
+            broken = os.path.join(tmpg, 'caption_spellcheck.py')
+            src = open(broken, encoding='utf-8').read()
+            # نكسّر أضعف نقطة: أول `return` في دالة الفحص يبقى قبول دايماً
+            if 'def check' in src:
+                src = src.replace('def check', 'def check_disabled', 1)
+                open(broken, 'w', encoding='utf-8').write(src)
+                expect('caption: البوابة المكسورة اختباره بيمسكها',
+                       [os.path.join(tmpg, 'test_gate.py')], 1, '')
+        # ---- تغطية gates/: كل بوابة لازم تكون مغطّاة ----
+        covered = open(os.path.abspath(__file__), encoding='utf-8').read()
+        gd = os.path.join(REPO, 'gates')
+        gates_files = sorted(f for f in os.listdir(gd)
+                             if f.endswith('.py') and not f.startswith('test_')
+                             and os.path.isfile(os.path.join(gd, f)))
+        uncovered = [f for f in gates_files if f not in covered]
+        rows.append({'case': 'gates: كل بوابة في gates/ ليها اختبار هنا',
+                     'want_rc': 'مفيش ناقص', 'rc': ('ناقص: ' + '، '.join(uncovered)) if uncovered else 'كلهم مغطّيين',
+                     'want_text': '', 'got': '', 'ok': not uncovered})
+
         # ---- GCE_STATE: المسار من البيئة مش من نص ثابت ----
         st = tempfile.mkdtemp(prefix='state_')
         made.append(st)

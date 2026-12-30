@@ -1544,6 +1544,44 @@ def check_selftest_honest(work):
             'why': 'استثناء = وقع! · نجاح بلا سبب بيقول كود الأداة · الرفض زي ما هو'}
 
 
+def check_publishing_suite(work):
+    """طقم بوابات النشر (tools/gates_selftest.py) بيدخل نفسه في البوابة الأم.
+
+    **ليه:** البوابات اللي على بوكس وكيل النشر (إفصاح · جدولة · أسعار · صور ·
+    سلسلة رفع) بقت في الريبو وليها اختبار سلبي — بس محدش كان بيشغّله إلا في
+    خطوة CI منفصلة. البوابة الأم هي اللي أي وكيل بيشغّلها، فلازم تشملهم.
+
+    السلبي: نكسر بوابة في نسخة مؤقتة من `gates/` والطقم لازم يرفضها.
+    """
+    import shutil as _sh
+    import tempfile as _tf
+    suite = os.path.join(HERE, 'gates_selftest.py')
+    if not os.path.isfile(suite):
+        return {'gate': 'publishing_suite', 'rejected': False, 'why': 'مفيش tools/gates_selftest.py'}
+    # cwd صريح: بعض الفحوص بتغيّر مجلد العمل، والمسار النسبي بيتكسر بعدها.
+    REPO_ = os.path.dirname(HERE)
+    r = subprocess.run([sys.executable, suite], capture_output=True, text=True, cwd=REPO_, timeout=600)
+    rc, out = r.returncode, (r.stdout or '') + (r.stderr or '')
+    ok_real = (rc == 0)
+    # سلبي: نسخة من الريبو فيها بوابة مكسورة
+    tmp = _tf.mkdtemp(prefix='pubsuite_')
+    try:
+        _sh.copytree(os.path.join(os.path.dirname(HERE), 'gates'), os.path.join(tmp, 'gates'))
+        os.makedirs(os.path.join(tmp, 'tools'), exist_ok=True)
+        _sh.copy(suite, os.path.join(tmp, 'tools', 'gates_selftest.py'))
+        broken = os.path.join(tmp, 'gates', 'check_price_import.py')
+        src = open(broken, encoding='utf-8').read()
+        open(broken, 'w', encoding='utf-8').write(src.replace('return 1', 'return 0', 1))
+        r2 = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'gates_selftest.py')],
+                            capture_output=True, text=True, cwd=tmp, timeout=600)
+        rc2 = r2.returncode
+    finally:
+        _sh.rmtree(tmp, ignore_errors=True)
+    return {'gate': 'publishing_suite', 'rejected': ok_real and rc2 != 0,
+            'rc': rc, 'rc_broken': rc2,
+            'why': 'الطقم عدّى على الشجرة (%d) ورفض البوابة المكسورة (%d)' % (rc, rc2)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_timeline,
@@ -1557,7 +1595,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_input_audit,
-          check_worker_smoke]
+          check_worker_smoke, check_publishing_suite]
 
 
 def main():
