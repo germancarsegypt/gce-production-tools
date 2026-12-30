@@ -618,7 +618,8 @@ SECTION_FN = {'research': sec_research, 'script': sec_script, 'voice': sec_voice
 # ---------------------------------------------------------------- الدورة
 
 class Ctx(object):
-    def __init__(self, cycle, state_dir, wb, offline=False, inject=''):
+    def __init__(self, cycle, state_dir, wb, offline=False, inject='', inject_count=1):
+        self.inject_count = inject_count
         self.cycle = cycle
         self.state_dir = state_dir
         self.wb = wb
@@ -629,7 +630,27 @@ class Ctx(object):
 
 
 def run_item(item, ctx, start):
-    """الأقسام بالترتيب من `start` لحد أول رفض. كل قسم جوه Stage بتاعته."""
+    """الأقسام بالترتيب من `start` لحد أول رفض. كل قسم جوه Stage بتاعته.
+
+    `--inject-count N` بيكرّر الفشل المتعمد N مرة (كل مرة بمفتاح تكرار مختلف عشان
+    القاطع يعدّهم فشل متتالي مش إعادة تشغيل)، وبعدهم محاولة حقيقية واحدة — اللي
+    المفروض تلاقي القاطع مفتوح وترجّع `blocked_until`.
+    """
+    if ctx.inject and ctx.inject_count > 1:
+        sec = ctx.inject
+        out = []
+        def boom():
+            return {'status': 'failed', 'checks': {'injected_failure': False},
+                    'reasons': ['فشل متعمد (%s) — إثبات إن القاطع بيمسك' % sec]}
+        for i in range(ctx.inject_count):
+            out.append(handoff.Stage(sec, ctx.state_dir).run(
+                cycle_id='%s-f%d' % (ctx.cycle, i), item_id=item['id'], fn=boom,
+                from_stage='score', to_stage=sec))
+        # بعد N فشل: محاولة حقيقية على نفس القسم — القاطع المفروض يكون open
+        out.append(handoff.Stage(sec, ctx.state_dir).run(
+            cycle_id='%s-probe' % ctx.cycle, item_id=item['id'],
+            fn=lambda: SECTION_FN[sec](item, ctx), from_stage='score', to_stage=sec))
+        return out
     chain = SECTIONS[SECTIONS.index(start):]
     out = []
     prev = 'score'
@@ -697,7 +718,8 @@ def cycle(args):
     cycle_id = args.cycle or 'cyc-%s-%s' % (now_utc().strftime('%Y%m%dT%H%M%SZ'),
                                             os.environ.get('GITHUB_RUN_ID', 'local'))
     wb = Workbook(state_dir)
-    ctx = Ctx(cycle_id, state_dir, wb, offline=args.offline, inject=args.inject)
+    ctx = Ctx(cycle_id, state_dir, wb, offline=args.offline, inject=args.inject,
+              inject_count=args.inject_count)
     # بدون كسور الثانية: سطور السجل بتتكتب بثانية صحيحة، والمقارنة كانت بتسقط السطر
     started = now_utc().replace(microsecond=0)
 
@@ -763,7 +785,10 @@ def cycle(args):
         'cycle_id': cycle_id,
         'items': [{'id': i['id'], 'started_at': i['next']} for i in picked],
         'envelopes': [{k: e.get(k) for k in ('item_id', 'to', 'status', 'reasons',
-                                             'replayed', 'executed')} for e in envs],
+                                             'replayed', 'executed', 'blocked_until')}
+                      for e in envs],
+        'breakers': {e.get('to'): (e.get('breaker') or {}).get('state') for e in envs},
+        'breaker_detail': {e.get('to'): (e.get('breaker') or {}) for e in envs},
         'parked': len(fresh),
         'workbook': {'live': wb.live, 'note': wb.note},
         'tools': doc,
@@ -786,6 +811,7 @@ def main():
     c.add_argument('--limit', type=int, default=3)
     c.add_argument('--cycle', default='')
     c.add_argument('--inject-failure', default='', dest='inject')
+    c.add_argument('--inject-count', type=int, default=1, dest='inject_count')
     c.add_argument('--offline', action='store_true')
     c.add_argument('--strict', action='store_true')
     d = sub.add_parser('doctor')
