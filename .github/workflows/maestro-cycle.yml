@@ -98,9 +98,10 @@ jobs:
 
       # NEXT.md في الريبو، مش على صندوق واحد. البلوك اللي بين العلامتين بيتكتب
       # من آخر صفوف CYCLE_LOG؛ باقي الملف مكتوب بالإيد ومحدش بيلمسه.
+      # مفيش continue-on-error هنا: خطوة بتدفع ونتيجتها بتترمى = NEXT.md بيسكت
+      # والـrun أخضر، واللي بيقرا الملف بيثق فيه. الفشل لازم يبان.
       - name: حدّث docs/NEXT.md
         if: always()
-        continue-on-error: true
         env:
           GCE_SHEET_WEBAPP: ${{ vars.GCE_SHEET_WEBAPP }}
           GCE_SHEET_KEY: ${{ secrets.GCE_SHEET_KEY }}
@@ -111,6 +112,9 @@ jobs:
           git add docs/NEXT.md
           if git diff --cached --quiet; then echo "NEXT.md زي ما هو"; exit 0; fi
           git commit -m "maestro: تحديث حالة الدورات في docs/NEXT.md"
+          # rebase قبل الدفع: main بياخد دفعات من أكتر من مصدر، والتصادم مش لازم
+          # يحصل أصلًا. والدفعة اللي تفشل بعد كده بتبان (مفيش continue-on-error).
+          git pull --rebase --autostash
           git push
 
       - name: ارفع التقارير

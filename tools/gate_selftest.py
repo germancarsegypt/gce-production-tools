@@ -523,6 +523,46 @@ def check_gitignore_case(work):
                    else (out_bad or out_ok or out_missing)[-200:]}
 
 
+def check_push_step(work):
+    """خطوة دفع: rebase قبلها ومفيش continue-on-error عليها.
+
+    `maestro-cycle.yml` كان بيدفع `docs/NEXT.md` كل ٣٠ دقيقة والخطوة عليها
+    `continue-on-error: true` — دفعة فاشلة والـrun أخضر والملف يسكت. الحالات هنا:
+    الخطوة البايظة ترفض بسببين مسمّيين · السليمة تعدّي · مجلد فاضي = ٢ مش ٠.
+    """
+    tool = os.path.join(HERE, 'push_step_check.py')
+    d = os.path.join(work, 'wf_bad')
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, 'w.yml'), 'w', encoding='utf-8').write(
+        'jobs:\n  a:\n    steps:\n'
+        '      - name: دفع\n'
+        '        continue-on-error: true\n'
+        '        run: |\n'
+        '          git commit -m x\n'
+        '          git push\n')
+    rc_bad, out_bad = run([tool, '--dir', d])
+    ok_dir = os.path.join(work, 'wf_ok')
+    os.makedirs(ok_dir, exist_ok=True)
+    open(os.path.join(ok_dir, 'w.yml'), 'w', encoding='utf-8').write(
+        'jobs:\n  a:\n    steps:\n'
+        '      - name: دفع\n'
+        '        run: |\n'
+        '          git commit -m x\n'
+        '          git pull --rebase\n'
+        '          git push\n')
+    rc_ok, out_ok = run([tool, '--dir', ok_dir])
+    empty = os.path.join(work, 'wf_empty')
+    os.makedirs(empty, exist_ok=True)
+    rc_empty, out_empty = run([tool, '--dir', empty])
+    named = ('continue-on-error' in out_bad) and ('pull --rebase' in out_bad)
+    ok = (rc_bad == 3 and named and rc_ok == 0 and rc_empty == 2
+          and 'MISSING_INPUT' in out_empty)
+    return {'gate': 'push_step', 'rejected': ok,
+            'bad': rc_bad, 'good': rc_ok, 'empty': rc_empty,
+            'why': 'بايظ ٣ بسببين مسمّيين · سليم ٠ · فاضي ٢' if ok
+                   else (out_bad or out_ok or out_empty)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2278,7 +2318,7 @@ def check_ci_step_timeout(work):
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
-          check_vo_zip, check_secret_scan, check_gitignore_case, check_timeline,
+          check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
