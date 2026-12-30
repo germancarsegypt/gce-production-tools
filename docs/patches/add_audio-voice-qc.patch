@@ -1,0 +1,100 @@
+--- /tmp/verify-priv/add_audio.py	2026-12-30 15:41:14.236189729 +0200
++++ add_audio.py	2026-12-30 20:52:26.534032353 +0200
+@@ -12,8 +12,14 @@
+ import subprocess
+ import sys
+ 
+-sys.path.insert(0, "/workspace/gce")
+-from audio_norm import normalize, measure  # noqa: E402
++# المسار بيتحدد من GCE_ROOT، والاستيراد بيتحمل فشله: الملف ده بقى جوّه الريبو،
++# و`audio_norm` موجود على البوكس بس. الفشل بيظهر في main() برسالة، مش ImportError
++# عند أول سطر — وإلا أي فحص في الريبو بيموت قبل ما يقول حاجة.
++sys.path.insert(0, os.environ.get("GCE_ROOT") or "/workspace/gce")
++try:
++    from audio_norm import normalize, measure  # noqa: E402
++except Exception:  # noqa: BLE001
++    normalize = measure = None
+ 
+ LEAD, GAP, TAIL = 0.4, float(os.environ.get("GCE_GAP") or 0.6), 0.4
+ SR = 44100
+@@ -161,6 +167,56 @@
+ 
+ 
+ I_LUFS, TP_DB = -14.0, -1.5
++HERE = os.path.dirname(os.path.abspath(__file__))
++# على البوكس كل الملفات في مجلد واحد؛ في الريبو `voice_qc_switch` و`wer.py` في
++# tools/. الاتنين مسموحين، والمكان بيتضاف مرة واحدة بدل ما كل نداء يدوّر.
++for _c in (HERE, os.path.join(HERE, "tools")):
++    if os.path.isdir(_c) and _c not in sys.path:
++        sys.path.insert(0, _c)
++
++
++def wer_tool():
++    """مكان wer.py: جنب الملف (البوكس) أو tools/ (الريبو) — مكانين معروفين."""
++    for c in (os.path.join(HERE, "wer.py"), os.path.join(HERE, "tools", "wer.py")):
++        if os.path.exists(c):
++            return c
++    return None
++
++
++def voice_qc(ep, name, out_dir):
++    """فحص الصوت قبل التركيب — مفيش إيصال = مفيش صوت = مفيش شورت.
++
++    قبل كده المسار ده **ماكانش بيسأل** عن فحص الصوت خالص: بيقرا المانيفست
++    ويتحقق من البصمة، ويدمج. يعني ١٢ شورت اتسلموا وصفر إيصالات في الأرشيف كله.
++    """
++    import voice_qc_switch as VQS
++    skip, why = VQS.decision(sys.argv)
++    if skip:
++        try:
++            mk = VQS.record_skip(out_dir, name, why, sys.argv)
++        except Exception as e:  # noqa: BLE001
++            print("%s: فحص الصوت متخطّى ومش قادر أسجّل التخطّي (%s) — مفيش دمج" % (name, e))
++            return False
++        print("%s: فحص الصوت متخطّى صراحةً (%s) · مسجّل في %s — مفيش دمج" % (name, why, mk))
++        return False
++    tool = wer_tool()
++    if not tool:
++        print("%s: مش لاقي wer.py — مفيش دمج من غير فحص" % name)
++        return False
++    receipt = os.path.join(out_dir, "%s_wer.json" % name)
++    r = subprocess.run([sys.executable, tool, "--ep", ep, "--out", receipt,
++                        "--max-line-wer", os.environ.get("GCE_VOICE_QC_LINE_MAX", "0.8"),
++                        "--max-wer", os.environ.get("GCE_VOICE_QC_MAX", "0.6")],
++                       capture_output=True, text=True)
++    tail = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-2:]
++    print("%s: فحص الصوت %s — %s" % (name, "عدّى" if r.returncode == 0 else "رفض",
++                                     " / ".join(tail)))
++    if r.returncode != 0:
++        return False
++    if not os.path.exists(receipt):
++        print("%s: الفحص عدّى والإيصال مش مكتوب — مفيش دمج" % name)
++        return False
++    return True
+ 
+ 
+ def mux(video, wav, out):
+@@ -175,9 +231,15 @@
+ 
+ 
+ def main():
++    if normalize is None or measure is None:
++        print("مش لاقي audio_norm — شغّل من البوكس أو ظبّط GCE_ROOT", file=sys.stderr)
++        return 2
++    out_dir = os.environ.get("GCE_OUT", "/workspace/gce")
+     for ep in sys.argv[1:]:
+         ep = ep.rstrip("/")
+         name = os.path.basename(ep)
++        if not voice_qc(ep, name, out_dir):
++            continue
+         video = os.path.join("/workspace/gce", "%s_short.mp4" % name)
+         if not os.path.exists(video):
+             print(name, "مفيش فيديو:", video)
+@@ -251,4 +313,6 @@
+ 
+ 
+ if __name__ == "__main__":
+-    main()
++    # كود الخروج مش بيتشال: main() بترجّع ٢ لما الأداة مش قادرة تشتغل،
++    # وكان main() لوحده بيخلّي النداء يطلع ٠ — «مش قادر» بيبان نجاح.
++    sys.exit(main() or 0)

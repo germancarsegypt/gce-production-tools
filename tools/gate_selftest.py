@@ -739,6 +739,59 @@ def check_wer_skip_marker(work):
             'why': 'بلا تخطّي ٠ · بتخطّي مسجّل ٣' if ok else (out_clean or out_skip)[-200:]}
 
 
+def check_short_audio_wired(work):
+    """مسار الشورت لازم يعدّي على فحص الصوت — والملفين جوّه الريبو.
+
+    قبل كده `render_short.py` و`add_audio.py` كانوا على البوكس بس، و`add_audio`
+    بيدمج الصوت من غير أي فحص: ١٢ شورت اتسلموا وصفر إيصالات في الأرشيف كله.
+
+    الاختبار **سلوكي** مش نصّي: بينده `voice_qc()` بالظبط زي `main()` ما بينده،
+    والمفتاح مقفول — لازم يرجّع False **ويكتب ملف التخطّي**. نسخة منزوع منها
+    `if skip:` مابتكتبش الملف، فالفرق بيبان.
+    """
+    repo = os.path.dirname(HERE)
+    real = os.path.join(repo, 'add_audio.py')
+    short = os.path.join(repo, 'render_short.py')
+    if not (os.path.isfile(real) and os.path.isfile(short)):
+        return {'gate': 'short_audio_wired', 'rejected': False,
+                'why': 'add_audio.py أو render_short.py مش في الريبو'}
+
+    def probe(path, out_dir):
+        code = ('import sys; sys.path.insert(0, %r); import add_audio as A; '
+                'print("RESULT", A.voice_qc("/tmp/not_an_ep", "epx", %r))' % (repo, out_dir))
+        env = dict(os.environ, GCE_VOICE_QC='off', GCE_ROOT='/nonexistent')
+        r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                           timeout=120, env=env, cwd=repo)
+        return r, os.path.join(out_dir, 'epx_wer_skipped.json')
+
+    out1 = os.path.join(work, 'wired_ok')
+    os.makedirs(out1, exist_ok=True)
+    r1, marker = probe(real, out1)
+    refuses = 'RESULT False' in (r1.stdout or '')
+    recorded = os.path.isfile(marker) and '--no-voice-qc' in open(marker, encoding='utf-8').read() \
+        or (os.path.isfile(marker) and 'GCE_VOICE_QC' in open(marker, encoding='utf-8').read())
+
+    # سلبي: نسخة شيلنا منها فرع التخطّي — لازم تبقى مش مسجّلة
+    out2 = os.path.join(work, 'wired_bad')
+    os.makedirs(out2, exist_ok=True)
+    broken = os.path.join(work, 'broken_mod', 'add_audio.py')
+    os.makedirs(os.path.dirname(broken), exist_ok=True)
+    src = open(real, encoding='utf-8').read()
+    open(broken, 'w', encoding='utf-8').write(src.replace('    if skip:\n', '    if False:\n'))
+    code = ('import sys; sys.path.insert(0, %r); import add_audio as A; '
+            'print("RESULT", A.voice_qc("/tmp/not_an_ep", "epx", %r))' % (os.path.dirname(broken), out2))
+    r2 = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                        timeout=120, env=dict(os.environ, GCE_VOICE_QC='off', GCE_ROOT='/nonexistent'),
+                        cwd=os.path.dirname(broken))
+    marker2 = os.path.join(out2, 'epx_wer_skipped.json')
+    caught = not os.path.isfile(marker2)
+    ok = refuses and recorded and caught
+    return {'gate': 'short_audio_wired', 'rejected': ok,
+            'refuses': refuses, 'recorded': recorded, 'broken_caught': caught,
+            'why': 'بيرفض ويكتب التخطّي · النسخة المنزوعة مابتكتبش' if ok
+                   else 'رفض %s · تسجيل %s · البايظ اتقفش %s' % (refuses, recorded, caught)}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2508,7 +2561,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
           check_wer_script_attr, check_backup_restore,
-          check_voice_qc_door, check_wer_skip_marker, check_timeline,
+          check_voice_qc_door, check_wer_skip_marker, check_short_audio_wired, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
