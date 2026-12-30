@@ -63,6 +63,10 @@ jobs:
       - name: gate_all — الاختبار السلبي لبوابات النشر
         run: python3 tools/gates_selftest.py
 
+      # منطق تصفير الكوتة وعرض /ledger — على الكود الحقيقي (src/reset.mjs).
+      - name: الراوتر — تصفير الكوتة وعرض الـledger
+        run: node orchestrator/test/reset.test.mjs
+
       - name: مفيش سر في الشجرة
         run: python3 tools/secret_scan.py --path .
 

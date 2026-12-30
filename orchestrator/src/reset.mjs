@@ -75,3 +75,29 @@ export function effectiveUsed({ used, resetUtc, nowMs }) {
   if (st.kind === 'daily') return 0;
   return nowMs >= st.ms ? 0 : Number(used || 0);
 }
+
+/**
+ * عرض الصف في `/ledger` — **القراءة مبتعدّيش رقم منتهي الصلاحية.**
+ *
+ * العيب اللي بيقفله: التصفير lazy (بيحصل عند أول نداء للمزوّد)، فالقراءة الساعة
+ * 00:05Z كانت بترجّع رقم أمس مع `reset_utc` فات. وكيل بيقرا الرقم ده بيقرر
+ * «الكوتة خلصت» ويأجّل شغل ممكن يمشي — والعداد نفسه كان سليم.
+ *
+ * القاعدة: لما الريست مستحق (تاريخ فات، أو مفيش تاريخ = كوتة يومية) → `used = 0`
+ * و`reset_utc` يتقدّم لأول منتصف ليل جاي. **القيمة المخزّنة زي ما هي** في
+ * `used_stored`، والتسجيل يفضل lazy — اللي اتغيّر هو العرض بس.
+ */
+export function ledgerView(row, nowMs) {
+  const raw = row.reset_utc ?? row.resetUtc ?? null;
+  const stored = Number(row.used_tokens ?? row.used ?? 0);
+  const st = resetState(raw);
+  const eff = effectiveUsed({ used: stored, resetUtc: raw, nowMs });
+  const due = st.kind === 'daily' || (st.kind === 'iso' && nowMs >= st.ms);
+  return {
+    used: eff === null ? stored : eff,
+    used_stored: stored,
+    reset_utc: due ? nextMidnightUtc(nowMs) : raw,
+    reset_due: due,
+    reset_state: st.kind,
+  };
+}

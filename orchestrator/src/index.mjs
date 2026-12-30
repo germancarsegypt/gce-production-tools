@@ -9,7 +9,7 @@
  */
 
 import { STEPS, PROVIDERS, EXCLUDED } from "./map.mjs";
-import { resetState, effectiveUsed, planBump } from "./reset.mjs";
+import { resetState, effectiveUsed, planBump, ledgerView } from "./reset.mjs";
 
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o, null, 2), {
@@ -1144,13 +1144,19 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/ledger") {
       const rows = await ledger(env);
-      return json(rows.map(r => ({
-        provider: r.provider, model: r.model, tier: r.task_tier, rank: r.quality_rank,
-        quota: r.quota_tokens, used: r.used_tokens, status: r.status,
-        remaining_pct: r.quota_tokens > 0 ? Math.round(100 * (1 - r.used_tokens / r.quota_tokens)) : null,
-        reset_utc: r.reset_utc, reset_state: resetState(r.reset_utc).kind,
-        card_required: !!r.card_required,
-      })));
+      // العرض بيعدّي على ledgerView: رقم منتهي الصلاحية مايتقراش كأنه حالي.
+      // (التصفير نفسه بيفضل lazy في التسجيل — اللي اتغيّر هو اللي بيتقرا.)
+      const t = nowMs();
+      return json(rows.map(r => {
+        const v = ledgerView(r, t);
+        return {
+          provider: r.provider, model: r.model, tier: r.task_tier, rank: r.quality_rank,
+          quota: r.quota_tokens, used: v.used, used_stored: v.used_stored, status: r.status,
+          remaining_pct: r.quota_tokens > 0 ? Math.round(100 * (1 - v.used / r.quota_tokens)) : null,
+          reset_utc: v.reset_utc, reset_due: v.reset_due, reset_state: v.reset_state,
+          card_required: !!r.card_required,
+        };
+      }));
     }
 
     if (request.method === "GET" && url.pathname === "/runs") {

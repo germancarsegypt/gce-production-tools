@@ -7,7 +7,7 @@
  *
  *   node test/reset.test.mjs     → PASS / exit 0
  */
-import { resetState, effectiveUsed, planBump, nextMidnightUtc } from "../src/reset.mjs";
+import { resetState, effectiveUsed, planBump, nextMidnightUtc, ledgerView } from "../src/reset.mjs";
 
 const NOW = Date.parse("2026-12-28T09:30:00Z");
 const CAP = 200000;
@@ -76,6 +76,34 @@ console.log("٧) مسار الـ4xx (depleted): بيحط تاريخه ومابي
                        explicitReset: "2026-12-29T09:30:00Z" });
   check("العدّاد بيجمّع", p.used === 400, `used=${p.used}`);
   check("والتاريخ اللي اتحط هو اللي جه", p.reset === "2026-12-29T09:30:00Z", p.reset);
+}
+
+console.log("٨) /ledger: رقم منتهي الصلاحية مايتقراش");
+{
+  // الصف المتزوّر: ٥٠٠٠ مستخدم وريست فات (نفس شكل الإنتاج الساعة 00:05Z).
+  const past = ledgerView({ used_tokens: 5000, reset_utc: "2026-12-28T00:00:00Z" }, NOW);
+  check("used=5000 مع reset فات → القراءة ٠", past.used === 0, `used=${past.used}`);
+  check("والمخزّن زي ما هو (5000)", past.used_stored === 5000, `stored=${past.used_stored}`);
+  check("وreset اتقدّم للموعد الجاي", past.reset_utc === "2026-12-29T00:00:00Z", past.reset_utc);
+  check("ومعلّم إن الريست كان مستحق", past.reset_due === true);
+
+  // نفس الرقم وريست في المستقبل → مايتلمسش.
+  const fut = ledgerView({ used_tokens: 5000, reset_utc: "2026-12-31T00:00:00Z" }, NOW);
+  check("used=5000 مع reset في المستقبل → ٥٠٠٠ زي ما هو", fut.used === 5000, `used=${fut.used}`);
+  check("وreset مااتغيّرش", fut.reset_utc === "2026-12-31T00:00:00Z", fut.reset_utc);
+  check("ومش معلّم مستحق", fut.reset_due === false);
+
+  // كوتة يومية (NULL أو '00:00') → صفر وريست محسوب.
+  for (const r of [null, "00:00"]) {
+    const d = ledgerView({ used_tokens: 1220, reset_utc: r }, NOW);
+    check(`daily (${JSON.stringify(r)}) → ٠`, d.used === 0, `used=${d.used}`);
+    check(`daily (${JSON.stringify(r)}) → ريست محسوب`, d.reset_utc === "2026-12-29T00:00:00Z", d.reset_utc);
+  }
+
+  // قيمة غلط → الصف مش شغال، والرقم المخزّن بيتعرض متعَلّم مش صفر.
+  const inv = ledgerView({ used_tokens: 77, reset_utc: "مش تاريخ" }, NOW);
+  check("قيمة غلط → الرقم المخزّن متعَلّم", inv.used === 77 && inv.reset_state === "invalid",
+        `${inv.used}/${inv.reset_state}`);
 }
 
 console.log(fails ? `\nFAIL — ${fails} حالة` : "\nPASS — كل حالات الإنتاج متغطية");
