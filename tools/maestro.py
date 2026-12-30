@@ -791,8 +791,9 @@ def cycle(args):
     published = len([1 for r in wb.read('PIPELINE')
                      if isinstance(r, list) and len(r) > 11 and
                      str(r[11] or '').strip() == today])
-    wb.upsert('KPI_DAILY', 'date', today,
-              [today, published, '', '', '', '', '', '', '', '', '', 0, 0, 0])
+    # KPI: إضافة بس في KPI_DAILY_RAW، والعريض عرض بصيغة (أحدث صف لكل تاريخ).
+    wb.append('KPI_DAILY_RAW', [[today, published, '', '', '', '', '', '', '', '',
+                                 '', 0, 0, 0]])
     # ٥) حالة العناصر في PIPELINE (لو العنصر أصله من الشيت)
     for it in picked:
         env = [e for e in envs if e.get('item_id') == it['id']]
