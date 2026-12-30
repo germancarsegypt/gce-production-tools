@@ -1,0 +1,58 @@
+name: bench-compute
+
+# قياس مكنة: نفس أمر الـencode بالظبط على كل لينة، وبيرجّع nproc والمواصفات.
+# المقارنة بالصندوق المحلي (١ كور / ٢ جيجا): 20 ثانية 1080x1920 30fps medium = 17.9 ث.
+on:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: 'lane label'
+        required: false
+        default: 'gh-actions-ubuntu-latest'
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: spec
+        run: |
+          echo "LANE=${{ github.event.inputs.lane }}"
+          echo "RUNNER_OS=$RUNNER_OS ARCH=$RUNNER_ARCH"
+          echo "NPROC=$(nproc)"
+          grep -m1 'model name' /proc/cpuinfo || true
+          free -m
+          df -h / | tail -1
+      - name: install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1
+      - name: single encode
+        run: |
+          T0=$(date +%s%N)
+          ffmpeg -y -v error -f lavfi -i testsrc2=size=1080x1920:rate=30:duration=20 \
+            -f lavfi -i sine=frequency=440:duration=20 \
+            -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 192k -shortest -pix_fmt yuv420p /tmp/one.mp4
+          T1=$(date +%s%N)
+          echo "ENCODE_1_WALL_MS=$(( (T1-T0)/1000000 ))"
+          ls -l /tmp/one.mp4
+      - name: four encodes at once
+        run: |
+          T0=$(date +%s%N)
+          for i in 1 2 3 4; do
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=1080x1920:rate=30:duration=20 \
+              -f lavfi -i sine=frequency=$((400+i*20)):duration=20 \
+              -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 192k -shortest -pix_fmt yuv420p /tmp/p$i.mp4 &
+          done
+          wait
+          T1=$(date +%s%N)
+          echo "ENCODE_4_PARALLEL_WALL_MS=$(( (T1-T0)/1000000 ))"
+      - name: pipeline script smoke
+        run: |
+          python3 -m pip install -q pillow numpy
+          python3 tools/latin_gate_selftest.py && echo "PIPELINE_SCRIPT_OK"
