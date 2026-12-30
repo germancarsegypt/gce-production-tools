@@ -35,6 +35,11 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import lines_io  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 REPO = os.path.dirname(HERE)
 
@@ -610,15 +615,28 @@ def sec_research(item, ctx):
                 return {'status': 'blocked', 'checks': {'source_fetch': False},
                         'reasons': ['مصدر السطر %s مش مقروء: %s' % (r.get('line'), str(e)[:120])],
                         'notes': ['المصدر: %s' % (r.get('url') or ''),
-                                  'مفيش نسخة محفوظة: %s' % snap]}
-        miss_nums, miss_names = required_terms(r.get('text') or '')
+                                  'مفيش نسخة محفوظة: %s' % snap_txt]}
+        # السطر اللي البوابة بتقارن بيه هو اللي في lines.txt (بعد شيل العناوين)،
+        # مش عمود text في sources.csv. لو الاتنين اختلفوا، اللي بيكتب بيعدّي
+        # والبوابة بترفض — فشل متأخر كان ممكن يتلقط هنا. تمثيل واحد للاتنين.
+        line_text = r.get('text') or ''
+        try:
+            lp = os.path.join(ep, 'lines.txt')
+            if os.path.isfile(lp):
+                _ls = lines_io.read_lines(lp)
+                _n = int(str(r.get('line') or '1').strip())
+                if 1 <= _n <= len(_ls):
+                    line_text = _ls[_n - 1]
+        except (ValueError, OSError, TypeError):
+            pass
+        miss_nums, miss_names = required_terms(line_text)
         must = ' · '.join([str(x) for x in miss_nums] + list(miss_names))
         prompt = ('اقرا النص ده من صفحة مصدر، وبعدين رجّع JSON بس من غير أي كلام حواليه:\n'
                   '{"ar": "<إعادة صياغة عربية للمعلومة اللي السطر بيقولها، ٨–٢٠ كلمة>"}\n\n'
                   'شرط إلزامي: الصياغة العربية لازم تحتوي نفس الأرقام والأسماء دي بالحرف%s\n\n'
                   'السطر: %s\n\nالنص:\n%s'
                   % ((': ' + must) if must else ' (لو السطر فيه أرقام أو أسماء فنية)',
-                     r.get('text', ''), page[:6000]))
+                     line_text, page[:6000]))
         try:
             out, who = _llm(prompt)
             used.append('research:%s' % who)
@@ -634,7 +652,7 @@ def sec_research(item, ctx):
         # الشرط عند اللي بيكتب: لو الصياغة مافيهاش الأرقام/الأسماء، بنطلب مرة
         # تانية بالمفقود بالاسم، وبعدها بنفشل هنا — مش عند البوابة.
         for attempt in (1, 2):
-            mn, mi = required_terms(r.get('text') or '')
+            mn, mi = required_terms(line_text)
             have = ar_text
             miss_n = [x for x in mn if str(x) not in have]
             miss_i = [x for x in mi if x not in have]
@@ -649,7 +667,7 @@ def sec_research(item, ctx):
                 out2, who2 = _llm(
                     'أعد صياغة السطر ده بالعربي في ٨–٢٠ كلمة، ولازم تحتوي حرفيًا على: %s\n'
                     'السطر: %s\nرجّع JSON بس: {"ar": "..."}'
-                    % (' · '.join([str(x) for x in miss_n] + miss_i), r.get('text', '')), 300)
+                    % (' · '.join([str(x) for x in miss_n] + miss_i), line_text), 300)
                 used.append('research:%s' % who2)
                 m2 = re.search(r'\{.*\}', out2, re.S)
                 d2 = json.loads(m2.group(0)) if m2 else {}
@@ -662,7 +680,7 @@ def sec_research(item, ctx):
         # بتستخدمها على اللي بتنزّله، فالتمثيل واحد. الـhash بيتسجل على الخام
         # عشان نعرف الاقتباس بتاع أنهي نسخة من الصفحة.
         quote, qs, qe = pick_quote(page,
-                                   (r.get('text') or '') + ' ' + (item.get('topic') or ''))
+                                   line_text + ' ' + (item.get('topic') or ''))
         # الـhash على **النص المنزوع** — نفس التمثيل اللي البوابة بتقارن بيه.
         # البايتات الخام بتختلف بين curl وurllib على نفس الصفحة، فمش مقياس.
         r['quote_sha256'] = hashlib.sha256(page.encode('utf-8')).hexdigest()

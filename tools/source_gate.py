@@ -56,6 +56,11 @@ def norm_token(t):
     t = t.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي')
     t = t.replace('ة', 'ه').replace('ـ', '')
     t = re.sub(r'[\u064B-\u0652]', '', t)
+    # «ال» التعريف: الدالة بتقول في الوصف إنها بتتشال، وكانت مش بتتشال فعلاً —
+    # فـ«عزم المحرك» كان بيفشل قصاد «العزم». التشديد على الطرفين، فالمقارنة
+    # عادلة. (٣٠ ديسمبر)
+    if len(t) >= 4 and t.startswith('ال'):
+        t = t[2:]
     return t
 
 
@@ -67,12 +72,24 @@ def numbers_of(text):
     return [m.translate(_EASTERN) for m in DIGITS.findall(text or '')]
 
 
+# كلمات وظيفية: بتتكرر في أي جملة، فمش «اسم فني». وجودها في القايمة بيخلّي
+# الشرط «الصياغة لازم تحتوي كان» — فحص بيفشل على صياغة سليمة، وده مش بوابة.
+STOP = {
+    'كان', 'كانت', 'يكون', 'تكون', 'فيه', 'فيها', 'منه', 'منها', 'اللي', 'ده',
+    'دي', 'من', 'علي', 'عن', 'في', 'هو', 'هي', 'ما', 'لا', 'مش', 'او', 'ان',
+    'كل', 'بعد', 'قبل', 'بس', 'كده', 'كدا', 'لما', 'لو', 'عشان', 'علشان', 'زي',
+    'برضه', 'تاني', 'كمان', 'هنا', 'هناك', 'جدا', 'بعض', 'عند', 'مع', 'حتي',
+    'ثم', 'قد', 'لم', 'لن', 'هل', 'يا', 'دا', 'احنا', 'انا', 'انت',
+}
+
+
 def load_terms(path):
     """قايمة الأسماء الفنية (كلمة في كل سطر، بالتعريف وبدونه)."""
     if not path or not os.path.isfile(path):
         return None
     with open(path, encoding='utf-8') as f:
-        return {norm_token(l.strip()) for l in f if l.strip()}
+        toks = {norm_token(l.strip()) for l in f if l.strip()}
+    return {t for t in toks if t not in STOP}
 
 
 def compare(line, ar, terms):
