@@ -43,7 +43,7 @@ CBG = os.path.join(REPO, 'gates', 'check_card_bg.py')
 DEN = os.path.join(REPO, 'gates', 'check_density.py')
 # مساعدين بيستخدمهم check_card_wording: check_card_line (تطبيع الكلمات) و
 # srclines (سطور المصادر — التعليق مش سند). اختبارهم من خلال صياغة الكروت.
-HELPERS = ('check_card_line.py', 'srclines.py')
+HELPERS = ('check_card_line.py', 'srclines.py', 'read_lines.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 

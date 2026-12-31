@@ -17,6 +17,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from read_lines import read_lines as _rl, read_texts as _rt  # noqa: E402
+
 ONES = {"واحد": 1, "واحدة": 1, "اتنين": 2, "اثنين": 2, "تلاتة": 3, "ثلاثة": 3,
         "أربعة": 4, "اربعة": 4, "خمسة": 5, "ستة": 6, "سبعة": 7, "تمانية": 8,
         "ثمانية": 8, "تسعة": 9, "عشرة": 10, "عشر": 10}
@@ -71,15 +74,9 @@ def nums_in_line(txt):
 
 
 def line_texts(ep):
-    for fn in ("lines_vo.txt", "lines.txt"):
-        p = os.path.join(ep, fn)
-        if os.path.exists(p):
-            return [l.strip() for l in open(p, encoding="utf-8")], fn
-    p = os.path.join(ep, "beats.csv")
-    if os.path.exists(p):
-        rows = list(csv.DictReader(open(p, encoding="utf-8-sig")))
-        return [(r.get("cap") or "").strip() for r in rows], "beats.csv"
-    return None, None
+    # قارئ واحد لكل البوابات: lines_vo → lines → script → beats (عمود cap).
+    lines, src, _e = _rl(ep)
+    return (lines or None), src
 
 
 def main(argv):
@@ -92,7 +89,10 @@ def main(argv):
         # حلقة فيها أرقام ملفوظة ومفيش numbers.csv = مفيش حاجة نقارن بيها،
         # والبوابة كانت بتعدي على الفاضي (ep92). القاعدة: تفشل.
         _l, _src = line_texts(ep)
-        _hits = sum(1 for t in (_l or []) if nums_in_line(t))
+        if _l is None:
+            print("FAIL: مفيش نص للحلقة %s في أي ملف — مفيش numbers.csv ومفيش نص أقراه" % ep)
+            return 3
+        _hits = sum(1 for t in _l if nums_in_line(t))
         if _hits:
             print("FAIL: %d سطر فيه رقم ملفوظ ومفيش numbers.csv — مفيش حاجة تتقارن بيها (%s)"
                   % (_hits, _src))
@@ -105,8 +105,11 @@ def main(argv):
         return 3
     lines, src = line_texts(ep)
     if lines is None:
-        print("MISSING_INPUT: مفيش lines_vo.txt ولا lines.txt ولا beats.csv في %s" % ep)
-        return 2
+        # قبل كده: مفيش نص → N/A → PASS. حلقة بلا نص خالص كانت بتعدّي البوابة
+        # وهي مش شايفة سطر واحد. «مفيش نص» عطل في الحلقة، مش إعفاء منها.
+        print("FAIL: مفيش نص للحلقة %s في أي ملف (lines_vo · lines · script · beats) "
+              "— مفيش حاجة أطابق عليها" % ep)
+        return 3
     bad = 0
     checked = 0
     for r in rows:

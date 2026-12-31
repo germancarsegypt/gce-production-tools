@@ -29,6 +29,9 @@ import math
 import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from read_lines import read_lines as _rl, read_texts as _rt  # noqa: E402
 import wave
 
 ZCR_MIN, ZCR_MAX = 0.02, 0.25
@@ -98,15 +101,9 @@ def rms(vals):
 
 
 def lines_of(ep):
-    for f in ('lines_vo.txt', 'lines.txt'):
-        p = os.path.join(ep, f)
-        if os.path.exists(p):
-            out = {}
-            for i, ln in enumerate([l.strip() for l in open(p, encoding='utf-8')
-                                    if l.strip() and not l.lstrip().startswith('#')], 1):
-                out[i] = ln
-            return out
-    return {}
+    # قارئ واحد لكل البوابات: lines_vo → lines → script → beats.
+    d, _src, _e = _rt(ep)
+    return d
 
 
 def check_file(path, text):
@@ -160,7 +157,7 @@ def main():
         return 2
     texts = lines_of(ep)
     if not texts:
-        print('MISSING_INPUT: مفيش lines_vo.txt ولا lines.txt — مدة النص مش متقاسة. '
+        print('MISSING_INPUT: مفيش نص في أي ملف (lines_vo · lines · script · beats) — مدة النص مش متقاسة. '
               'الملفات ممكن تكون كلام وممكن تكون نغمة، ومفيش حاجة تفرّق.')
         return 2
     bad, rows = [], []

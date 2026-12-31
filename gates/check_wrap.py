@@ -15,6 +15,9 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from read_lines import read_lines as _rl, read_texts as _rt  # noqa: E402
+
 MAX_LINES = 4
 PREP = {"مع", "في", "عند", "على", "من", "إلى", "الى", "عن", "حتى", "بين"}
 
@@ -48,13 +51,14 @@ def main():
     # مش على المقطع. إلغاء القواعد كان هيبقى أسوأ من الفشل.
     _raw = json.load(open(p, encoding="utf-8")).get("cards") or []
     if _raw and all(b.get("t0") is not None for b in _raw):
-        lv = find_asset(ep, "lines_vo.txt") or os.path.join(REPO, "queue_v6", name, "lines_vo.txt")
-        if not os.path.exists(lv):
-            print("FAIL: مفيش lines_vo.txt لـ%s — قواعد السطر مش متقاسة" % name)
+        _ln, _src, _e = _rl(ep)
+        if not _ln:
+            print("FAIL: مفيش نص للحلقة %s في أي ملف (lines_vo · lines · script · beats) "
+                  "— قواعد السطر مش متقاسة" % name)
             return 3
         bad = []
         _n = 0
-        for i, ln in enumerate([l.strip() for l in open(lv, encoding="utf-8") if l.strip()], 1):
+        for i, ln in enumerate(_ln, 1):
             _n += 1
             ws = ln.split()
             if len(ws) == 1:

@@ -14,13 +14,15 @@ import os
 import statistics
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from read_lines import read_lines as _rl, read_texts as _rt  # noqa: E402
+
 
 def lines_of(ep):
-    for f in ("lines_vo.txt", "lines.txt"):
-        p = os.path.join(ep, f)
-        if os.path.exists(p):
-            return [l.strip() for l in open(p, encoding="utf-8") if l.strip()]
-    return []
+    # قارئ واحد لكل البوابات: lines_vo → lines → script → beats.
+    lines, _src, _e = _rl(ep)
+    return lines if lines else []
+    return lines
 
 
 def main(argv):
@@ -38,7 +40,7 @@ def main(argv):
     man = json.load(open(mp, encoding="utf-8"))
     lines = lines_of(ep)
     if not lines:
-        print("MISSING_INPUT: مفيش lines_vo.txt ولا lines.txt")
+        print("MISSING_INPUT: مفيش نص في أي ملف (lines_vo · lines · script · beats)")
         return 2
     entries = [e for e in man.get("lines") or [] if e.get("n")]
     if len(entries) != len(lines):

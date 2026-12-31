@@ -10,6 +10,9 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from read_lines import read_lines as _rl, read_texts as _rt  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_card_line import to_latin  # noqa: E402
 
 
@@ -47,10 +50,9 @@ def main():
             if len(_p) >= 3 and _p[0].strip().isdigit():
                 _lines[_p[0].strip()] = _p[2].strip()
     if not _lines:
-        _lp = os.path.join(ep, "lines_vo.txt")
-        if os.path.exists(_lp):
-            _lines = {str(i): t.strip() for i, t in
-                      enumerate([x for x in open(_lp, encoding="utf-8") if x.strip()], 1)}
+        # قارئ واحد لكل البوابات — مش lines_vo.txt بالاسم.
+        _d, _srcf, _e = _rt(ep)
+        _lines = {str(k): v for k, v in _d.items()}
     struct = []
     bad, n = [], 0
     for r in csv.DictReader(open(np_, encoding="utf-8-sig")):
