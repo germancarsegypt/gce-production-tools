@@ -890,31 +890,54 @@ def check_timeline(work):
 
     الفيديو ممكن يبقى سليم في الصورة والصوت (video_qc بيعدّي) وسطر جوّاه ناقص —
     الصورة مابتقولش حاجة عن طول الكلام.
+
+    الاختبار بيبني حلقته بنفسه (أسطر + واف + مانيفست) جوّه مجلد العمل. كان بيقف
+    على `queue/test1` اللي مش في الريبو، فكان بيفضل «مش قادر» للأبد — والبوابة
+    اللي مابيتقاسش اختبارها السلبي مش بوابة. الفحص بيقيس الشرط اللي بيسأل عنه:
+    سلوت نص مدة الصوت يتقفش، وسلوت مطابق يعدّي.
     """
-    import json
+    ep = os.path.join(work, 'tl_ep')
+    os.makedirs(os.path.join(ep, 'vo'), exist_ok=True)
+    with open(os.path.join(ep, 'lines.txt'), 'w', encoding='utf-8') as f:
+        f.write('الطلمبة بتخر زيت من الكوعة\nالموتور بيسخن في الزحمة\n')
+    for i in (1, 2):
+        wav = os.path.join(ep, 'vo', 'line_%03d.wav' % i)
+        if not os.path.exists(wav):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                            '-i', 'sine=frequency=300:duration=2.5', '-ar', '48000',
+                            '-ac', '1', wav], check=True)
+    b = subprocess.run([PY_, os.path.join(HERE, 'vo_manifest.py'), '--build', ep],
+                       capture_output=True, text=True, timeout=180)
+    if b.returncode != 0:
+        return {'gate': 'timeline', 'rejected': False,
+                'why': 'المانيفست ماتبناش: %s' % ((b.stdout or b.stderr or '')[-120:])}
     import vo_manifest as VM
-    ep = os.path.abspath(os.path.join(HERE, os.pardir, 'queue', 'test1'))
-    man = VM.verify(ep)[2] if os.path.isdir(ep) else None
+    man = VM.verify(ep)[2]
     if not man or not man.get('lines'):
-        return {'gate': 'timeline', 'skipped': 'مفيش مانيفست في queue/test1'}
-    video = (os.environ.get('GCE_SELFTEST_VIDEO')
-             or ('/tmp/vm_good/out/vm_good_final.mp4'
-                 if os.path.exists('/tmp/vm_good/out/vm_good_final.mp4') else None)
-             or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
-    if not video:
-        return {'gate': 'timeline', 'skipped': 'مفيش فيديو للاختبار'}
+        return {'gate': 'timeline', 'rejected': False, 'why': 'مفيش مانيفست بعد البناء'}
     dur = float(man['lines'][0].get('dur') or 0)
     if dur <= 1.0:
-        return {'gate': 'timeline', 'skipped': 'مدة الصوت قصيرة للاختبار'}
-    # كارت سلوتـه نص مدة الصوت — الكلام هيتقطع في النص
-    bad = [{'card': 1, 'line': 1, 'start': 0.0, 'end': round(dur / 2, 2), 'title': 'س'}]
-    p = os.path.join(work, 'tl_bad.json')
-    json.dump(bad, open(p, 'w', encoding='utf-8'), ensure_ascii=False)
-    rc, out = run([os.path.join(HERE, 'timeline_gate.py'), '--cards', p,
-                   '--video', video, '--ep', ep])
-    caught = rc == 3 and 'اتقطع' in out
-    return {'gate': 'timeline', 'rejected': caught, 'rc': rc,
-            'why': 'سلوت نص مدة الصوت اتقفش كسطر مقصوص' if caught else (out or '')[-200:]}
+        return {'gate': 'timeline', 'rejected': False, 'why': 'مدة الصوت قصيرة للاختبار'}
+    video = os.path.join(work, 'tl.mp4')
+    if not os.path.exists(video):
+        _mkvideo(video, seconds=dur * 2 + 0.2, size='320x240')
+    bad_cards = [{'card': 1, 'line': 1, 'start': 0.0, 'end': round(dur / 2, 2), 'title': 'س'}]
+    good_cards = [{'card': 1, 'line': 1, 'start': 0.0, 'end': round(dur, 2), 'title': 'س'},
+                  {'card': 2, 'line': 2, 'start': round(dur, 2), 'end': round(dur * 2, 2),
+                   'title': 'ص'}]
+    pb = os.path.join(work, 'tl_bad.json')
+    pg = os.path.join(work, 'tl_good.json')
+    json.dump(bad_cards, open(pb, 'w', encoding='utf-8'), ensure_ascii=False)
+    json.dump(good_cards, open(pg, 'w', encoding='utf-8'), ensure_ascii=False)
+    gate = os.path.join(HERE, 'timeline_gate.py')
+    r_bad = subprocess.run([PY_, gate, '--cards', pb, '--video', video, '--ep', ep],
+                           capture_output=True, text=True, timeout=180)
+    r_ok = subprocess.run([PY_, gate, '--cards', pg, '--video', video, '--ep', ep],
+                          capture_output=True, text=True, timeout=180)
+    caught = r_bad.returncode == 3 and 'اتقطع' in (r_bad.stdout or '')
+    ok = caught and r_ok.returncode == 0
+    return {'gate': 'timeline', 'rejected': ok, 'rc': r_bad.returncode,
+            'why': 'مقصوص %d · مطابق %d' % (r_bad.returncode, r_ok.returncode)}
 
 
 def check_wer_floor(work):

@@ -46,6 +46,8 @@ def main():
     # الأقل — والتعدد مقصود: فيه أكتر من طقم (بوابات النشر في gates_selftest،
     # وباقي البوابات في gate_selftest)، والافتراض إن فيه ملف واحد كان بيعلّم
     # البوابات الجديدة «مش متجرّبة» وهي متجرّبة.
+    ap.add_argument('--write-debt', action='store_true',
+                    help='أعد كتابة ملف الدين من الجرد (المصدر واحد: CSV + gates/)')
     ap.add_argument('--harness', nargs='+',
                     default=['tools/gate_selftest.py', 'tools/gates_selftest.py'],
                     help='ملفات الاختبار السلبي — البوابة اللي مش متجرّبة إنها بترفض مش بوابة')
@@ -126,6 +128,18 @@ def main():
               % '، '.join(a.harness), file=sys.stderr)
         return 2
     untested = sorted(f for f in have if f not in htxt)
+    if a.write_debt:
+        # الدين بيتولّد، مابيتكتبش بإيد. اللي بيكتبه بإيد بيعدّل الرقم من غير ما
+        # يعدّل الواقع، والرقم اللي بيتحرك من مكانه مابيتقاسش.
+        head = ('# بوابات على خط الإنتاج ومش في الريبو — دين مكتوب، والقايمة بتنقص مش بتطول.\n'
+                '# الرقم = عدد الأسماء اللي تحت = عدد بوابات جرد البوكس اللي مالهاش ملف في gates/.\n'
+                '# الملف ده **متولّد**: tools/gates_inventory.py --write-debt\n')
+        with open(a.debt, 'w', encoding='utf-8') as f:
+            f.write(head)
+            for n in sorted(missing):
+                f.write(n + '\n')
+        print('اتكتب %s: %d اسم' % (a.debt, len(missing)))
+        return 0
     problems = []
     if new:
         problems.append('ناقصة ومش في الدين (%d): %s' % (len(new), '، '.join(new[:8])))
