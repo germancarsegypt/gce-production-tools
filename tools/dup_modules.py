@@ -33,16 +33,24 @@ SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv",
              ".mypy_cache", ".pytest_cache", "build", "dist"}
 # __init__.py مش وحدة متكررة: كل باكدج ليه واحد. مستثنى **بإعلان** مش بسكوت.
 ALWAYS_OK = {"__init__.py"}
+# ملفات نصية/إعدادات: نفس المحتوى في مكانين = نفس العيب. الصور والفيديو مش هنا
+# — دي بيانات، والتكرار بينها ممكن يكون مقصود (نفس الصورة في بنكين).
+TEXT_EXT = {".json", ".csv", ".md", ".txt", ".sh", ".yml", ".yaml", ".sql",
+            ".toml", ".ini", ".cfg", ".html", ".js", ".css"}
 
 
-def py_files(root):
+def walk_files(root, pred):
     out = []
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in SKIP_DIRS]
         for f in fn:
-            if f.endswith(".py"):
+            if pred(f):
                 out.append(os.path.join(dp, f))
     return out
+
+
+def py_files(root):
+    return walk_files(root, lambda f: f.endswith(".py"))
 
 
 def rel(p, root):
@@ -79,6 +87,7 @@ def scan(root, manifest_path, write=False):
         bybase[os.path.basename(p)].append(p)
     pairs, problems = read_manifest(manifest_path)
     findings = []
+    info = []
     fixed = []
     for base in sorted(bybase):
         paths = bybase[base]
@@ -119,7 +128,57 @@ def scan(root, manifest_path, write=False):
                     "paths": [copy_rel, src_rel],
                     "sizes": [os.path.getsize(cp), os.path.getsize(sp)],
                 })
-    return {"files": len(files), "findings": findings, "fixed": fixed,
+    # ---- الملفات النصية/الإعدادات ----
+    import hashlib
+    text_files = walk_files(root, lambda f: os.path.splitext(f)[1].lower() in TEXT_EXT)
+    byhash = collections.defaultdict(list)
+    for p in text_files:
+        try:
+            if os.path.getsize(p) > 8_000_000:
+                continue
+            byhash[hashlib.sha256(open(p, "rb").read()).hexdigest()].append(p)
+        except OSError:
+            continue
+    text_dups = 0
+    for h, paths in sorted(byhash.items()):
+        if len(paths) < 2:
+            continue
+        bases = {os.path.basename(x) for x in paths}
+        if len(bases) > 1:
+            # نفس المحتوى باسمين مختلفين: بيتسجل ومش بيفشل، لأن ده ممكن يكون
+            # نسخة مقصودة باسم تاني (زي ملفين README). اللي بيفشل هو نفس الاسم.
+            info.append("نفس المحتوى باسمين: %s"
+                        % " · ".join(sorted(rel(x, root) for x in paths)))
+            continue
+        text_dups += 1
+        rels = sorted(rel(x, root) for x in paths)
+        declared = [r for r in rels if r in pairs]
+        srcs = {s for s, _w in pairs.values()}
+        undeclared = [r for r in rels if r not in declared and r not in srcs]
+        if undeclared:
+            findings.append({"name": os.path.basename(paths[0]),
+                             "kind": "ملف نصي مكرر بلا مصدر معلن",
+                             "paths": rels, "sizes": [os.path.getsize(paths[0])]})
+            continue
+        for copy_rel, (src_rel, _why) in sorted(pairs.items()):
+            if copy_rel not in rels:
+                continue
+            cp, sp = os.path.join(root, copy_rel), os.path.join(root, src_rel)
+            if not os.path.exists(sp):
+                findings.append({"name": os.path.basename(paths[0]),
+                                 "kind": "الأصل مش موجود", "paths": [copy_rel, src_rel],
+                                 "sizes": []})
+                continue
+            if write and not same(cp, sp):
+                shutil.copyfile(sp, cp)
+                fixed.append(copy_rel)
+            if not same(cp, sp):
+                findings.append({"name": os.path.basename(paths[0]),
+                                 "kind": "النسخة اختلفت عن الأصل",
+                                 "paths": [copy_rel, src_rel],
+                                 "sizes": [os.path.getsize(cp), os.path.getsize(sp)]})
+    return {"files": len(files), "text_files": len(text_files), "text_dups": text_dups,
+            "info": info, "findings": findings, "fixed": fixed,
             "problems": problems, "pairs": len(pairs)}
 
 
@@ -141,11 +200,13 @@ def main():
             print("FAIL [%s] %s: %s" % (f["kind"], f["name"], " · ".join(f["paths"])))
         for p in r["problems"]:
             print("FAIL إعلان: %s" % p)
+        for x in r["info"]:
+            print("معلومة: %s" % x)
         for x in r["fixed"]:
             print("اتجابت من الأصل: %s" % x)
         if not r["findings"] and not r["problems"]:
-            print("OK: مفيش وحدة في مكانين بلا مصدر — %d ملف بايثون · %d نسخة معلنة"
-                  % (r["files"], r["pairs"]))
+            print("OK: مفيش ملف في مكانين بلا مصدر — %d بايثون · %d نصي · %d نسخة معلنة"
+                  % (r["files"], r["text_files"], r["pairs"]))
     bad = bool(r["findings"]) or bool(r["problems"])
     return 3 if bad else 0
 

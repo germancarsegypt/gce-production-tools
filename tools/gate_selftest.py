@@ -3175,11 +3175,21 @@ def check_dup_modules(work):
     for d in ('a', 'b'):
         open(os.path.join(root, d, '__init__.py'), 'w', encoding='utf-8').write('')
     rc_init, _ = run([tool, '--root', root, '--manifest', man])
+    # ملف نصي بنفس المحتوى في مكانين: نفس العيب، مش عيب بايثون بس.
+    open(os.path.join(root, 'a', 'data.json'), 'w', encoding='utf-8').write('{"x": 1}\n')
+    open(os.path.join(root, 'b', 'data.json'), 'w', encoding='utf-8').write('{"x": 1}\n')
+    rc_txt, _ = run([tool, '--root', root, '--manifest', man])
+    open(os.path.join(root, 'tools', 'DUP_GENERATED.txt'), 'a', encoding='utf-8').write(
+        'b/data.json | a/data.json | اختبار\n')
+    rc_txt_ok, _ = run([tool, '--root', root, '--manifest', man])
     ok = (rc_undeclared == 3 and rc_diverged == 3 and rc_fix == 0
-          and rc_clean == 0 and same_after and rc_init == 0)
+          and rc_clean == 0 and same_after and rc_init == 0
+          and rc_txt == 3 and rc_txt_ok == 0)
     return {'gate': 'dup_modules', 'rejected': ok,
-            'why': 'بلا إعلان %d · اختلفت %d · --write %d · نضيف %d · مطابقة %s · __init__ %d'
-                   % (rc_undeclared, rc_diverged, rc_fix, rc_clean, same_after, rc_init)}
+            'why': 'بلا إعلان %d · اختلفت %d · --write %d · نضيف %d · مطابقة %s · __init__ %d · '
+                   'نصي مكرر %d · نصي معلن %d'
+                   % (rc_undeclared, rc_diverged, rc_fix, rc_clean, same_after, rc_init,
+                      rc_txt, rc_txt_ok)}
 
 
 def check_beats_unify(work):

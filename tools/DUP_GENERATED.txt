@@ -3,3 +3,5 @@
 # بعد أي تعديل على الأصل: python3 tools/dup_modules.py --write
 content-toolkit/card-templates/card_styles.py | tools/card_styles.py | content-toolkit عدة بتتنسخ لوحدها فمحتاجة الستايلات معاها — والنسخة بتتولّد من tools/card_styles.py
 content-toolkit/card-templates/card_title.py | tools/card_title.py | نفس السبب: card_title محتاج جوه content-toolkit — والنسخة بتتولّد من tools/card_title.py
+content-toolkit/n8n/gce-script-v2.json | n8n/gce-script-v2.json | content-toolkit عدة بتتنسخ لوحدها فمحتاجة الوركفلوين معاها — والنسخة بتتولّد من n8n/
+content-toolkit/n8n/gce-upload-copy.json | n8n/gce-upload-copy.json | نفس السبب: وركفلو الرفع محتاج جوه content-toolkit — والنسخة بتتولّد من n8n/
