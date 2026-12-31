@@ -451,13 +451,21 @@ def main():
         # الصوت قبل ما يوصل لشرط الوقت، والقياس يبقى على الشرط الغلط.
 
         # ---- تغطية gates/: كل بوابة لازم تكون مغطّاة ----
-        covered = open(os.path.abspath(__file__), encoding='utf-8').read()
+        # «مغطّاة» = اسمها ظاهر في كود واحد من طقمي الاختبار السلبي على الأقل.
+        # كان الشرط «في الملف ده بالذات»، وأول بوابة تتحط في الطقم التاني
+        # (`gate_selftest.py`) بتتقري غير مغطّاة — والاختبارين هما نفس الحاجة
+        # مكتوبة مرتين لو نسخناها هنا. الاختبار واحد، ومكانه مش شرط.
+        covered = ''
+        for h in (os.path.abspath(__file__), os.path.join(REPO, 'tools', 'gate_selftest.py')):
+            if os.path.isfile(h):
+                covered += ''.join(l for l in open(h, encoding='utf-8')
+                                   if not l.lstrip().startswith('#'))
         gd = os.path.join(REPO, 'gates')
         gates_files = sorted(f for f in os.listdir(gd)
                              if f.endswith('.py') and not f.startswith('test_')
                              and os.path.isfile(os.path.join(gd, f)))
         uncovered = [f for f in gates_files if f not in covered]
-        rows.append({'case': 'gates: كل بوابة في gates/ ليها اختبار هنا',
+        rows.append({'case': 'gates: كل بوابة في gates/ ليها اختبار في طقم من الاتنين',
                      'want_rc': 'مفيش ناقص', 'rc': ('ناقص: ' + '، '.join(uncovered)) if uncovered else 'كلهم مغطّيين',
                      'want_text': '', 'got': '', 'ok': not uncovered})
 

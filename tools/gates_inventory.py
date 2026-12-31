@@ -38,8 +38,17 @@ def main():
     ap.add_argument('--manifest', default='gates/INVENTORY_BOX.csv')
     ap.add_argument('--gates', default='gates')
     ap.add_argument('--debt', default='gates/INVENTORY_DEBT.txt')
-    ap.add_argument('--harness', default='tools/gates_selftest.py',
-                    help='ملف الاختبار السلبي — البوابة اللي مش متجرّبة إنها بترفض مش بوابة')
+    ap.add_argument('--not-gates', default='gates/INVENTORY_NOT_GATES.txt',
+                    help='أسماء في جرد البوكس ومش بوابات (أداة تشخيص) — بتتشال من الجرد بسبب مكتوب')
+    ap.add_argument('--renames', default='gates/INVENTORY_RENAMES.txt',
+                    help='اسم على البوكس → اسم في الريبو. الاسم القديم بيتحسب موجود لو الجديد موجود')
+    # ملفات الاختبار السلبي. البوابة مغطّاة لو اسمها ظاهر في كود واحد منهم على
+    # الأقل — والتعدد مقصود: فيه أكتر من طقم (بوابات النشر في gates_selftest،
+    # وباقي البوابات في gate_selftest)، والافتراض إن فيه ملف واحد كان بيعلّم
+    # البوابات الجديدة «مش متجرّبة» وهي متجرّبة.
+    ap.add_argument('--harness', nargs='+',
+                    default=['tools/gate_selftest.py', 'tools/gates_selftest.py'],
+                    help='ملفات الاختبار السلبي — البوابة اللي مش متجرّبة إنها بترفض مش بوابة')
     a = ap.parse_args()
     for p in (a.manifest, a.debt):
         if not os.path.isfile(p):
@@ -55,32 +64,68 @@ def main():
         print('MISSING_INPUT: الجرد فاضي — مفيش حاجة أقارنها', file=sys.stderr)
         return 2
     box = {r['name']: r.get('sha256', '') for r in rows}
+    # اسم في الجرد ومش بوابة (أداة تشخيص): بيتشال من الجرد بسبب مكتوب، مش بيتساب
+    # يعدّ دين للأبد. اللي مش مكتوب هنا بيفضل دين.
+    not_gates = {}
+    if os.path.isfile(a.not_gates):
+        for line in open(a.not_gates, encoding='utf-8'):
+            t = line.split('#')[0].strip()
+            if not t:
+                continue
+            nm, _, why = t.partition('|')
+            not_gates[nm.strip()] = why.strip() or 'مش بوابة'
+    dropped = sorted(n for n in box if n in not_gates)
+    for n in dropped:
+        box.pop(n, None)
+    # اسم على البوكس واسمه في الريبو مختلف: البوابة واحدة، والاسم القديم مش دين.
+    renames = {}
+    if os.path.isfile(a.renames):
+        for line in open(a.renames, encoding='utf-8'):
+            t = line.split('#')[0].strip()
+            if not t:
+                continue
+            old, _, new = t.partition('|')
+            if old.strip() and new.strip():
+                renames[old.strip()] = new.strip()
     have = set(f for f in os.listdir(a.gates)
                if f.endswith('.py') and not f.startswith('test_'))
-    missing = [n for n in box if n not in have]
+    moved_as = {n: renames[n] for n in box if n not in have and renames.get(n) in have}
+    missing = [n for n in box if n not in have and n not in moved_as]
     debt = read_debt(a.debt)
 
     new = sorted(set(missing) - set(debt))
     cleared = sorted(set(debt) - set(missing))
-    present = sorted(set(box) & have)
+    present = sorted(set(n for n in box if n in have) | set(moved_as))
     print('جرد البوكس: %d بوابة · في الريبو: %d · ناقصة: %d · الدين المكتوب: %d'
           % (len(box), len(present), len(missing), len(debt)))
     # رقم واحد للدين. أي رقم تاني بيتقاس بتعريف تاني، وأي رقمين لنفس الحاجة
     # بيخلّوا الناس تفتكر الشغل خلص وهو لسه. التعريف مطبوع جنب الرقم.
     print('  الدين = (بوابات البوكس) − (اللي في gates/) = %d − %d = %d'
           % (len(box), len(present), len(missing)))
+    if dropped:
+        print('  مش بوابات (اتشالت من الجرد بسبب): %s' % '، '.join(dropped[:6]))
+    if moved_as:
+        print('  اتنقلت باسم تاني: %s' % '، '.join('%s→%s' % (k, v) for k, v in list(moved_as.items())[:6]))
     if present:
         print('  موجودة: %s' % '، '.join(present[:8]) + (' …' if len(present) > 8 else ''))
     # الشرط التالت: بوابة في الريبو واختبارها السلبي مش موجود. البوابة اللي مش
     # متجرّبة إنها بترفض مش بوابة — دي ملف بيطبع PASS. (٣١ ديسمبر: الحاجة دي هي
     # اللي خلت check_claims تنفع تتقال عليها بوابة بعد ما جرّبناها على الملف المزحلق.)
     untested = []
-    if os.path.isfile(a.harness):
-        # «مذكور في تعليق» مش «متجرّب». بنشيل سطور التعليق وبنسأل: اسم البوابة
-        # ظاهر في كود الـharness فعلًا؟ (نداء · استيراد · ثابت) — مش في شرح.
-        code = [l for l in open(a.harness, encoding='utf-8') if not l.lstrip().startswith('#')]
-        htxt = ''.join(code)
-        untested = sorted(f for f in have if f not in htxt)
+    # «مذكور في تعليق» مش «متجرّب». بنشيل سطور التعليق وبنسأل: اسم البوابة
+    # ظاهر في كود الـharness فعلًا؟ (نداء · استيراد · ثابت) — مش في شرح.
+    htxt = ''
+    seen = []
+    for h in a.harness:
+        if os.path.isfile(h):
+            seen.append(h)
+            htxt += ''.join(l for l in open(h, encoding='utf-8')
+                            if not l.lstrip().startswith('#'))
+    if not seen:
+        print('MISSING_INPUT: مفيش ملف اختبار سلبي (%s) — مش قادر أقول بوابة متجرّبة'
+              % '، '.join(a.harness), file=sys.stderr)
+        return 2
+    untested = sorted(f for f in have if f not in htxt)
     problems = []
     if new:
         problems.append('ناقصة ومش في الدين (%d): %s' % (len(new), '، '.join(new[:8])))
@@ -89,7 +134,7 @@ def main():
                         % (len(cleared), '، '.join(cleared[:8]), a.debt))
     if untested:
         problems.append('في الريبو واختبارها السلبي مش موجود (%d): %s — أضف الحالة في %s'
-                        % (len(untested), '، '.join(untested[:8]), a.harness))
+                        % (len(untested), '، '.join(untested[:8]), ' أو '.join(a.harness)))
     if problems:
         for p in problems:
             print('FAIL: ' + p)

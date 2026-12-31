@@ -2650,6 +2650,148 @@ def check_ci_step_timeout(work):
                    % (r_bad.returncode, r_ok.returncode, r_empty.returncode)}
 
 
+
+def _mk_ep(work, name, files):
+    """حلقة وهمية: مسار ملف → محتواه. كل اختبار بيبني حلقته، مفيش حلقة مشتركة."""
+    ep = os.path.join(work, name)
+    for rel, body in files.items():
+        p = os.path.join(ep, rel)
+        d = os.path.dirname(p)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(body if isinstance(body, str) else json.dumps(body, ensure_ascii=False))
+    os.makedirs(ep, exist_ok=True)
+    return ep
+
+
+def check_speech_rate(work):
+    """معدل الكلام: السطر اللي مدته نص مدته لازم يترفض.
+
+    الاختبار بيقيس الوسيط وMAD مش المتوسط: سطر واحد شارد في حلقة كل سطورها
+    بنفس المعدل. الاختبار الأول للبوابة (بالمتوسط والانحراف) عدّى السطر ده
+    لأن السطر الشارد بيكبّر الانحراف فيعدّي نفسه.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'check_speech_rate.py')
+    body = '\n'.join(['كلمة كلمة كلمة كلمة'] * 5) + '\n'
+    good = _mk_ep(work, 'sr_ok', {'lines_vo.txt': body,
+                                  'vo/manifest.json': {'lines': [{'n': i, 'dur': 2.0} for i in range(1, 6)]}})
+    bad = _mk_ep(work, 'sr_bad', {'lines_vo.txt': body,
+                                  'vo/manifest.json': {'lines': [{'n': i, 'dur': (0.5 if i == 3 else 2.0)}
+                                                                 for i in range(1, 6)]}})
+    miss = _mk_ep(work, 'sr_miss', {'lines_vo.txt': body})
+    r_ok = subprocess.run([PY_, gate, good], capture_output=True, text=True, timeout=120)
+    r_bad = subprocess.run([PY_, gate, bad], capture_output=True, text=True, timeout=120)
+    r_miss = subprocess.run([PY_, gate, miss], capture_output=True, text=True, timeout=120)
+    ok = r_ok.returncode == 0 and r_bad.returncode == 3 and r_miss.returncode == 2
+    return {'gate': 'speech_rate', 'rejected': ok,
+            'why': 'سليم %d · شارد %d · بلا مانيفست %d'
+                   % (r_ok.returncode, r_bad.returncode, r_miss.returncode)}
+
+
+def check_wrap(work):
+    """تقسيم الكابشن: كلمة يتيمة في سطر لازم تترفض."""
+    gate = os.path.join(HERE, '..', 'gates', 'check_wrap.py')
+    good = _mk_ep(work, 'wr_ok', {'text_boxes.json': {'cards': [{'gid': 'c1', 'kind': 'cap',
+                                                                 'text': 'سطر سليم هنا'}]}})
+    bad = _mk_ep(work, 'wr_bad', {'text_boxes.json': {'cards': [{'gid': 'c1', 'kind': 'cap',
+                                                                'text': 'كلمة'}]}})
+    miss = _mk_ep(work, 'wr_miss', {'README': 'مفيش صناديق'})
+    r_ok = subprocess.run([PY_, gate, good], capture_output=True, text=True, timeout=120)
+    r_bad = subprocess.run([PY_, gate, bad], capture_output=True, text=True, timeout=120)
+    r_miss = subprocess.run([PY_, gate, miss], capture_output=True, text=True, timeout=120)
+    ok = r_ok.returncode == 0 and r_bad.returncode == 3 and r_miss.returncode == 3
+    return {'gate': 'wrap', 'rejected': ok,
+            'why': 'سليم %d · كلمة يتيمة %d · بلا صناديق %d'
+                   % (r_ok.returncode, r_bad.returncode, r_miss.returncode)}
+
+
+def check_text_overlap(work):
+    """نص على نص: صندوقين في نفس اللحظة على نفس المكان لازم يترفضوا."""
+    gate = os.path.join(HERE, '..', 'gates', 'check_text_overlap.py')
+    video = os.path.join(work, 'to.mp4')
+    if not os.path.exists(video):
+        _mkvideo(video, seconds=2, size='320x240')
+
+    def boxes(box2):
+        return {'w': 320, 'h': 240, 'safe': 19, 'cards': [
+            {'gid': 'c1', 'kind': 'cap', 'text': 'أ', 'box': [30, 30, 150, 100],
+             'frame': 'f1', 't0': 0.0, 't1': 1.0},
+            {'gid': 'c2', 'kind': 'cap', 'text': 'ب', 'box': box2,
+             'frame': 'f1', 't0': 0.5, 't1': 1.5}]}
+
+    good = _mk_ep(work, 'to_ok', {'text_boxes.json': boxes([160, 30, 280, 100])})
+    bad = _mk_ep(work, 'to_bad', {'text_boxes.json': boxes([100, 30, 220, 100])})
+    r_ok = subprocess.run([PY_, gate, good, video], capture_output=True, text=True, timeout=180)
+    r_bad = subprocess.run([PY_, gate, bad, video], capture_output=True, text=True, timeout=180)
+    r_miss = subprocess.run([PY_, gate, good], capture_output=True, text=True, timeout=120)
+    ok = (r_ok.returncode == 0 and 'PASS_DIMENSIONS_ONLY' in (r_ok.stdout or '')
+          and r_bad.returncode == 3 and r_miss.returncode == 3)
+    return {'gate': 'text_overlap', 'rejected': ok,
+            'why': 'سليم %d · متراكب %d · بلا فيديو %d'
+                   % (r_ok.returncode, r_bad.returncode, r_miss.returncode)}
+
+
+def check_claims(work):
+    """ادعاء بلا سند: اقتباس مش في الصفحة المسحوبة لازم يترفض (حيّ ومحفوظ)."""
+    gate = os.path.join(HERE, '..', 'gates', 'check_claims.py')
+    import hashlib
+    import datetime
+    ct = 'gid,text\nc1,الطلمبة بتخر زيت\n'
+    cl_ok = 'gid,text,quote,url\nc1,الطلمبة بتخر زيت,الطلمبة بتخر زيت,https://example.com/x\n'
+    cl_mis = 'gid,text,quote,url\nc1,كارت تاني خالص,الطلمبة بتخر زيت,https://example.com/x\n'
+    quote_txt = 'الطلمبة بتخر زيت من الكوعة'
+    now = datetime.datetime.now().astimezone().isoformat()
+
+    def live(text):
+        h = hashlib.sha256(text.encode()).hexdigest()[:16]
+        return [{'url': 'https://example.com/x', 'file': 'p1.txt',
+                 'sha256': h, 'fetched_at': now}]
+
+    off_ok = _mk_ep(work, 'cl_off_ok', {'card_texts.csv': ct, 'claims.csv': cl_ok,
+                                        'sources.txt': quote_txt})
+    off_bad = _mk_ep(work, 'cl_off_bad', {'card_texts.csv': ct, 'claims.csv': cl_ok,
+                                          'sources.txt': 'حاجة تانية خالص'})
+    mis = _mk_ep(work, 'cl_mis', {'card_texts.csv': ct, 'claims.csv': cl_mis,
+                                  'sources.txt': quote_txt})
+    live_ok = _mk_ep(work, 'cl_live_ok', {'card_texts.csv': ct, 'claims.csv': cl_ok,
+                                          'claims_live/p1.txt': quote_txt,
+                                          'claims_live.json': live(quote_txt)})
+    live_bad = _mk_ep(work, 'cl_live_bad', {'card_texts.csv': ct, 'claims.csv': cl_ok,
+                                            'claims_live/p1.txt': 'صفحة مالهاش علاقة',
+                                            'claims_live.json': live('صفحة مالهاش علاقة')})
+    r = {}
+    for k, ep, extra in (('off_ok', off_ok, ['--offline']), ('off_bad', off_bad, ['--offline']),
+                         ('mis', mis, ['--offline']), ('live_ok', live_ok, []),
+                         ('live_bad', live_bad, [])):
+        r[k] = subprocess.run([PY_, gate, ep] + extra + ['--strict'],
+                              capture_output=True, text=True, timeout=120).returncode
+    ok = (r['off_ok'] == 0 and r['off_bad'] == 3 and r['mis'] == 1
+          and r['live_ok'] == 0 and r['live_bad'] == 3)
+    return {'gate': 'claims', 'rejected': ok,
+            'why': 'محفوظ %d/%d · صف غلط %d · حيّ %d/%d'
+                   % (r['off_ok'], r['off_bad'], r['mis'], r['live_ok'], r['live_bad'])}
+
+
+def check_names(work):
+    """اسم في السطر مش في التفريغ = نطق غلط، لازم يترفض."""
+    gate = os.path.join(HERE, '..', 'gates', 'check_names.py')
+    terms = os.path.join(work, 'terms_names.json')
+    with open(terms, 'w', encoding='utf-8') as f:
+        json.dump({'terms': ['بوجيه']}, f, ensure_ascii=False)
+    good = _mk_ep(work, 'nm_ok', {'script.txt': '1|vo|بوجيه جديد والموتور صافي\n',
+                                  'vo/transcripts.json': {'1': 'بوجيه جديد والموتور صافي'}})
+    bad = _mk_ep(work, 'nm_bad', {'script.txt': '1|vo|بوجيه جديد والموتور صافي\n',
+                                  'vo/transcripts.json': {'1': 'حاجة جديدة والموتور صافي'}})
+    r_ok = subprocess.run([PY_, gate, good, '--terms', terms, '--strict'],
+                          capture_output=True, text=True, timeout=120)
+    r_bad = subprocess.run([PY_, gate, bad, '--terms', terms, '--strict'],
+                           capture_output=True, text=True, timeout=120)
+    ok = r_ok.returncode == 0 and r_bad.returncode == 1
+    return {'gate': 'names', 'rejected': ok,
+            'why': 'سليم %d · اسم غلط %d' % (r_ok.returncode, r_bad.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -2666,7 +2808,8 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_suite_isolation,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_verdict_reason, check_inflight_stale, check_input_audit,
-          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout]
+          check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
+          check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names]
 
 
 def main():
