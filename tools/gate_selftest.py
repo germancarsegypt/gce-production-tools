@@ -785,11 +785,33 @@ def check_short_audio_wired(work):
                         cwd=os.path.dirname(broken))
     marker2 = os.path.join(out2, 'epx_wer_skipped.json')
     caught = not os.path.isfile(marker2)
-    ok = refuses and recorded and caught
+    # وسلبي على المحتوى: حلقة صوتها ضجيج لازم تتوقف عند فحص «ده كلام؟» — قبل
+    # التفريغ. من غير الربط ده، الضجيج بيوصل للدمج والسبب بيتسمّى «WER عالي».
+    noise_ep = os.path.join(work, 'wired_noise')
+    os.makedirs(os.path.join(noise_ep, 'vo'), exist_ok=True)
+    open(os.path.join(noise_ep, 'lines.txt'), 'w', encoding='utf-8').write(
+        'خفّوا الوزن بالألومنيوم.\n')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                    '-i', 'anoisesrc=color=white:duration=1.8:sample_rate=24000',
+                    '-ac', '1', '-c:a', 'pcm_s16le',
+                    os.path.join(noise_ep, 'vo', 'line_001.wav')], check=True)
+    out3 = os.path.join(work, 'wired_noise_out')
+    os.makedirs(out3, exist_ok=True)
+    code3 = ('import sys; sys.path.insert(0, %r); import add_audio as A; '
+             'print("RESULT", A.voice_qc(%r, "epn", %r))' % (repo, noise_ep, out3))
+    env3 = dict(os.environ, GCE_ROOT='/nonexistent')
+    env3.pop('GCE_VOICE_QC', None)
+    r3 = subprocess.run([sys.executable, '-c', code3], capture_output=True, text=True,
+                        timeout=180, env=env3, cwd=repo)
+    noise_stopped = ('RESULT False' in (r3.stdout or '')
+                     and 'مش كلام' in ((r3.stdout or '') + (r3.stderr or '')))
+    ok = refuses and recorded and caught and noise_stopped
     return {'gate': 'short_audio_wired', 'rejected': ok,
             'refuses': refuses, 'recorded': recorded, 'broken_caught': caught,
-            'why': 'بيرفض ويكتب التخطّي · النسخة المنزوعة مابتكتبش' if ok
-                   else 'رفض %s · تسجيل %s · البايظ اتقفش %s' % (refuses, recorded, caught)}
+            'noise_stopped': noise_stopped,
+            'why': 'بيرفض ويكتب التخطّي · المنزوعة مابتكتبش · الضجيج بيتوقف' if ok
+                   else 'رفض %s · تسجيل %s · البايظ %s · الضجيج %s'
+                        % (refuses, recorded, caught, noise_stopped)}
 
 
 def check_gates_inventory(work):

@@ -199,6 +199,21 @@ def voice_qc(ep, name, out_dir):
             return False
         print("%s: فحص الصوت متخطّى صراحةً (%s) · مسجّل في %s — مفيش دمج" % (name, why, mk))
         return False
+    # فحص «ده كلام؟» قبل أي حاجة: رخيص، وبيمنع نص ساعة تفريغ على ملف ضجيج.
+    # ٣١ ديسمبر: الراوتر رجّع ٤٧ ملف ضجيج من ٦١ — والمسار ده كان هيدمجهم ويسمّي
+    # السبب «WER عالي» بدل «مفيش كلام».
+    vo_gate = os.path.join(HERE, "gates", "check_vo_audio.py")
+    if os.path.exists(vo_gate):
+        g = subprocess.run([sys.executable, vo_gate, ep], capture_output=True, text=True)
+        tail = ((g.stdout or "") + (g.stderr or "")).strip().splitlines()[-1:]
+        if g.returncode != 0:
+            print("%s: %s — مفيش دمج (%s)" % (name, "الصوت مش كلام" if g.returncode == 3
+                                              else "فحص الصوت مش قادر يشتغل",
+                                              " / ".join(tail)))
+            return False
+    else:
+        print("%s: مش لاقي gates/check_vo_audio.py — مفيش دمج من غير فحص كلام" % name)
+        return False
     tool = wer_tool()
     if not tool:
         print("%s: مش لاقي wer.py — مفيش دمج من غير فحص" % name)
