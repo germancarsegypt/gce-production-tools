@@ -57,7 +57,10 @@ def load_terms(extra=None):
         for f in d.get("forbidden", []):
             w = norm(f.get("wrong"))
             if w:
-                forb.append((w, f.get("right") or ""))
+                # العلم `blocking` من القاموس، مش من البوابة: القاموس بيقول
+                # «ده مانع» أو «ده تنبيه». البوابة اللي بتوقف على تنبيه بتحكم
+                # بحاجة غير اللي مكتوبة.
+                forb.append((w, f.get("right") or "", f.get("blocking", True) is not False))
     if extra and os.path.exists(extra):
         try:
             d = json.load(open(extra, encoding="utf-8"))
@@ -84,7 +87,8 @@ def load_terms(extra=None):
             else:
                 terms.setdefault(norm(t.get("term")), t.get("term"))
         for f in d.get("forbidden", []) if isinstance(d, dict) else []:
-            forb.append((norm(f.get("wrong")), f.get("right") or ""))
+            forb.append((norm(f.get("wrong")), f.get("right") or "",
+                         f.get("blocking", True) is not False))
     return terms, forb
 
 
@@ -214,6 +218,7 @@ def main():
             tr2 = {}
     checked = 0
     bad = []
+    warn = []
     near_ok = []
     latin_ok = []
     second_ok = []
@@ -280,9 +285,14 @@ def main():
                 near_ok.append((ln, v, heard, "%.2f (تفريغ)" % score))
                 continue
             bad.append((ln, v, "مش موجود في التفريغ · سمعه: %s" % heard, "%.2f" % score))
-        for w, right in forb:
-            if w and " %s " % w in " %s " % ng:
+        for w, right, blocking in forb:
+            if not w or " %s " % w not in " %s " % ng:
+                continue
+            if blocking:
                 bad.append((ln, w, "شكل ممنوع في التفريغ — الصح: %s" % (right or "؟"), ""))
+            else:
+                # مش مانع: بيتكتب في التقرير عشان يبان إنه اتشاف واتقرر، مش اتفوّت.
+                warn.append((ln, w, right or "؟"))
     if not checked:
         print("FAIL: صفر مصطلح في السكربت — البوابة مش بتعدّي على صفر عنصر")
         return 3
@@ -293,12 +303,14 @@ def main():
     if bad:
         print("FAIL: %d اسم مش متأكد إنه اتقال صح" % len(bad))
         return 1 if strict or True else 0
+    for ln, w, right in warn:
+        print("  ? سطر %d · «%s» — تنبيه، مش مانع (الصح: %s)" % (ln, w, right))
     for ln, term, why in second_ok:
         print("  ? سطر %d · «%s» — %s" % (ln, term, why))
     for ln, term, lat in latin_ok:
         print("  ? سطر %d · «%s» — اتقال لاتيني «%s» (معلن في terms.txt)" % (ln, term, lat))
     for ln, term, heard, sc in near_ok:
-        print("  ? سطر %d · «%s» — نطق بديل: اتسمع «%s» (تشابه %s · مش في الأشكال الممنوعة)"
+        print("  ? سطر %d · «%s» — نطق بديل: اتسمع «%s» (تشابه %s · مش في الممنوع المانع)"
               % (ln, term, heard, sc))
     print("PASS: كل اسم في السكربت اتقال في التفريغ بنفس شكله")
     return 0

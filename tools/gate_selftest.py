@@ -2794,11 +2794,23 @@ def check_names(work):
                            capture_output=True, text=True, timeout=120)
     r_forb = subprocess.run([PY_, gate, forb, '--strict'],
                             capture_output=True, text=True, timeout=120)
+    # شكل ممنوع بـblocking: false = تنبيه مش مانع. القاموس بيقول، والبوابة بتحترم.
+    # ولازم يبان في التقرير: «اتشاف واتقرر» مش «اتفوّت».
+    soft_terms = os.path.join(work, 'terms_soft.json')
+    with open(soft_terms, 'w', encoding='utf-8') as f:
+        json.dump({'terms': ['الردياتير'],
+                   'forbidden': [{'wrong': 'الردياتر', 'right': 'الردياتير',
+                                  'blocking': False}]}, f, ensure_ascii=False)
+    soft = _mk_ep(work, 'nm_soft', {'script.txt': '1|vo|الردياتير بينشف المية\n',
+                                    'vo/transcripts.json': {'1': 'الردياتر بينشف المية'}})
+    r_soft = subprocess.run([PY_, gate, soft, '--terms', soft_terms, '--strict'],
+                            capture_output=True, text=True, timeout=120)
     ok = (r_ok.returncode == 0 and r_bad.returncode == 1
-          and r_forb.returncode == 1 and 'ممنوع' in (r_forb.stdout or ''))
+          and r_forb.returncode == 1 and 'ممنوع' in (r_forb.stdout or '')
+          and r_soft.returncode == 0 and 'تنبيه، مش مانع' in (r_soft.stdout or ''))
     return {'gate': 'names', 'rejected': ok,
-            'why': 'سليم %d · اسم غلط %d · شكل ممنوع %d'
-                   % (r_ok.returncode, r_bad.returncode, r_forb.returncode)}
+            'why': 'سليم %d · اسم غلط %d · شكل ممنوع %d · تنبيه %d'
+                   % (r_ok.returncode, r_bad.returncode, r_forb.returncode, r_soft.returncode)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
