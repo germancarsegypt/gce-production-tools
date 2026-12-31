@@ -18,6 +18,9 @@ jobs:
         run: |
           echo "NPROC=$(nproc)"; grep -m1 'model name' /proc/cpuinfo || true; free -m | head -2
       - name: deps
+        # تنزيل الحزم ممكن يعلّق على شبكة الرانر — من غير سقف بياخد الـ٣٠ دقيقة
+        # بتاعة الـjob كلها ويفشل بسبب مش من الرندر.
+        timeout-minutes: 20
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra tesseract-ocr tesseract-ocr-ara

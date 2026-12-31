@@ -318,8 +318,13 @@ def negative_envelopes(work):
     env = st.run('c-neg', 'ep-x',
                  lambda: {'status': 'ok', 'checks': {'src': False}, 'confidence': 1.0},
                  from_stage='prev', to_stage='source', now=at(0))
-    stage_stops = (not handoff.may_advance(env) and env['status'] == 'blocked'
+    # e78a279: البوابة اللي بترفض من غير ولا سبب بترجع `failed` مش `blocked` —
+    # الحكم اللي مابيقولش ليه عطل في الأداة، واللي بيقرا بيخمّن. الاختبار كان لسه
+    # متوقع `blocked`، فالسلوك الصح هو الأساس والاختبار بيتغيّر مش العكس.
+    stage_stops = (not handoff.may_advance(env) and env['status'] == 'failed'
                    and env.get('invalid') is True
+                   and bool(env.get('reasons'))
+                   and env.get('checks', {}).get('verdict_has_reason') is False
                    and any(r['item_id'] == 'ep-x' for r in handoff.DeadLetter(st_dir).rows()))
     return {'gate': 'negative_envelopes', 'ok': all(c['rejected'] for c in cases) and stage_stops,
             'cases': cases, 'stage_stops_ok_claim': stage_stops,
