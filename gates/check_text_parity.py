@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""تطابق الترقيم: `lines_vo.txt` و`beats.csv` لازم يكونوا نفس عدد السطور.
+"""تطابق النص: الملفات اللي بتبني نفس الحلقة لازم يكونوا نفس النص سطر بسطر.
 
     python3 gates/check_text_parity.py <ep> [--generate]
 
@@ -73,46 +73,75 @@ def _generate_from_beats(ep, bt, lv):
     return "%d سطر (المصدر beats.csv · بصمته %s…)" % (n_max, sha[:12])
 
 
+def _texts(ep):
+    """{اسم الملف: [نص كل سطر]} لكل ملف نص موجود — beats.csv بعمود cap."""
+    out = {}
+    for fn in ("lines_vo.txt", "lines.txt", "lines_final.txt"):
+        p = os.path.join(ep, fn)
+        if not os.path.exists(p):
+            continue
+        raw = open(p, encoding="utf-8").read().split("\n")
+        while raw and not raw[-1].strip():
+            raw.pop()
+        out[fn] = [l.strip() for l in raw if not l.strip().startswith("#")]
+    p = os.path.join(ep, "beats.csv")
+    if os.path.exists(p):
+        rows = list(csv.DictReader(open(p, encoding="utf-8-sig")))
+        if rows and "cap" in (rows[0] or {}):
+            out["beats.csv:cap"] = [(r.get("cap") or "").strip() for r in rows]
+    return out
+
+
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith("-")]
     if not a:
-        print("الاستخدام: check_text_parity.py <ep>")
+        print("الاستخدام: check_text_parity.py <ep> [--generate]")
         return 2
     ep = a[0].rstrip("/")
     name = os.path.basename(ep)
+    gen = "--generate" in sys.argv
     lv = os.path.join(ep, "lines_vo.txt")
     bt = os.path.join(ep, "beats.csv")
-    gen = "--generate" in sys.argv
     if gen and os.path.exists(bt) and not os.path.exists(lv):
-        _g = _generate_from_beats(ep, bt, lv)
-        if _g:
-            print("ولّدت lines_vo.txt من beats.csv: %s" % _g)
-    have = {k: p for k, p in (("lines_vo.txt", lv), ("beats.csv", bt)) if os.path.exists(p)}
-    if not have:
-        print("MISSING_INPUT: مفيش lines_vo.txt ولا beats.csv في %s — مفيش ترقيم يتقارن" % ep)
+        g = _generate_from_beats(ep, bt, lv)
+        if g:
+            print("ولّدت lines_vo.txt من beats.csv: %s" % g)
+    src = _texts(ep)
+    if not src:
+        print("MISSING_INPUT: مفيش نص في أي ملف (lines_vo · lines · lines_final · beats) — "
+              "مفيش ترقيم يتقارن")
         return 2
     bad = []
-    counts = {}
-    for k, p in have.items():
-        n, empt = _count(p)
-        counts[k] = n
+    for k, lines in src.items():
+        empt = [i for i, t in enumerate(lines, 1) if not t]
         if empt:
             bad.append("%s فيه %d سطر فاضي (أولهم سطر %d) — الترقيم مابيتوثقش"
                        % (k, len(empt), empt[0]))
-    if len(have) == 2 and counts["lines_vo.txt"] != counts["beats.csv"]:
-        bad.append("عدم تطابق: lines_vo.txt %d سطر · beats.csv %d سطر — سطر بلا كارت "
-                   "أو كارت بلا سطر" % (counts["lines_vo.txt"], counts["beats.csv"]))
-    print("== تطابق الترقيم: %s — %s" % (name, " · ".join("%s %d" % (k, v) for k, v in counts.items())))
+    names = sorted(src)
+    # **المقارنة نص بسطر، مش عدد بسطر.** عددين متساويين ونصين مختلفين أخطر من عدد
+    # مختلف: العدد المختلف بيبان، والعدد المتساوي بيطمن.
+    if len(names) >= 2:
+        base = names[0]
+        for other in names[1:]:
+            a_l, b_l = src[base], src[other]
+            if len(a_l) != len(b_l):
+                bad.append("%s %d سطر · %s %d سطر — سطر بلا كارت أو كارت بلا سطر"
+                           % (base, len(a_l), other, len(b_l)))
+            for i in range(min(len(a_l), len(b_l))):
+                if a_l[i] != b_l[i]:
+                    bad.append("سطر %d مختلف:\n        %s: %s\n        %s: %s"
+                               % (i + 1, base, a_l[i][:70], other, b_l[i][:70]))
+    print("== تطابق النص: %s — %s"
+          % (name, " · ".join("%s %d" % (k, len(v)) for k, v in sorted(src.items()))))
     if bad:
-        for b in bad:
+        for b in bad[:20]:
             print("  FAIL %s" % b)
-        print("FAIL: %d مشكلة في الترقيم" % len(bad))
+        print("FAIL: %d مشكلة — الملفين مش نفس النص" % len(bad))
         return 3
-    if len(have) == 1:
-        # ملف واحد بس: مفيش تطابق يتقاس. بنقوله — مش بنسميه تطابق.
-        print("PASS (تطابق غير متقاس): ملف نص واحد بس موجود (%s)" % list(have)[0])
+    if len(names) == 1:
+        print("PASS (تطابق غير متقاس): ملف نص واحد بس موجود (%s)" % names[0])
         return 0
-    print("PASS: نفس عدد السطور في الملفين ومفيش سطر فاضي")
+    print("PASS: نفس النص سطر بسطر في %d ملف (%d سطر)" % (len(names), len(src[names[0]])))
     return 0
 
 

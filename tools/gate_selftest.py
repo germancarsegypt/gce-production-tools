@@ -3047,13 +3047,17 @@ def check_text_parity(work):
     gate = os.path.join(HERE, '..', 'gates', 'check_text_parity.py')
     ok_ep = _mk_ep(work, 'tp_ok', {'lines_vo.txt': 'سطر أول\nسطر تاني\n',
                                    'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تاني\n'})
+    # نفس العدد ونص مختلف — أخطر من العدد المختلف، لأن العدد المتساوي بيطمن.
+    textdiff_ep = _mk_ep(work, 'tp_textdiff', {'lines_vo.txt': 'سطر أول\nسطر تاني\n',
+                                               'beats.csv': 'line,cap\n1,سطر أول\n2,سطر مختلف\n'})
     bad_ep = _mk_ep(work, 'tp_bad', {'lines_vo.txt': 'سطر أول\nسطر تاني\n',
                                      'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تاني\n3,سطر تالت\n'})
     blank_ep = _mk_ep(work, 'tp_blank', {'lines_vo.txt': 'سطر أول\n\nسطر تالت\n',
                                          'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تالت\n'})
     empty_ep = _mk_ep(work, 'tp_empty', {'README': 'مفيش نص'})
     r = {}
-    for k, ep in (('ok', ok_ep), ('bad', bad_ep), ('blank', blank_ep), ('empty', empty_ep)):
+    for k, ep in (('ok', ok_ep), ('bad', bad_ep), ('blank', blank_ep), ('empty', empty_ep),
+                  ('textdiff', textdiff_ep)):
         r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
                               timeout=120).returncode
     # والتوليد: beats.csv لوحده → lines_vo.txt ميكانيكيًا، وبعدها التطابق بيتقاس.
@@ -3069,10 +3073,12 @@ def check_text_parity(work):
     subprocess.run([PY_, gate, bad_src, '--generate'], capture_output=True, text=True, timeout=120)
     refused = not os.path.isfile(os.path.join(bad_src, 'lines_vo.txt'))
     ok = (r['ok'] == 0 and r['bad'] == 3 and r['blank'] == 3 and r['empty'] == 2
+          and r['textdiff'] == 3
           and r_gen.returncode == 0 and made and recorded and refused)
     return {'gate': 'text_parity', 'rejected': ok,
-            'why': 'مطابق %d · مختلف %d · سطر فاضي %d · بلا نص %d · ولّد %s · سجّل %s · رفض المصدر البايظ %s'
-                   % (r['ok'], r['bad'], r['blank'], r['empty'], made, recorded, refused)}
+            'why': 'مطابق %d · عدد مختلف %d · نص مختلف %d · سطر فاضي %d · بلا نص %d · ولّد %s · سجّل %s · رفض المصدر البايظ %s'
+                   % (r['ok'], r['bad'], r['textdiff'], r['blank'], r['empty'],
+                      made, recorded, refused)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
