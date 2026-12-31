@@ -3273,6 +3273,38 @@ def check_timing_constants(work):
                    % (rc_none, rc_full, rc_part, rc_nodebt, rc_dead, rc_back)}
 
 
+def check_gate_wiring(work):
+    """بوابة مكتوبة ومحدش بينادي عليها: المسموح ثابت، والزيادة بتفشل.
+
+    السبب: شجرة الإنتاج فيها ٩ بوابات قايمة مش مسمّاة في gate_all — تقرير أخضر
+    وهو مش بيفحصها. الفحص بيمنع الرقم يكبر، مش بيدّعي إنه صفر.
+    """
+    tool = os.path.join(HERE, 'check_gate_wiring.py')
+    root = os.path.join(work, 'wiring')
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(os.path.join(root, 'gates'))
+    io2 = __import__('io')
+    io2.open(os.path.join(root, 'gate_all.py'), 'w', encoding='utf-8').write(
+        'RUN = ["check_a.py"]\n')
+    for name in ('check_a', 'check_b'):
+        io2.open(os.path.join(root, 'gates', name + '.py'), 'w', encoding='utf-8').write(
+            'import sys\nif __name__ == "__main__":\n    sys.exit(0)\n')
+    io2.open(os.path.join(root, 'gates', 'lib.py'), 'w', encoding='utf-8').write('X = 1\n')
+    base = os.path.join(root, 'BASE.txt')
+    rc_none, _ = run([tool, '--tree', root, '--baseline', base])
+    rc_w, _ = run([tool, '--tree', root, '--baseline', base, '--write-baseline',
+                   '--why', 'واحد غير موصول في الاختبار'])
+    rc_ok, _ = run([tool, '--tree', root, '--baseline', base])
+    io2.open(os.path.join(root, 'gates', 'check_c.py'), 'w', encoding='utf-8').write(
+        'import sys\nif __name__ == "__main__":\n    sys.exit(0)\n')
+    rc_grow, _ = run([tool, '--tree', root, '--baseline', base])
+    rc_nowhy, _ = run([tool, '--tree', root, '--baseline', base, '--write-baseline'])
+    ok = (rc_none == 3 and rc_w == 0 and rc_ok == 0 and rc_grow == 3 and rc_nowhy == 1)
+    return {'gate': 'gate_wiring', 'rejected': ok,
+            'why': 'بلا مسموح %d · تسجيل %d · مطابق %d · زيادة %d · بلا سبب %d'
+                   % (rc_none, rc_w, rc_ok, rc_grow, rc_nowhy)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3291,7 +3323,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants, check_gate_wiring]
 
 
 def main():
