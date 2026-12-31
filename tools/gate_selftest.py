@@ -2857,6 +2857,44 @@ def check_lexicon_consistency(work):
                    % (r_ok.returncode, r_bad.returncode, r_miss.returncode)}
 
 
+def check_lexicon_build(work):
+    """المولّد: يبني من المصدر، ويقف لو العمود اللي بيقرا منه ناقص.
+
+    الاختبار: بناء مطابق يعدّي · صف بـblocking مش true/false يترفض (مش يفترض
+    «مانع») · مصدر ناقص يترفض.
+    """
+    tool = os.path.join(HERE, 'lexicon_build.py')
+    REPO_ = os.path.dirname(HERE)
+    ok_dir = os.path.join(work, 'lb_ok')
+    bad_dir = os.path.join(work, 'lb_bad')
+    empty_dir = os.path.join(work, 'lb_empty')
+    for d in (ok_dir, bad_dir):
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, 'terms_master.csv'), 'w', encoding='utf-8').write(
+            'المصطلح,الشكل المشكّل,الحالة,ملاحظة,المعنى,English,المصدر\n'
+            'الموتور,المُوتُور,مؤكد,ملاحظة,,,اختبار\n')
+    open(os.path.join(ok_dir, 'wrong_forms.csv'), 'w', encoding='utf-8').write(
+        'الشكل الغلط,الصح,blocking,ملاحظة,المصدر\nطرمبة,طلمبة,true,,اختبار\n')
+    open(os.path.join(bad_dir, 'wrong_forms.csv'), 'w', encoding='utf-8').write(
+        'الشكل الغلط,الصح,blocking,ملاحظة,المصدر\nطرمبة,طلمبة,,,اختبار\n')
+    os.makedirs(empty_dir, exist_ok=True)
+    out = os.path.join(work, 'lb_out.json')
+    r_ok = subprocess.run([PY_, tool, '--lex-dir', ok_dir, '--out', out],
+                          capture_output=True, text=True, timeout=120)
+    r_chk = subprocess.run([PY_, tool, '--lex-dir', ok_dir, '--out', out, '--check'],
+                           capture_output=True, text=True, timeout=120)
+    r_bad = subprocess.run([PY_, tool, '--lex-dir', bad_dir, '--out', out],
+                           capture_output=True, text=True, timeout=120)
+    r_miss = subprocess.run([PY_, tool, '--lex-dir', empty_dir, '--out', out],
+                            capture_output=True, text=True, timeout=120)
+    ok = (r_ok.returncode == 0 and r_chk.returncode == 0
+          and r_bad.returncode == 2 and 'blocking' in (r_bad.stdout or '')
+          and r_miss.returncode == 2)
+    return {'gate': 'lexicon_build', 'rejected': ok,
+            'why': 'بناء %d · مطابق %d · blocking ناقص %d · مصدر ناقص %d'
+                   % (r_ok.returncode, r_chk.returncode, r_bad.returncode, r_miss.returncode)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -2875,7 +2913,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency]
+          check_lexicon_consistency, check_lexicon_build]
 
 
 def main():
