@@ -39,6 +39,8 @@ MO = os.path.join(REPO, 'gates', 'check_motion.py')
 DIMS = os.path.join(REPO, 'gates', 'check_dims.py')
 BR = os.path.join(REPO, 'gates', 'check_bitrate.py')
 CW = os.path.join(REPO, 'gates', 'check_card_wording.py')
+CBG = os.path.join(REPO, 'gates', 'check_card_bg.py')
+DEN = os.path.join(REPO, 'gates', 'check_density.py')
 # مساعدين بيستخدمهم check_card_wording: check_card_line (تطبيع الكلمات) و
 # srclines (سطور المصادر — التعليق مش سند). اختبارهم من خلال صياغة الكروت.
 HELPERS = ('check_card_line.py', 'srclines.py')
@@ -64,7 +66,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO, DIMS, BR, CW)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO, DIMS, BR, CW, CBG, DEN)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -228,6 +230,75 @@ def main():
                [BR, os.path.join(brd, 'low1080.mp4')], 1, 'الحد 250')
         expect('bitrate: 4K مشبع يرفض بأرضية 1000',
                [BR, os.path.join(brd, 'low4k.mp4')], 1, 'الحد 1000')
+
+        # ---- check_card_bg: كارت على خلفية فاضية = الفيديو بيبان رخيص ----
+        # القياس بالتباين بره بانل النص، مش بالعين. ومقاس مش معروف = ٢ (مش FAIL).
+        try:
+            from PIL import Image as _Im
+            bgd = tempfile.mkdtemp(prefix='cardbg_')
+            made.append(bgd)
+            epb = os.path.join(bgd, 'ep1')
+            assets = os.path.join(bgd, 'gce', 'fline', 'assets', 'ep1')
+            os.makedirs(epb)
+            os.makedirs(assets)
+            _Im.new('RGB', (1200, 1050), (247, 242, 232)).save(os.path.join(assets, 'c01.png'))
+            _noisy = _Im.new('RGB', (1200, 1050), (247, 242, 232))
+            _px = _noisy.load()
+            for _y in list(range(0, 240)) + list(range(810, 1050)):
+                for _x in range(0, 1200, 3):
+                    _v = (_x * 37 + _y * 53) % 256
+                    _px[_x, _y] = (_v, _v, _v)
+            _noisy.save(os.path.join(assets, 'c02.png'))
+            _Im.new('RGB', (800, 600), (10, 10, 10)).save(os.path.join(assets, 'c03.png'))
+
+            def _bg(gid):
+                with open(os.path.join(epb, 'card_texts.csv'), 'w', encoding='utf-8') as f:
+                    f.write('gid,text,closing,line\n%s,سطر,,1\n' % gid)
+            benv = dict(os.environ, GCE_ROOT=os.path.join(bgd, 'gce'))
+            _bg('c01')
+            expect('card_bg: كارت على خلفية فاضية يرفض', [CBG, epb], 3, 'خلفية فاضية', env=benv)
+            _bg('c02')
+            expect('card_bg: كارت وراه صورة يعدّي', [CBG, epb], 0, 'PASS', env=benv)
+            _bg('c03')
+            expect('card_bg: مقاس مش معروف = مش قادر أقيس', [CBG, epb], 2, 'MISSING_INPUT', env=benv)
+            _bg('c99')
+            expect('card_bg: صورة غايبة = مش قادر أقيس', [CBG, epb], 2, 'MISSING_INPUT', env=benv)
+        except ImportError:
+            rows.append({'case': 'card_bg: (PIL مش متسطّب)', 'want_rc': '-', 'rc': '-',
+                         'want_text': '', 'got': '', 'ok': True})
+
+        # ---- check_density: نسبة البكسلات + عنصر فعلي في نافذة الصورة ----
+        # الشرطين مستقلين: أرضية + نص من غير نافذة صورة بتعدّي النسبة وتفشل العنصر.
+        try:
+            from PIL import Image as _Im2, ImageDraw as _Dr
+            dend = tempfile.mkdtemp(prefix='dens_')
+            made.append(dend)
+            _w0, _h0 = 1920, 1080
+            _g = _Im2.new('RGB', (_w0, _h0), (40, 40, 44))
+            _d = _Dr.Draw(_g)
+            for _i in range(6):
+                _d.rectangle([80, 180 + _i * 110, 700, 240 + _i * 110], fill=(240, 238, 232))
+            _gp = _g.load()
+            for _y in range(141, 1062):
+                for _x in range(822, 1872):
+                    _v = (_x * 37 + _y * 53) % 150 + 95
+                    _gp[_x, _y] = (_v, _v, _v)
+            _g.save(os.path.join(dend, 'good.png'))
+            _Im2.new('RGB', (_w0, _h0), (40, 40, 44)).save(os.path.join(dend, 'empty.png'))
+            _t = _Im2.new('RGB', (_w0, _h0), (40, 40, 44))
+            _d2 = _Dr.Draw(_t)
+            for _i in range(6):
+                _d2.rectangle([80, 180 + _i * 110, 700, 240 + _i * 110], fill=(240, 238, 232))
+            _t.save(os.path.join(dend, 'textonly.png'))
+            expect('density: فريم مصمم يعدّي',
+                   [DEN, os.path.join(dend, 'good.png')], 0, 'PASS')
+            expect('density: فريم فاضي يرفض',
+                   [DEN, os.path.join(dend, 'empty.png')], 1, 'FAIL')
+            expect('density: أرضية ونص بلا نافذة صورة يرفض',
+                   [DEN, os.path.join(dend, 'textonly.png')], 1, 'نافذة الصورة')
+        except ImportError:
+            rows.append({'case': 'density: (PIL/numpy مش متسطّب)', 'want_rc': '-', 'rc': '-',
+                         'want_text': '', 'got': '', 'ok': True})
 
         # ---- check_card_wording: كل كلمة محتوى في الكارت في نص الحلقة ----
         cwd = tempfile.mkdtemp(prefix='wording_')

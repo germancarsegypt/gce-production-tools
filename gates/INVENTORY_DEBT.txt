@@ -3,13 +3,11 @@
 check_attribution.py
 check_audio.py
 check_av_sync.py
-check_card_bg.py
 check_card_frames.py
 check_card_img.py
 check_card_map.py
 check_chain.py
 check_claims.py
-check_density.py
 check_hook.py
 check_hook_visual.py
 check_label_bounds.py
