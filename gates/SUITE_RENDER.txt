@@ -12,6 +12,11 @@
 #      نفسها · check_suitability (بوابة توجيه مش حاجز) · sources_fetch (سحب مرة واحدة).
 #   ٢) شريحة GATE_SLICE بتقطّع القايمة دي نفسها لأكتر من رن.
 #
+# check_price_import: قاعدتين من قواعد القناة (مفيش أسعار · مفيش كلام استيراد
+# وجمارك وتوكيل) على نص السكربت. كانت متجرّبة وليها اختبار سلبي، ومش مربوطة
+# بأي مشغّل — يعني حماية موجودة ومش شغالة. أرخص بوابة على النص، فبتوقف الحلقة
+# قبل أي قياس غالي. (مش في prepublish_gate: هناك مفيش سكربت، فيه عنوان ووصف.)
+check_price_import.py | {ep} | always
 check_dims.py | {video} {dims} | always
 check_audio.py | {video} --min-db -45 | always
 check_av_sync.py | {video} --tol 0.1 --ep {ep} | always
