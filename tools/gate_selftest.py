@@ -3038,6 +3038,30 @@ def check_numbers_source(work):
             'why': 'rc=%d · %s' % (r.returncode, out.strip().splitlines()[-1][:80] if out.strip() else '')}
 
 
+def check_text_parity(work):
+    """الترقيم: ملفين بنفس العدد يعدّي · عددين مختلفين يفشل · سطر فاضي يفشل.
+
+    الحلقة بتتنشر بصوت من ملف وترقيم من ملف تاني. اختلاف العدد = المشاهد بيشوف
+    كارت وهو بيسمع سطر تاني، ومحدش بيلاحظ لأن كل ملف لوحده سليم.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'check_text_parity.py')
+    ok_ep = _mk_ep(work, 'tp_ok', {'lines_vo.txt': 'سطر أول\nسطر تاني\n',
+                                   'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تاني\n'})
+    bad_ep = _mk_ep(work, 'tp_bad', {'lines_vo.txt': 'سطر أول\nسطر تاني\n',
+                                     'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تاني\n3,سطر تالت\n'})
+    blank_ep = _mk_ep(work, 'tp_blank', {'lines_vo.txt': 'سطر أول\n\nسطر تالت\n',
+                                         'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تالت\n'})
+    empty_ep = _mk_ep(work, 'tp_empty', {'README': 'مفيش نص'})
+    r = {}
+    for k, ep in (('ok', ok_ep), ('bad', bad_ep), ('blank', blank_ep), ('empty', empty_ep)):
+        r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
+                              timeout=120).returncode
+    ok = r['ok'] == 0 and r['bad'] == 3 and r['blank'] == 3 and r['empty'] == 2
+    return {'gate': 'text_parity', 'rejected': ok,
+            'why': 'مطابق %d · مختلف %d · سطر فاضي %d · بلا نص %d'
+                   % (r['ok'], r['bad'], r['blank'], r['empty'])}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3056,7 +3080,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity]
 
 
 def main():
