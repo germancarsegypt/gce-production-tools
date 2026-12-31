@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-"""رندر حلقة من مجلد: cards.csv + lines.txt + vo/ (wav + durations.csv).
+"""رندر حلقة من مجلد: cards.csv + lines.txt + vo/ (manifest.json أو durations.csv).
 
     python3 render30.py queue/ep24
+
+مصدر الصوت والمدة: vo/manifest.json (ملف + بصمة + مدة) · وإلا vo/durations.csv
+بتحذير مطبوع. التفاصيل في RULES 83 و84.
 """
 import csv
 import json
