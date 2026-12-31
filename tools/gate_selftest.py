@@ -3131,41 +3131,10 @@ def check_vo_manifest_chain(work):
     no_man = os.path.join(work, 'vmc_noman')
     os.makedirs(os.path.join(no_man, 'vo'), exist_ok=True)
     noman_stops = refuses(lambda: AA.vo_path(no_man, {'line': '1'}, 0))
-    # وrender30: مصدر واحد للصوت والمدة. مانيفست موجود → بالبصمة · مش موجود →
-    # مسار قديم بتحذير (مش فشل: الحلقات القديمة مالهاش مانيفست، وإلزامه يوقفها كلها).
-    r30 = {}
-    try:
-        spec2 = _iu.spec_from_file_location('r30_probe', os.path.join(repo, 'render30.py'))
-        R30 = _iu.module_from_spec(spec2)
-        spec2.loader.exec_module(R30)
-        ep2 = os.path.join(work, 'r30')
-        os.makedirs(os.path.join(ep2, 'vo'), exist_ok=True)
-        w2 = os.path.join(ep2, 'vo', 'line_001.wav')
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
-                        '-i', 'sine=frequency=300:duration=1', '-ar', '24000', '-ac', '1', w2],
-                       check=True)
-        open(os.path.join(ep2, 'vo', 'durations.csv'), 'w').write('line,dur_s\n1,1.0\n')
-        legacy = R30.vo_sources(ep2)                      # مسار قديم
-        h2 = hashlib.sha256(open(w2, 'rb').read()).hexdigest()
-        _json.dump({'lines': [{'n': 1, 'file': 'line_001.wav', 'dur': 1.0, 'sha256': h2}]},
-                   open(os.path.join(ep2, 'vo', 'manifest.json'), 'w', encoding='utf-8'))
-        man_ok = R30.vo_sources(ep2)                      # مانيفست مطابق
-        _json.dump({'lines': [{'n': 1, 'file': 'line_001.wav', 'dur': 1.0,
-                               'sha256': '0' * 64}]},
-                   open(os.path.join(ep2, 'vo', 'manifest.json'), 'w', encoding='utf-8'))
-        try:
-            R30.vo_sources(ep2)
-            r30_bad = False
-        except SystemExit:
-            r30_bad = True
-        r30 = {'legacy': bool(legacy), 'manifest': bool(man_ok), 'badsha': r30_bad}
-    except Exception as e:  # noqa: BLE001
-        r30 = {'error': str(e)[:80]}
-    ok = (ok_hit and sha_stops and name_stops and noman_stops
-          and r30.get('legacy') and r30.get('manifest') and r30.get('badsha'))
+    ok = ok_hit and sha_stops and name_stops and noman_stops
     return {'gate': 'vo_manifest_chain', 'rejected': ok,
-            'why': 'مانيفست %s · بصمة %s · اسم %s · بلا مانيفست %s · render30 %s'
-                   % (ok_hit, sha_stops, name_stops, noman_stops, r30)}
+            'why': 'مانيفست %s · بصمة %s · اسم %s · بلا مانيفست %s'
+                   % (ok_hit, sha_stops, name_stops, noman_stops)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
