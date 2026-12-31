@@ -1,0 +1,48 @@
+# ترتيب بوابات الرندر — داتا، مش كود.
+#
+# الملف ده بيوصّف الترتيب اللي `tools/gate_all.py` بينفذه. المشغّل بيقراه وينفّذ،
+# ومابيحملش ترتيب تاني جوّاه. أي تعديل في الترتيب بيبان هنا في git.
+#
+# الشكل:  الاسم | الوسائط | الشرط
+#   الوسائط: {video} {ep} {dims} {density} {script} {card_frames} — بتتبدّل وقت التشغيل
+#   الشرط:   always · unless_pixel_na · if_script · if_card_frames
+#
+# حاجتين **بره** الملف عن قصد، لأنهم مش بوابات على الحلقة:
+#   ١) مقدمة المشغّل: files_exist (مدخل ناقص = الطقم كله يقف) · اختبارات البوابات
+#      نفسها · check_suitability (بوابة توجيه مش حاجز) · sources_fetch (سحب مرة واحدة).
+#   ٢) شريحة GATE_SLICE بتقطّع القايمة دي نفسها لأكتر من رن.
+#
+check_dims.py | {video} {dims} | always
+check_audio.py | {video} --min-db -45 | always
+check_av_sync.py | {video} --tol 0.1 --ep {ep} | always
+check_master_dur.py | {ep} {video} | always
+check_vo_match.py | {ep} --strict | always
+check_bitrate.py | {video} | always
+check_density.py | {density} | always
+check_motion.py | {video} {ep} | always
+check_safe_margin.py | {ep} --strict | always
+check_latin.py | {ep} --strict | always
+check_units.py | {ep} --strict | always
+check_numbers_source.py | {ep} --strict | always
+check_card_bg.py | {ep} | always
+check_card_zoom.py | {ep} | always
+check_text_overlap.py | {ep} {video} | always
+check_wrap.py | {ep} | always
+check_label_bounds.py | {ep} | always
+check_card_img.py | {ep} {video} | always
+check_removed.py | {ep} --strict | always
+check_script_numbers.py | {ep} | always
+check_transcript_fresh.py | {ep} | always
+check_zoom.py | {ep} | always
+check_photos.py | {ep} --strict | always
+check_number_pixels.py | {ep} --strict | unless_pixel_na
+source_gate.py | --ep {ep} | always
+check_names.py | {ep} | always
+check_vo_manifest.py | {ep} | always
+check_card_wording.py | {ep} | always
+check_speech_rate.py | {ep} | always
+check_hook.py | {ep} | always
+check_hook_visual.py | {video} | always
+check_card_line.py | {ep} {script} --strict | if_script
+check_claims.py | {ep} --strict | always
+check_card_frames.py | {card_frames} | if_card_frames

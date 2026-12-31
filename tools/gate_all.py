@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-"""gate_all.py — يشغّل كل بوابات gates/ على فيديو خارج ويفشل بصوت عالي.
+"""gate_all.py — يشغّل بوابات الرندر على حلقة وفيديو، ويفشل بصوت عالي.
+
+الترتيب **مش هنا**: في `gates/SUITE_RENDER.txt`. المشغّل بيقرا الملف وينفّذ،
+فالترتيب داتا في git يتقرا لوحدها، مش سطر مستخبي في سكربت.
 
     python3 gate_all.py <مجلد الحلقة> <ملف الفيديو>
+    python3 gate_all.py <مجلد الحلقة> <ملف الفيديو> --print-plan   # الترتيب بس
 """
 import os
 import re
@@ -61,6 +65,45 @@ def _dims_for(ep):
         return None
     print("FAIL: سلوت %02d:00 مش في قاعدة السلوتات (٠٩ · ١٣ · ١٦ · ١٩ · ٢١)" % h, flush=True)
     return ["--w", "0", "--h", "0"]
+
+
+SUITE = os.path.join(GATES, "SUITE_RENDER.txt")
+
+
+def load_suite(ep, video, dims, script, card_frames, pixel_na):
+    """الترتيب من `gates/SUITE_RENDER.txt` — المشغّل بيقرا، مابيحملش ترتيب تاني.
+
+    الوسائط بتتبدّل من الحلقة والفيديو، والشرط بيقول البوابة تتحط ولا لأ.
+    الترتيب ده هو الترتيب اللي كان مكتوب في الكود قبل كده بالحرف — الملف بيوصّف
+    الواقع مش بيغيّره.
+    """
+    if not os.path.exists(SUITE):
+        print("MISSING_INPUT: مفيش %s — مفيش ترتيب يتنفّذ" % SUITE, file=sys.stderr)
+        raise SystemExit(2)
+    vals = {"{video}": video, "{ep}": ep, "{density}": density_frames(video),
+            "{script}": script or "", "{card_frames}": card_frames or ""}
+    plan = []
+    for raw in open(SUITE, encoding="utf-8"):
+        line = raw.split("#")[0].strip()
+        if not line:
+            continue
+        parts = [x.strip() for x in line.split("|")]
+        name = parts[0]
+        args_s = parts[1] if len(parts) > 1 else ""
+        when = parts[2] if len(parts) > 2 else "always"
+        if when == "unless_pixel_na" and pixel_na:
+            continue
+        if when == "if_script" and not script:
+            continue
+        if when == "if_card_frames" and not card_frames:
+            continue
+        args = [a for a in args_s.split(" ") if a]
+        args = [vals.get(a, a) for a in args]
+        if name == "check_dims.py" and not dims:
+            plan.append((name, None))      # من غير سلوت مفيش نوع ملف — MISSING
+            continue
+        plan.append((name, args))
+    return plan
 
 
 def run(name, args):
@@ -149,6 +192,20 @@ def run_selftests():
 
 def main(ep, video):
     ep = ep.rstrip("/")
+    if "--print-plan" in sys.argv:
+        # الترتيب بس، من غير تشغيل: عشان يتقارن باللي كان في الكود قبل النقل.
+        script = None
+        for c in (os.path.join(ep, "script.txt"),
+                  os.path.join(REPO, "fline", os.path.basename(ep), "script.txt")):
+            if os.path.exists(c):
+                script = c
+                break
+        cf = os.path.join(ep, "card_frames.json")
+        for n, ar in load_suite(ep, video, _dims_for(ep), script,
+                                cf if os.path.exists(cf) else "",
+                                os.path.exists(os.path.join(ep, "pixel_gate_na.txt"))):
+            print("%-26s %s" % (n, " ".join(ar) if ar else "MISSING_INPUT"))
+        return 0
     # بوابة الملفات أول خطوة: مدخل ناقص = الطقم كله يقف ويقول السبب،
     # بدل ما يشتغل ٤٨ ثانية ويطلّع فشل في بوابات مالهاش مدخل أصلًا.
     _skip_fe = "--skip-files" in sys.argv
@@ -185,44 +242,13 @@ def main(ep, video):
 
     _na_pixels = ""
     _dims = _dims_for(ep)
-    plan = [
-        ("check_dims.py", ([video] + _dims) if _dims else None),
-        ("check_audio.py", [video, "--min-db", "-45"]),
-        ("check_av_sync.py", [video, "--tol", "0.1", "--ep", ep]),
-        ("check_master_dur.py", [ep, video]),
-        ("check_vo_match.py", [ep, "--strict"]),
-        ("check_bitrate.py", [video]),
-        ("check_density.py", [density_frames(video)]),
-        ("check_motion.py", [video, ep]),
-        ("check_safe_margin.py", [ep, "--strict"]),
-        ("check_latin.py", [ep, "--strict"]),
-        ("check_units.py", [ep, "--strict"]),
-        ("check_numbers_source.py", [ep, "--strict"]),
-        ("check_card_bg.py", [ep]),
-        ("check_card_zoom.py", [ep]),   # الكارت كامل ومتوسّط: الزووم مابيقصّش محتواه
-        ("check_text_overlap.py", [ep, video]),   # ممنوع نص على نص — عيب ep40 ٢٩/١٢
-        ("check_wrap.py", [ep]),           # تقسيم الكابشن: مفيش كلمة يتيمة ولا سطر بحرف جر
-        ("check_label_bounds.py", [ep]),   # تسميات الرسمة: مش على عنصر · جوه الإطار · تباين كفاية
-        ("check_card_img.py", [ep, video]),   # البوابة بتقيس الفريم المرندر مش ملف المصدر (قرار الأب ٣١/١٢)
-        ("check_removed.py", [ep, "--strict"]),
-        # بوابات كانت مركونة بره الطقم: بتتطور ومحدش بيشغّلها.
-        ("check_script_numbers.py", [ep]),
-        ("check_transcript_fresh.py", [ep]),
-        ("check_zoom.py", [ep]),  # SKIP لو مفيش shots.csv
-        ("check_photos.py", [ep, "--strict"]),
-        ("check_number_pixels.py", [ep, "--strict"]),
-        ("source_gate.py", ["--ep", ep]),   # بوابة خط جيت هاب (النسخة الوحيدة) — مفيش مقارنة نصية، المراجعة اليدوية شغلي
-        ("check_names.py", [ep]),
-        ("check_vo_manifest.py", [ep]),
-        ("check_card_wording.py", [ep]),
-        ("check_speech_rate.py", [ep]),   # معدل الكلمة/ثانية — تحقق من غير تفريغ (قرار ٣١/١٢)
-        # تشخيص مش بوابة: التفريغ الآلي على عربي مصري مش دقيق كفاية يحكم
-        # (١٩ من ٢٤ سطر «محتاج سمع»). بيفضل ينبّه في التقرير، ومابيدخلش عدّاد
-        # PASS/FAIL ومابيمنعش نشر لوحده (قرار الأب ٣١/١٢). البوابة الحقيقية على
-        # الصوت هي check_speech_rate.
-        ("check_hook.py", [ep]),
-        ("check_hook_visual.py", [video]),   # ٣ أحداث بصرية في أول ٣ ث من الفيديو نفسه
-    ]
+    _declared_cf = cf if os.path.exists(cf) else ""
+    plan = load_suite(ep, video, _dims, script, _declared_cf,
+                      os.path.exists(os.path.join(ep, "pixel_gate_na.txt")))
+    if "--print-plan" in sys.argv:
+        for n, ar in plan:
+            print("%-26s %s" % (n, " ".join(ar) if ar else "MISSING_INPUT"))
+        return 0
     # شريحة اختيارية: كل البوابات بتشتغل، بس على أكتر من رن (الخط أطول من سقف
     # الرن الواحد). GATE_SLICE=0:14 — والنتيجة النهائية = مجموع الشرائح.
     _sl = os.environ.get("GATE_SLICE", "").strip()
