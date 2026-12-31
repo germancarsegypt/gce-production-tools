@@ -2783,13 +2783,22 @@ def check_names(work):
                                   'vo/transcripts.json': {'1': 'بوجيه جديد والموتور صافي'}})
     bad = _mk_ep(work, 'nm_bad', {'script.txt': '1|vo|بوجيه جديد والموتور صافي\n',
                                   'vo/transcripts.json': {'1': 'حاجة جديدة والموتور صافي'}})
+    # الشكل الممنوع بيكسب التشابه: «الطرمبة» ممنوعة في القاموس وهي قريبة جدًا من
+    # «الطلمبة» (تشابه عالي). القايمة المكتوبة هي الحكم، والتشابه تنبيه.
+    forb = _mk_ep(work, 'nm_forb', {'script.txt': '1|vo|الردياتير بينشف المية\n',
+                                    'terms.txt': 'BMW — BMW\n',
+                                    'vo/transcripts.json': {'1': 'الرادياتير بينشف المية'}})
     r_ok = subprocess.run([PY_, gate, good, '--terms', terms, '--strict'],
                           capture_output=True, text=True, timeout=120)
     r_bad = subprocess.run([PY_, gate, bad, '--terms', terms, '--strict'],
                            capture_output=True, text=True, timeout=120)
-    ok = r_ok.returncode == 0 and r_bad.returncode == 1
+    r_forb = subprocess.run([PY_, gate, forb, '--strict'],
+                            capture_output=True, text=True, timeout=120)
+    ok = (r_ok.returncode == 0 and r_bad.returncode == 1
+          and r_forb.returncode == 1 and 'ممنوع' in (r_forb.stdout or ''))
     return {'gate': 'names', 'rejected': ok,
-            'why': 'سليم %d · اسم غلط %d' % (r_ok.returncode, r_bad.returncode)}
+            'why': 'سليم %d · اسم غلط %d · شكل ممنوع %d'
+                   % (r_ok.returncode, r_bad.returncode, r_forb.returncode)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
