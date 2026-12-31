@@ -3182,6 +3182,45 @@ def check_dup_modules(work):
                    % (rc_undeclared, rc_diverged, rc_fix, rc_clean, same_after, rc_init)}
 
 
+def check_beats_unify(work):
+    """توحيد شكل `beats.csv`: الشكل القديم يتكتب فيه الفاصل بنفس قيمته، والصفر يفضل صفر.
+
+    السبب: `float(b.get("gap_after") or GAP)` بتخلي الغياب والصفر حاجة واحدة.
+    التوحيد بيكتب القيمة اللي الكود بينفّذها، فالسلوك ما بيتغيّرش — والفحص لازم
+    يثبت إنه ما بيتغيّرش، مش بس إن الأمر بيرجع 0.
+    """
+    tool = os.path.join(HERE, 'beats_unify.py')
+    old = os.path.join(work, 'beats_old.csv')
+    io2 = __import__('io')
+    io2.open(old, 'w', encoding='utf-8').write(
+        'line,dur_s,cap,gid\n1,2.0,اول,c01\n2,3.0,تاني,c02\n')
+    rc_old, _ = run([tool, old])
+    rc_write, _ = run([tool, old, '--write'])
+    rc_after, _ = run([tool, old])
+    rows = list(csv.DictReader(io2.open(old, encoding='utf-8-sig')))
+    vals = [r.get('gap_after') for r in rows]
+    cells_kept = ([r.get('cap') for r in rows] == ['اول', 'تاني']
+                  and [r.get('dur_s') for r in rows] == ['2.0', '3.0'])
+    zero = os.path.join(work, 'beats_zero.csv')
+    io2.open(zero, 'w', encoding='utf-8').write(
+        'line,dur_s,gap_after\n1,2.0,0\n2,3.0,0.60\n')
+    rc_zero, _ = run([tool, zero])
+    zrows = list(csv.DictReader(io2.open(zero, encoding='utf-8-sig')))
+    zero_kept = (zrows[0].get('gap_after') or '').strip() in ('0', '0.0')
+    empty = os.path.join(work, 'beats_empty.csv')
+    io2.open(empty, 'w', encoding='utf-8').write(
+        'line,dur_s,gap_after\n1,2.0,\n2,3.0,0.60\n')
+    rc_empty, _ = run([tool, empty])
+    ok = (rc_old == 3 and rc_write == 0 and rc_after == 0
+          and vals == ['0.60', '0.60'] and cells_kept
+          and rc_zero == 0 and zero_kept and rc_empty == 3)
+    return {'gate': 'beats_unify', 'rejected': ok,
+            'why': 'قديم %d · كتابة %d · بعدها %d · القيم %s · باقي الخلايا %s · '
+                   'صفر %d/%s · فاضي %d'
+                   % (rc_old, rc_write, rc_after, vals, cells_kept,
+                      rc_zero, zero_kept, rc_empty)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3200,7 +3239,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify]
 
 
 def main():
