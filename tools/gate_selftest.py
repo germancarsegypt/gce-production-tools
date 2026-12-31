@@ -3081,6 +3081,62 @@ def check_text_parity(work):
                       made, recorded, refused)}
 
 
+def check_vo_manifest_chain(work):
+    """سلسلة المانيفست: الصوت بيتاخد من المانيفست بس، ومفيش بحث بالاسم.
+
+    الحادثة: `vo_path` كان بيدوّر على الواف بالاسم لو السطر مش في المانيفست —
+    بيلاقي ملف سليم الاسم وغلط المحتوى ويمرّره للتركيب. الاختبار بيقيس التلاتة:
+    سطر في المانيفست وبصمته صح يعدّي · بصمة مختلفة توقف · سطر مش في المانيفست
+    يوقف (مش يدوّر بالاسم).
+    """
+    import hashlib
+    import importlib.util as _iu
+    import json as _json
+    repo = os.path.dirname(HERE)
+    spec = _iu.spec_from_file_location('aa_probe', os.path.join(repo, 'add_audio.py'))
+    try:
+        AA = _iu.module_from_spec(spec)
+        spec.loader.exec_module(AA)
+    except Exception as e:  # noqa: BLE001
+        return {'gate': 'vo_manifest_chain', 'rejected': False, 'why': 'add_audio مش محمّل: %s' % str(e)[:80]}
+    ep = os.path.join(work, 'vmc')
+    os.makedirs(os.path.join(ep, 'vo'), exist_ok=True)
+    wav = os.path.join(ep, 'vo', 'line_001.wav')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                    '-i', 'sine=frequency=300:duration=1', '-ar', '24000', '-ac', '1', wav],
+                   check=True)
+    good_sha = hashlib.sha256(open(wav, 'rb').read()).hexdigest()
+
+    def write_manifest(sha):
+        _json.dump({'lines': [{'n': 1, 'file': 'line_001.wav', 'sha256': sha}]},
+                   open(os.path.join(ep, 'vo', 'manifest.json'), 'w', encoding='utf-8'))
+
+    def refuses(fn):
+        try:
+            fn()
+            return False
+        except SystemExit:
+            return True
+
+    write_manifest(good_sha)
+    ok_hit = AA.vo_path(ep, {'line': '1'}, 0) == wav
+    write_manifest('0' * 64)
+    sha_stops = refuses(lambda: AA.vo_path(ep, {'line': '1'}, 0))
+    write_manifest(good_sha)
+    # سطر ٢: ملف بالاسم موجود في المجلد، ومش في المانيفست — ممنوع ياخده
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                    '-i', 'sine=frequency=400:duration=1', '-ar', '24000', '-ac', '1',
+                    os.path.join(ep, 'vo', 'line_002.wav')], check=True)
+    name_stops = refuses(lambda: AA.vo_path(ep, {'line': '2'}, 1))
+    no_man = os.path.join(work, 'vmc_noman')
+    os.makedirs(os.path.join(no_man, 'vo'), exist_ok=True)
+    noman_stops = refuses(lambda: AA.vo_path(no_man, {'line': '1'}, 0))
+    ok = ok_hit and sha_stops and name_stops and noman_stops
+    return {'gate': 'vo_manifest_chain', 'rejected': ok,
+            'why': 'مانيفست %s · بصمة %s · اسم %s · بلا مانيفست %s'
+                   % (ok_hit, sha_stops, name_stops, noman_stops)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3099,7 +3155,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain]
 
 
 def main():

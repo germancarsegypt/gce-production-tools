@@ -65,38 +65,30 @@ def _sha(path):
 
 
 def vo_path(ep, b, i, vmap=None):
-    d = os.path.join(ep, "vo")
-    vmap = vmap or {}
-    cands = []
-    # ١) المانيفست الأول: بيمسك الإزاحة قبل ما الصوت يتركّب على الكارت الغلط
+    """ملف الصوت للسطر — **من المانيفست بس**. مفيش بحث بالاسم على مجلد الصوت.
+
+    البحث بالاسم كان بيلاقي ملف سليم الاسم وغلط المحتوى، ويمرّره للتركيب: الصوت
+    بيتحط على الكارت الغلط ومحدش يعرف. المانيفست هو اللي بيقول أي ملف لأي سطر،
+    وبصمته هي اللي بتثبت إن المحتوى هو المحتوى.
+    """
     man = manifest_map(ep)
+    if not man:
+        raise SystemExit("مفيش vo/manifest.json في %s — الصوت مش موثّق، ومفيش تركيب" % ep)
     try:
         _ln = int((b.get("line") or str(i + 1)).strip())
-    except ValueError:
+    except (TypeError, ValueError):
         _ln = None
-    if _ln and _ln in man and man[_ln][0]:
-        f = os.path.join(d, man[_ln][0])
-        if os.path.exists(f):
-            want = man[_ln][1]
-            if want and _sha(f) != want:
-                raise SystemExit("الواف %s بصمته مش مطابقة للمانيفست — وقفت قبل التركيب" % f)
-            return f
-    v = (b.get("vo") or "").strip()
-    if not v:
-        v = (vmap.get(int(b["line"])) if str(b.get("line", "")).isdigit() else "") or ""
-    if v:
-        cands.append(os.path.join(d, v if v.endswith(".wav") else v + ".wav"))
-    ln = (b.get("line") or str(i + 1)).strip()
-    _nm = os.path.basename(ep.rstrip("/"))
-    # الاسم الموحّد: ep<رقم الحلقة>_l<رقم السطر>.wav (نفس اللي render_v6 بيدوّر عليه)
-    _num = "".join(ch for ch in _nm if ch.isdigit())
-    cands += [os.path.join(d, "ep%s_l%02d.wav" % (_num, int(ln))),
-              os.path.join(d, "%02d.wav" % int(ln)), os.path.join(d, "%s.wav" % ln),
-              os.path.join(d, "%s_l%02d.wav" % (_nm, int(ln)))]
-    for c in cands:
-        if os.path.exists(c):
-            return c
-    return None
+    if not _ln or _ln not in man:
+        raise SystemExit("سطر %s مالوش مدخل في المانيفست — مفيش تركيب بملف بالاسم" % (b.get("line") or i + 1))
+    name, want = man[_ln]
+    if not name:
+        raise SystemExit("سطر %d في المانيفست بلا اسم ملف" % _ln)
+    f = os.path.join(ep, "vo", name)
+    if not os.path.exists(f):
+        raise SystemExit("المانيفست بيقول %s وسطر %d — الملف مش موجود" % (name, _ln))
+    if want and _sha(f) != want:
+        raise SystemExit("الواف %s بصمته مش مطابقة للمانيفست — وقفت قبل التركيب" % f)
+    return f
 
 
 def dur_of(p):
