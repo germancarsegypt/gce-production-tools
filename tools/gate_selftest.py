@@ -2805,12 +2805,56 @@ def check_names(work):
                                     'vo/transcripts.json': {'1': 'الردياتر بينشف المية'}})
     r_soft = subprocess.run([PY_, gate, soft, '--terms', soft_terms, '--strict'],
                             capture_output=True, text=True, timeout=120)
+    # سكربت نص عادي: سطر لكل جملة، من غير أرقام ومن غير |. البوابة كانت بتقول
+    # «مفيش script.txt» والملف موجود — والخط صلّحها قبل كده ورجعت تاني.
+    plain = _mk_ep(work, 'nm_plain', {'script.txt': 'الردياتير بينشف المية\nالموتور بيسخن\n',
+                                      'terms.txt': 'BMW — BMW\n',
+                                      'vo/transcripts.json': {'1': 'الردياتير بينشف المية',
+                                                              '2': 'الموتور بيسخن'}})
+    r_plain = subprocess.run([PY_, gate, plain, '--strict'],
+                             capture_output=True, text=True, timeout=120)
     ok = (r_ok.returncode == 0 and r_bad.returncode == 1
           and r_forb.returncode == 1 and 'ممنوع' in (r_forb.stdout or '')
-          and r_soft.returncode == 0 and 'تنبيه، مش مانع' in (r_soft.stdout or ''))
+          and r_soft.returncode == 0 and 'تنبيه، مش مانع' in (r_soft.stdout or '')
+          and r_plain.returncode == 0 and '2 سطر' in (r_plain.stdout or ''))
     return {'gate': 'names', 'rejected': ok,
-            'why': 'سليم %d · اسم غلط %d · شكل ممنوع %d · تنبيه %d'
-                   % (r_ok.returncode, r_bad.returncode, r_forb.returncode, r_soft.returncode)}
+            'why': 'سليم %d · اسم غلط %d · شكل ممنوع %d · تنبيه %d · نص عادي %d'
+                   % (r_ok.returncode, r_bad.returncode, r_forb.returncode,
+                      r_soft.returncode, r_plain.returncode)}
+
+
+def check_lexicon_consistency(work):
+    """القاموس المتولّد ومصدره: أول ما يختلفوا، البوابة بتقرا قاموس تاني.
+
+    الاختبار: نسخة مطابقة تعدّي · مصطلح اتغيّر في الـCSV يترفض · ملف ناقص يترفض.
+    """
+    tool = os.path.join(HERE, 'lexicon_consistency.py')
+    REPO_ = os.path.dirname(HERE)
+    good = os.path.join(work, 'lx_ok')
+    bad = os.path.join(work, 'lx_bad')
+    empty = os.path.join(work, 'lx_empty')
+    for d in (good, bad, empty):
+        os.makedirs(os.path.join(d, 'lexicon'), exist_ok=True)
+    import shutil as _sh
+    for d in (good, bad):
+        _sh.copy(os.path.join(REPO_, 'lexicon_ar.json'), os.path.join(d, 'lexicon_ar.json'))
+        _sh.copy(os.path.join(REPO_, 'lexicon', 'terms_master.csv'),
+                 os.path.join(d, 'lexicon', 'terms_master.csv'))
+        _sh.copy(os.path.join(REPO_, 'lexicon', 'wrong_forms.csv'),
+                 os.path.join(d, 'lexicon', 'wrong_forms.csv'))
+    # البايظ: صف زيادة في الـCSV مش موجود في الـJSON
+    p = os.path.join(bad, 'lexicon', 'terms_master.csv')
+    src = open(p, encoding='utf-8').read()
+    lines = src.splitlines()
+    lines.insert(1, 'مصطلح مزيّف للاختبار,,,,,اختبار')
+    open(p, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    r_ok = subprocess.run([PY_, tool], cwd=good, capture_output=True, text=True, timeout=120)
+    r_bad = subprocess.run([PY_, tool], cwd=bad, capture_output=True, text=True, timeout=120)
+    r_miss = subprocess.run([PY_, tool], cwd=empty, capture_output=True, text=True, timeout=120)
+    ok = r_ok.returncode == 0 and r_bad.returncode == 3 and r_miss.returncode == 2
+    return {'gate': 'lexicon_consistency', 'rejected': ok,
+            'why': 'مطابق %d · فيه فرق %d · ناقص %d'
+                   % (r_ok.returncode, r_bad.returncode, r_miss.returncode)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
@@ -2830,7 +2874,8 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
-          check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names]
+          check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
+          check_lexicon_consistency]
 
 
 def main():

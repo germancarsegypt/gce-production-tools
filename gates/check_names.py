@@ -111,6 +111,13 @@ def script_lines(ep):
             m = re.match(r"^(\d+)\.\s*(.+)$", ln)
             if m:
                 out[int(m.group(1))] = m.group(2).strip()
+    if not out:
+        # صيغة تالتة: سكربت نص عادي، سطر لكل جملة، من غير أرقام ومن غير `|`.
+        # البوابة كانت بتفهم صيغتين بس، فبتقول «مفيش script.txt» والملف موجود.
+        # السطر المرقّم ليه الأولوية؛ ده بيشتغل بس لما مفيش ولا سطر مرقّم.
+        for i, ln in enumerate([l.strip() for l in open(p, encoding="utf-8")
+                                if l.strip() and not l.lstrip().startswith("#")], 1):
+            out[i] = ln
     return out
 
 
