@@ -59,13 +59,24 @@ def scan(tree):
     gdir = os.path.join(tree, "gates")
     if not os.path.isdir(gdir):
         raise SystemExit("مفيش مجلد gates/ في %s" % tree)
+    # وحدة مساعدة = مالهاش __main__، **أو** بوابة تانية بتستوردها كوحدة.
+    # `read_lines` عندها __main__ (بتشتغل من سطر الأوامر) بس بوابتين بيستوردوها —
+    # فعدّها «بوابة مش موصولة» بيلوّث الرقم. القاعدة ميكانيكية مش بالاسم.
+    imported = set()
+    for f in sorted(os.listdir(gdir)):
+        if not f.endswith(".py"):
+            continue
+        src = io.open(os.path.join(gdir, f), encoding="utf-8", errors="ignore").read()
+        for m in re.finditer(r"^\s*(?:from|import)\s+([A-Za-z0-9_]+)", src, re.M):
+            if m.group(1) + ".py" != f:
+                imported.add(m.group(1))
     gates, libs, wired, unwired = 0, [], [], []
     for f in sorted(os.listdir(gdir)):
         if not f.endswith(".py"):
             continue
         src = io.open(os.path.join(gdir, f), encoding="utf-8", errors="ignore").read()
         stem = f[:-3]
-        if "__main__" not in src:
+        if "__main__" not in src or stem in imported:
             libs.append(stem)          # وحدة مساعدة، مش بوابة
             continue
         gates += 1
