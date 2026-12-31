@@ -853,6 +853,38 @@ def check_gates_inventory(work):
                             (out_untested or out_tested or out_new or out_ok)[-160:]))}
 
 
+def check_gate_constants(work):
+    """قايمة الأرقام الثابتة في البوابات: كل مقاس له سبب مكتوب أو يتحوّل لقياس.
+
+    الحالات: مقاس بلا سبب → ٣ (strict) · مقاس بسبب → ٠ · تعبير نمطي مش ثابت
+    رقمي · مفيش بوابات → ٢.
+    """
+    d = os.path.join(work, 'consts')
+    gd = os.path.join(d, 'gates')
+    os.makedirs(gd, exist_ok=True)
+    with open(os.path.join(gd, 'g1.py'), 'w', encoding='utf-8') as f:
+        f.write('import re\nW, H = 1080, 1920\nTIME_RE = re.compile(r"\d{2}:\d{2}")\n'
+                'THRESH = 12\n')
+    allow = os.path.join(d, 'allow.txt')
+    tool = os.path.join(HERE, 'gate_constants_scan.py')
+    with open(allow, 'w', encoding='utf-8') as f:
+        f.write('')
+    rc_bad, out_bad = run([tool, '--gates', gd, '--allow', allow, '--strict'])
+    with open(allow, 'w', encoding='utf-8') as f:
+        f.write('g1.py:W        # تخطيط معروف\ng1.py:H        # تخطيط معروف\n')
+    rc_ok, out_ok = run([tool, '--gates', gd, '--allow', allow, '--strict'])
+    empty = os.path.join(d, 'empty')
+    os.makedirs(empty, exist_ok=True)
+    rc_empty, out_empty = run([tool, '--gates', empty, '--allow', allow])
+    regex_skipped = 'TIME_RE' not in out_bad
+    ok = (rc_bad == 3 and 'بلا سبب' in out_bad and rc_ok == 0
+          and rc_empty == 2 and 'MISSING_INPUT' in out_empty and regex_skipped)
+    return {'gate': 'gate_constants', 'rejected': ok,
+            'unexplained': rc_bad, 'explained': rc_ok, 'empty': rc_empty,
+            'why': 'بلا سبب ٣ · بسبب ٠ · فاضي ٢ · التعبير النمطي مش ثابت' if ok
+                   else (out_bad or out_ok or out_empty)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2623,7 +2655,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
           check_wer_script_attr, check_backup_restore,
           check_voice_qc_door, check_wer_skip_marker, check_short_audio_wired,
-          check_gates_inventory, check_timeline,
+          check_gates_inventory, check_gate_constants, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
