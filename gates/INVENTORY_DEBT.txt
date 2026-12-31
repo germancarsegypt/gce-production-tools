@@ -14,7 +14,6 @@ check_label_bounds.py
 check_latin.py
 check_master_dur.py
 check_number_pixels.py
-check_numbers_source.py
 check_removed.py
 check_safe_margin.py
 check_script_numbers.py

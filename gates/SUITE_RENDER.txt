@@ -30,6 +30,7 @@ check_safe_margin.py | {ep} --strict | always
 check_latin.py | {ep} --strict | always
 check_units.py | {ep} --strict | always
 check_numbers_source.py | {ep} --strict | always
+check_numbers_words.py | {ep} | always
 check_card_bg.py | {ep} | always
 check_card_zoom.py | {ep} | always
 check_text_overlap.py | {ep} {video} | always

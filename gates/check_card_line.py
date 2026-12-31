@@ -27,6 +27,8 @@ TATWEEL = "\u0640"
 ARD = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
 
 
+import os as _os_repo
+REPO = _os_repo.path.dirname(_os_repo.path.dirname(_os_repo.path.abspath(__file__)))
 def to_latin(s):
     s = (s or "").translate(str.maketrans(ARD, "0123456789"))
     return s.replace("\u066c", "").replace(",", "").replace("\u066b", ".")
@@ -109,7 +111,7 @@ def main():
         print("الاستخدام: check_card_line.py <ep> [script.txt]")
         return 2
     ep = sys.argv[1].rstrip("/")
-    script = sys.argv[2] if len(sys.argv) > 2 else os.path.join("/workspace/gce", "fline", os.path.basename(ep), "script.txt")
+    script = sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO, "fline", os.path.basename(ep), "script.txt")
     strict = "--strict" in sys.argv
     # الحلقة اللي مفيهاش script.txt: نقرا beats.csv كبديل — ونقول إننا قرينا بديل.
     if not os.path.exists(script):
@@ -121,6 +123,10 @@ def main():
             print("FAIL: مفيش script.txt ولا beats.csv")
             return 3
     rows = list(csv.DictReader(open(os.path.join(ep, "beats.csv"), encoding="utf-8-sig")))
+    # وضع اللقطات: مفيش gid على أي سطر = الحلقة مش مبنية على كروت
+    _shots_mode = not any((r.get("gid") or "").strip() for r in rows)
+    if _shots_mode:
+        print("ملاحظة: الحلقة بلقطات (مفيش gid) — قاعدة تكرار الكارت مش منطبقة")
     if script.endswith("beats.csv"):
         _b = list(csv.DictReader(open(script, encoding="utf-8-sig")))
         scr = [(int(r["line"]), "", (r.get("cap") or "").strip()) for r in _b]
@@ -149,7 +155,7 @@ def main():
             texts[(r.get("gid") or "").strip()] = r
 
     EP_SRC = [""]
-    for _p in (os.path.join("/workspace/gce/fline", os.path.basename(ep), "sources.txt"),):
+    for _p in (os.path.join(REPO + "/fline", os.path.basename(ep), "sources.txt"),):
         if os.path.exists(_p):
             import sys as _sp2, os as _o2
             _sp2.path.insert(0, _o2.path.dirname(_o2.path.abspath(__file__)))
@@ -173,7 +179,12 @@ def main():
         # نفس الكارت على سطور متتالية = كارت واحد بيغطي كذا سطر (طبيعي).
         # المشكلة إن كارت يرجع تاني بعد ما اتغيّر.
         prev = gids.get("__prev__")
-        if gid and gid != prev:
+        # الحلقة اللي مفيهاش كروت (beats.csv من غير gid) شغالة بلقطات: ٨–١٠ لقطة
+        # بتغطي ١٩ سطر، فرجوع اللقطة نفسها بعد لقطة تانية **هو التصميم** مش غلطة.
+        # القاعدة بتفضل شغالة على حلقات الكروت زي ما هي.
+        if _shots_mode:
+            gids.setdefault("__seen__", set()).add(gid)
+        elif gid and gid != prev:
             if gid in gids:
                 problems.append("نفس الكارت رجع تاني بعد سطر %s" % gids[gid])
             else:
@@ -190,9 +201,12 @@ def main():
                     _mfile = _mm.get(int(_nm))
                 except Exception:
                     _mfile = None
-            _cands = ([os.path.join(ep, "vo", _mfile)] if _mfile else []) + [os.path.join(ep, "vo", "%s.wav" % _nm),
-                      os.path.join(ep, "vo", "%s_l%02d.wav" % (os.path.basename(ep), int(_nm))),
-                      os.path.join(ep, "vo", "a%03d.wav" % int(_nm))]
+            # عمود vo ممكن يكون اسم ملف ("line_001") مش رقم — int() عليه كان بيوقّع
+            # البوابة بـValueError (CRASH) بدل ما ترفض. الأسماء بندوّر عليها زي ما هي.
+            _cands = ([os.path.join(ep, "vo", _mfile)] if _mfile else []) + [os.path.join(ep, "vo", "%s.wav" % _nm)]
+            if str(_nm).isdigit():
+                _cands += [os.path.join(ep, "vo", "%s_l%02d.wav" % (os.path.basename(ep), int(_nm))),
+                           os.path.join(ep, "vo", "a%03d.wav" % int(_nm))]
             vo = next((c for c in _cands if os.path.exists(c)), _cands[0])
             if not os.path.exists(vo):
                 missing_media.append("الواف مش موجود (%s.wav)" % scr[i][1])

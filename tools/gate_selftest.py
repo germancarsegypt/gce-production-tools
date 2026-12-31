@@ -2980,6 +2980,46 @@ def check_vo_audio(work):
                    % (r['ok'], r['noise'], r['tone'], r['notext'])}
 
 
+def check_numbers_words(work):
+    """الرقم الملفوظ في السطر = الرقم في numbers.csv — والصف اللي مش متقارن مش عدّى.
+
+    الاختبار بيقيس أربع حالات: مطابق يعدّي · مختلف يفشل · حلقة فيها أرقام ومفيش
+    numbers.csv تفشل (ep92) · حلقة بلا أرقام وبلا ملف تعدّي N/A.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'check_numbers_words.py')
+    hdr = 'line,value,unit,claim,url,source\n'
+    ok_ep = _mk_ep(work, 'nw_ok', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
+                                   'numbers.csv': hdr + '1,٢٥٠,حصان,القوة كانت متين وخمسين حصان.,u,s\n'})
+    bad_ep = _mk_ep(work, 'nw_bad', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
+                                     'numbers.csv': hdr + '1,٢٨٠٠,حصان,القوة كانت متين وخمسين حصان.,u,s\n'})
+    miss_ep = _mk_ep(work, 'nw_miss', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n'})
+    none_ep = _mk_ep(work, 'nw_none', {'lines_vo.txt': 'الطلمبة بتخر زيت.\n'})
+    r = {}
+    for k, ep in (('ok', ok_ep), ('bad', bad_ep), ('miss', miss_ep), ('none', none_ep)):
+        r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
+                              timeout=120).returncode
+    ok = r['ok'] == 0 and r['bad'] == 3 and r['miss'] == 3 and r['none'] == 0
+    return {'gate': 'numbers_words', 'rejected': ok,
+            'why': 'مطابق %d · مختلف %d · أرقام بلا ملف %d · بلا أرقام %d'
+                   % (r['ok'], r['bad'], r['miss'], r['none'])}
+
+
+def check_numbers_source(work):
+    """مصدر الأرقام: رقم على الكارت بلا سطر في sources.txt = رفض.
+
+    الاختبار بيقيس المدخل الناقص (numbers.csv موجود · sources.txt مش موجود →
+    مش قادر، كود ٣) — لأن ده الشرط اللي بيوقف البوابة قبل أي مقارنة.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'check_numbers_source.py')
+    ep = _mk_ep(work, 'ns_nosrc', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
+                                   'numbers.csv': 'line,value,unit,claim\n1,٢٥٠,حصان,القوة كانت متين وخمسين حصان.\n'})
+    r = subprocess.run([PY_, gate, ep], capture_output=True, text=True, timeout=120)
+    out = (r.stdout or '') + (r.stderr or '')
+    ok = r.returncode == 3 and 'sources.txt' in out
+    return {'gate': 'numbers_source', 'rejected': ok,
+            'why': 'rc=%d · %s' % (r.returncode, out.strip().splitlines()[-1][:80] if out.strip() else '')}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -2998,7 +3038,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source]
 
 
 def main():
