@@ -263,6 +263,20 @@ def main():
             expect('card_bg: مقاس مش معروف = مش قادر أقيس', [CBG, epb], 2, 'MISSING_INPUT', env=benv)
             _bg('c99')
             expect('card_bg: صورة غايبة = مش قادر أقيس', [CBG, epb], 2, 'MISSING_INPUT', env=benv)
+            # وضع الفيديو: نفس البوابة على فريم مستخرج من الفيديو — عشان تتقاس
+            # الحلقة اللي اتنشرت، مش بس الصور اللي على الديسك.
+            _vid = os.path.join(bgd, 'tt.mp4')
+            _black = os.path.join(bgd, 'black.png')
+            _Im.new('RGB', (1920, 1080), (18, 18, 18)).save(_black)
+            subprocess.run(['ffmpeg', '-v', 'error', '-y',
+                            '-loop', '1', '-t', '2', '-i', os.path.join(assets, 'c02.png'),
+                            '-loop', '1', '-t', '2', '-i', _black,
+                            '-filter_complex', '[0:v]scale=1920:1080[a];[1:v][a]concat=n=2:v=1:a=0',
+                            '-r', '10', '-pix_fmt', 'yuv420p', _vid],
+                           capture_output=True, text=True)
+            if os.path.exists(_vid):
+                expect('card_bg: فريم من الفيديو على أسود يرفض',
+                       [CBG, _vid, '--at', '1,3'], 3, 'خلفية فاضية')
         except ImportError:
             rows.append({'case': 'card_bg: (PIL مش متسطّب)', 'want_rc': '-', 'rc': '-',
                          'want_text': '', 'got': '', 'ok': True})

@@ -61,11 +61,63 @@ def outside_std(im):
     return var ** 0.5
 
 
+def video_frames(video, times, workdir):
+    """فريم لكل توقيت من الفيديو — عشان البوابة تتشغّل على اللي اتنشر فعلاً.
+
+    الكارت الفاضي اللي بيبان في الفيديو مش لازم يكون له PNG على الديسك: الفيديو
+    نفسه هو الدليل. الاستخراج بـffmpeg، والقياس بنفس دالة الصور.
+    """
+    import subprocess
+    import tempfile
+    out = []
+    for t in times:
+        p = os.path.join(workdir, "t%.2f.png" % t)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", video,
+                            "-frames:v", "1", p], capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.exists(p):
+            raise RuntimeError("مش قادر أستخرج فريم عند %.2f ث: %s" % (t, (r.stderr or "")[-200:]))
+        out.append(("%s@%.1fs" % (os.path.basename(video), t), p))
+    return out
+
+
 def main():
     a = sys.argv[1:]
     ep = a[0].rstrip("/")
     mn = float(a[a.index("--min-std") + 1]) if "--min-std" in a else MIN_STD
     name = os.path.basename(ep)
+    # وضع الفيديو: <video> --at 24,30,36  → بيقيس الفريمات دي من الفيديو نفسه.
+    if "--at" in a:
+        video = ep
+        times = [float(x) for x in a[a.index("--at") + 1].split(",") if x.strip()]
+        if not times:
+            print("MISSING_INPUT: --at فاضي — مفيش توقيتات أقيسها")
+            return 2
+        import tempfile
+        work = tempfile.mkdtemp(prefix="bgvid_")
+        try:
+            pairs = video_frames(video, times, work)
+        except RuntimeError as e:
+            print("MISSING_INPUT: %s" % e)
+            return 2
+        bad = []
+        for label, path in pairs:
+            im = Image.open(path)
+            if im.size not in KNOWN_SIZES:
+                print("MISSING_INPUT: %s مقاسه %dx%d — مش تخطيط كارت معروف"
+                      % (label, im.size[0], im.size[1]))
+                return 2
+            v = v6_std(im) if im.size == (1920, 1080) else outside_std(im)
+            print("  %-28s تباين %.1f" % (label, v))
+            if v < mn:
+                bad.append((label, v))
+        print("== خلفية الكارت من الفيديو: %s — %d فريم · الحد %.1f"
+              % (os.path.basename(video), len(pairs), mn))
+        if bad:
+            print("FAIL: %d فريم على خلفية فاضية (%s)"
+                  % (len(bad), " · ".join("%s=%.1f" % b for b in bad)))
+            return 3
+        print("PASS: كل الفريمات وراها حاجة بصرية")
+        return 0
     ct = os.path.join(ep, "card_texts.csv")
     if not os.path.exists(ct):
         # N/A مشروع بس لو المانيفست سمّى الكروت وقال إنها رسومات (مفيش صور تتحاسب).
