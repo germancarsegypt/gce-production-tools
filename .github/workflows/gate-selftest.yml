@@ -75,6 +75,11 @@ jobs:
 
       # خطوة دفع في ووركفلو: rebase قبلها ومفيش continue-on-error عليها.
       # `maestro-cycle.yml` كان بيدفع NEXT.md ونتيجته بتترمى — أخضر والملف ساكت.
+      # جرد بوابات خط الإنتاج: ٤٠ بوابة على البوكس ومش في الريبو، مكتوبة كدين.
+      # الفحص بيمنع إن العدد يزيد أو إن الدين يطول — والقايمة بتنقص لما ننقل.
+      - name: جرد البوابات — الدين بينقص مش بيطول
+        run: python3 tools/gates_inventory.py
+
       - name: خطوات الدفع في الووركفلوز
         run: python3 tools/push_step_check.py --dir .github/workflows
 

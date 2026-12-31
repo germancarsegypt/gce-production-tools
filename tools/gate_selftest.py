@@ -792,6 +792,40 @@ def check_short_audio_wired(work):
                    else 'رفض %s · تسجيل %s · البايظ اتقفش %s' % (refuses, recorded, caught)}
 
 
+def check_gates_inventory(work):
+    """جرد البوكس مقابل الريبو: الدين بينقص مش بيطول، ومفيش بوابة تختفي بصمت.
+
+    الحالات: ناقص = مكتوب في الدين → ٠ · ناقص ومش في الدين → ٣ · في الدين
+    واتنقل → ٣ · مفيش جرد → ٢.
+    """
+    d = os.path.join(work, 'inv')
+    gd = os.path.join(d, 'gates')
+    os.makedirs(gd, exist_ok=True)
+    open(os.path.join(gd, 'a.py'), 'w', encoding='utf-8').write('# a\n')
+    man = os.path.join(d, 'manifest.csv')
+    open(man, 'w', encoding='utf-8').write('name,sha256,lines\na.py,aaa,1\nb.py,bbb,1\n')
+    debt = os.path.join(d, 'debt.txt')
+    tool = os.path.join(HERE, 'gates_inventory.py')
+
+    def run_with(debt_text):
+        open(debt, 'w', encoding='utf-8').write(debt_text)
+        return run([tool, '--manifest', man, '--gates', gd, '--debt', debt])
+
+    rc_ok, out_ok = run_with('b.py\n')
+    rc_new, out_new = run_with('')
+    rc_cleared, out_cleared = run_with('b.py\nc.py\n')
+    rc_missing, out_missing = run([tool, '--manifest', os.path.join(d, 'nope.csv'),
+                                   '--gates', gd, '--debt', debt])
+    ok = (rc_ok == 0 and 'مطابق للدين' in out_ok
+          and rc_new == 3 and 'مش في الدين' in out_new
+          and rc_cleared == 3 and 'اتنقلت للريبو' in out_cleared
+          and rc_missing == 2 and 'MISSING_INPUT' in out_missing)
+    return {'gate': 'gates_inventory', 'rejected': ok,
+            'matched': rc_ok, 'new_missing': rc_new, 'cleared': rc_cleared, 'no_manifest': rc_missing,
+            'why': 'مطابق ٠ · ناقص جديد ٣ · دين اتنقل ٣ · بلا جرد ٢' if ok
+                   else (out_ok or out_new or out_cleared or out_missing)[-200:]}
+
+
 def check_timeline(work):
     """تايم لاين الماستر: سلوت أقصر من الصوت = سطر مقصوص. لازم يتقفش.
 
@@ -2561,7 +2595,8 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
           check_wer_script_attr, check_backup_restore,
-          check_voice_qc_door, check_wer_skip_marker, check_short_audio_wired, check_timeline,
+          check_voice_qc_door, check_wer_skip_marker, check_short_audio_wired,
+          check_gates_inventory, check_timeline,
           check_wer_floor,
           check_hook_fails_loudly,
           check_image_res, check_watermark_unreadable, check_audio_no_audio,
