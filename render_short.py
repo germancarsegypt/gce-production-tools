@@ -317,6 +317,14 @@ def card_frame_gate(ep):
         raise SystemExit("بوابة إطار الكارت رفضت — مفيش رندر")
 
 
+def has_audio(path):
+    """الفيديو فيه مسار صوت فعلًا؟ ffprobe هو الحكم، مش حجم الملف."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a",
+                        "-show_entries", "stream=index", "-of", "csv=p=0", path],
+                       capture_output=True, text=True)
+    return bool((r.stdout or "").strip())
+
+
 def main():
     global CAPR, WORDS
     ep = sys.argv[1].rstrip("/")
@@ -532,6 +540,17 @@ def main():
 
     out = os.path.join(os.environ.get("GCE_OUT", "/workspace/gce"), "%s_short.mp4" % name)
     run(["-i", vid, "-c", "copy", out])
+    # مخرج ساكت = مرفوض، مش تحذير. الملف اللي بيطلع بلا مسار صوت بيعدّي كل فحص
+    # شكلي (مدته صح، مقاسه صح، حجمه أكبر من صفر) وهو مش فيديو يتنشر. بيتحوّل
+    # لـ`.SILENT_REJECTED` عشان محدش ياخده بالغلط، والرندر بيفشل.
+    if not has_audio(out):
+        bad = out + ".SILENT_REJECTED"
+        try:
+            os.replace(out, bad)
+        except OSError:
+            pass
+        print("FAIL: المخرج بلا مسار صوت — اتحوّل لـ%s" % bad, flush=True)
+        raise SystemExit(3)
     open(os.path.join(tmp, ".done"), "w").close()
     print("out", round(dur(out), 2), out, flush=True)
 

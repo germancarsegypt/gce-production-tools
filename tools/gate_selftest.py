@@ -805,11 +805,29 @@ def check_short_audio_wired(work):
                         timeout=180, env=env3, cwd=repo)
     noise_stopped = ('RESULT False' in (r3.stdout or '')
                      and 'مش كلام' in ((r3.stdout or '') + (r3.stderr or '')))
-    ok = refuses and recorded and caught and noise_stopped
+    # ومخرج ساكت: render_short لازم يرفضه ويحوّله .SILENT_REJECTED — مش تحذير.
+    import importlib.util as _iu
+    spec = _iu.spec_from_file_location('rs_probe', os.path.join(repo, 'render_short.py'))
+    silent_ok = False
+    try:
+        RS = _iu.module_from_spec(spec)
+        spec.loader.exec_module(RS)
+        v = os.path.join(work, 'silent_probe.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                        '-i', 'testsrc=size=320x240:rate=10', '-t', '1', v], check=True)
+        va = os.path.join(work, 'audio_probe.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                        '-i', 'testsrc=size=320x240:rate=10', '-f', 'lavfi',
+                        '-i', 'sine=frequency=300:duration=1', '-shortest',
+                        '-c:a', 'aac', va], check=True)
+        silent_ok = (RS.has_audio(v) is False) and (RS.has_audio(va) is True)
+    except Exception:
+        silent_ok = False
+    ok = refuses and recorded and caught and noise_stopped and silent_ok
     return {'gate': 'short_audio_wired', 'rejected': ok,
             'refuses': refuses, 'recorded': recorded, 'broken_caught': caught,
-            'noise_stopped': noise_stopped,
-            'why': 'بيرفض ويكتب التخطّي · المنزوعة مابتكتبش · الضجيج بيتوقف' if ok
+            'noise_stopped': noise_stopped, 'silent_check': silent_ok,
+            'why': 'بيرفض ويكتب التخطّي · المنزوعة مابتكتبش · الضجيج بيتوقف · الساكت بيترفض' if ok
                    else 'رفض %s · تسجيل %s · البايظ %s · الضجيج %s'
                         % (refuses, recorded, caught, noise_stopped)}
 
