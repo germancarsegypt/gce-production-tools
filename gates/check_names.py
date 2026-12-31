@@ -190,6 +190,13 @@ def main():
     if not terms:
         print("MISSING_INPUT: مفيش قاموس مصطلحات (lexicon_ar.json) — صفر مصطلح مش PASS")
         return 2
+    # القاموس بيقول عن نفسه كام مصطلح. البوابة كانت بتحمي ٥٢٥ وتقول ٥٤٤، ومحدش
+    # شايف الفرق لأن الرقم كان في الملف مش في التقرير. الرقم اللي بيتطبع هو اللي
+    # البوابة حملته فعلًا.
+    _base = len(load_terms(None)[0])
+    print("== القاموس: %d مصطلح · %d ممنوع (%d مانع)%s"
+          % (_base, len(forb), sum(1 for _w, _r, _b in forb if _b),
+             (' · +%d من terms.txt' % (len(terms) - _base)) if len(terms) > _base else ''))
     lines = script_lines(ep)
     if not lines:
         print("FAIL: مفيش script.txt لـ%s — صفر سطر مفحوص مش PASS" % ep)
