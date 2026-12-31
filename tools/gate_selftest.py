@@ -3221,6 +3221,48 @@ def check_beats_unify(work):
                       rc_zero, zero_kept, rc_empty)}
 
 
+def check_timing_constants(work):
+    """ثوابت التوقيت في كود الرندر: بلا سطر → فشل · دين بلا OPEN_DEBT → فشل · إعلان ميت → فشل.
+
+    السبب: RULES 85 مكتوبة، والرندررز التلاتة كان فيهم `GAP` بـ0.6 و0.6 و0.8
+    ومحدش واخد باله — لأن مفيش فحص. والفحص لازم يمسك **الرجوع الصامت**
+    (`b.get("gap_after") or GAP`) مش الثابت لوحده، لأن ده اللي بيحوّل الصفر لغياب.
+    """
+    tool = os.path.join(HERE, 'check_timing_constants.py')
+    root = os.path.join(work, 'timing')
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    io2 = __import__('io')
+    io2.open(os.path.join(root, 'rnd.py'), 'w', encoding='utf-8').write(
+        'GAP = 0.6\nLEAD, TAIL = 0.4, 0.4\n'
+        'def f(b):\n    return float(b.get("gap_after") or GAP)\n')
+    allow = os.path.join(root, 'ALLOW.txt')
+    rc_none, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    keys = ['rnd.py:GAP', 'rnd.py:LEAD', 'rnd.py:TAIL', 'rnd.py:@gap_after']
+    io2.open(allow, 'w', encoding='utf-8').write(
+        ''.join('%s | debt | يتصلح — OPEN_DEBT\n' % k for k in keys))
+    rc_full, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    io2.open(allow, 'w', encoding='utf-8').write(
+        ''.join('%s | debt | يتصلح — OPEN_DEBT\n' % k for k in keys[:3]))
+    rc_part, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    io2.open(allow, 'w', encoding='utf-8').write(
+        ''.join('%s | debt | يتصلح — OPEN_DEBT\n' % k for k in keys)
+        + 'rnd.py:GAP | debt | بلا إشارة\n')
+    rc_nodebt, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    io2.open(allow, 'w', encoding='utf-8').write(
+        ''.join('%s | debt | يتصلح — OPEN_DEBT\n' % k for k in keys)
+        + 'rnd.py:DEAD | justified | ثابت اتشال\n')
+    rc_dead, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    io2.open(allow, 'w', encoding='utf-8').write(
+        ''.join('%s | debt | يتصلح — OPEN_DEBT\n' % k for k in keys))
+    rc_back, _ = run([tool, '--root', root, '--allow', allow, '--renderer', 'rnd.py'])
+    ok = (rc_none == 3 and rc_full == 0 and rc_part == 3
+          and rc_nodebt == 3 and rc_dead == 3 and rc_back == 0)
+    return {'gate': 'timing_constants', 'rejected': ok,
+            'why': 'بلا سطر %d · مسجل %d · ناقص %d · دين بلا إشارة %d · إعلان ميت %d · رجع %d'
+                   % (rc_none, rc_full, rc_part, rc_nodebt, rc_dead, rc_back)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3239,7 +3281,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants]
 
 
 def main():

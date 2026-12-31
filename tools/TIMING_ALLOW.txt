@@ -1,0 +1,19 @@
+# كل رقم توقيت في كود رندر لازم يكون له سطر هنا (RULES 85).
+# مفتاح | نوع | سبب
+# justified = الرقم مش من الجدول لسبب مقصود ومكتوب.
+# debt      = عيب معروف، وبيتبعت في الخرج كل مرة لحد ما يتقفل (لازم يشير لـOPEN_DEBT).
+# سطر بلا سبب أو بنوع مش معروف = فشل، مش إعفاء.
+
+render_short.py:LEAD        | debt | +0.4 ث على أول سطر، مش في الجدول — يتكتب في beats.csv ويتقرا منه بعد رندر حلقة ومقارنة المدة (OPEN_DEBT: ثوابت التوقيت)
+render_short.py:TAIL        | debt | +0.4 ث على آخر سطر، مش في الجدول — نفس المسار (OPEN_DEBT: ثوابت التوقيت)
+render_short.py:GAP         | debt | افتراضي الفاصل لما العمود ناقص أو صفر — يتصلّح لـis None بعد توحيد الجداول على البوكس (OPEN_DEBT: ثوابت التوقيت)
+render_short.py:SHOW_AT     | debt | وقت ظهور العلامات التلاتة، ثابت مطلق مش من الجدول — يتكتب في الجدول بنفس القيمة (OPEN_DEBT: ثوابت التوقيت)
+render_short.py:@gap_after  | debt | الغياب والصفر بيتحولوا لثابت — يتصلّح لـis None بعد التوحيد، والأداة beats_unify بتكتب القيمة صريح (OPEN_DEBT)
+add_audio.py:LEAD           | debt | نفس ثابت render_short — لازم يفضل مطابق له، والاتنين لازم ياخدوا من الجدول (OPEN_DEBT: ثوابت التوقيت)
+add_audio.py:TAIL           | debt | نفس ثابت render_short — نفس المسار (OPEN_DEBT: ثوابت التوقيت)
+add_audio.py:GAP            | debt | GCE_GAP أو 0.6 مخفي جوه float() — لازم يفضل مطابق لـrender_short، والاتنين من الجدول (OPEN_DEBT: ثوابت التوقيت)
+add_audio.py:@gap_after     | debt | الغياب والصفر بيتحولوا لثابت — يتصلّح لـis None بعد التوحيد (OPEN_DEBT)
+tools/render30.py:LEAD      | debt | render30 مش في المسار — الدين في OPEN_DEBT وممنوع يترندر بيه
+tools/render30.py:TAIL      | debt | render30 مش في المسار — نفس الدين (OPEN_DEBT)
+tools/render30.py:GAP       | debt | 0.8 مقابل 0.6 في render_short وadd_audio — دليل إنه مش في المسار (OPEN_DEBT)
+tools/render30.py:DIP       | debt | render30 مش في المسار — نفس الدين (OPEN_DEBT)
