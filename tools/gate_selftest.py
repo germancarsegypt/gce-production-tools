@@ -2967,11 +2967,7 @@ def check_vo_audio(work):
     """
     gate = os.path.join(HERE, '..', 'gates', 'check_vo_audio.py')
     text = 'خفّوا الوزن بالألومنيوم.'
-    good = _mk_ep(work, 'va_ok', {'lines.txt': text + '\n'})
-    os.makedirs(os.path.join(good, 'vo'), exist_ok=True)
     import shutil as _sh
-    _sh.copy(os.path.join(HERE, '..', 'gates', 'fixtures', 'vo_speech.wav'),
-             os.path.join(good, 'vo', 'line_001.wav'))
     noise = _mk_ep(work, 'va_noise', {'lines.txt': text + '\n'})
     os.makedirs(os.path.join(noise, 'vo'), exist_ok=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
@@ -2984,10 +2980,26 @@ def check_vo_audio(work):
                     '-i', 'sine=frequency=220:duration=1.8:sample_rate=24000',
                     '-ac', '1', '-c:a', 'pcm_s16le',
                     os.path.join(tone, 'vo', 'line_001.wav')], check=True)
+    # الكلام الحقيقي: `gates/fixtures/vo_speech.wav` **مش في الريبو** — كل *.wav في
+    # .gitignore، وصوت القناة نفسه ممنوع يتحط في الريبو. يعني على نسخة نضيفة الفحص
+    # ده كان بيوقع باستثناء، والملخّص كان بيحسبه «عدّت البايظ» — أخطر من إنه مايشتغلش.
+    # دلوقتي بيقول «مش قادر على الكلام الحقيقي» وبيقول اللي قدر عليه، وما بيدّعيش.
+    fx = os.path.join(HERE, '..', 'gates', 'fixtures', 'vo_speech.wav')
+    if not os.path.exists(fx):
+        r = {}
+        for k, ep in (('noise', noise), ('tone', tone)):
+            r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
+                                  timeout=300).returncode
+        return {'gate': 'vo_audio',
+                'skipped': 'مفيش gates/fixtures/vo_speech.wav (مش في الريبو · .gitignore) — '
+                           'الضجيج %d · النغمة %d · الكلام الحقيقي مش قادر'
+                           % (r['noise'], r['tone'])}
+    good = _mk_ep(work, 'va_ok', {'lines.txt': text + '\n'})
+    os.makedirs(os.path.join(good, 'vo'), exist_ok=True)
+    _sh.copy(fx, os.path.join(good, 'vo', 'line_001.wav'))
     notext = _mk_ep(work, 'va_notext', {'README': 'مفيش نص'})
     os.makedirs(os.path.join(notext, 'vo'), exist_ok=True)
-    _sh.copy(os.path.join(HERE, '..', 'gates', 'fixtures', 'vo_speech.wav'),
-             os.path.join(notext, 'vo', 'line_001.wav'))
+    _sh.copy(fx, os.path.join(notext, 'vo', 'line_001.wav'))
     r = {}
     for k, ep in (('ok', good), ('noise', noise), ('tone', tone), ('notext', notext)):
         r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
@@ -3137,6 +3149,39 @@ def check_vo_manifest_chain(work):
                    % (ok_hit, sha_stops, name_stops, noman_stops)}
 
 
+def check_dup_modules(work):
+    """وحدة في مكانين: بلا إعلان → فشل · نسخة معلنة اختلفت عن أصلها → فشل · بعد --write → تعدّي.
+
+    السبب: RULES 70 مكتوبة من زمان، والريبو كان فيه `card_styles.py` مرتين، واحد
+    اتصلح والتاني لأ. القاعدة اللي مالهاش فحص بتتنسى — والفحص ده بيثبت إنه بيمسك
+    التلات حالات مش بس السليمة.
+    """
+    root = os.path.join(work, 'dups')
+    shutil.rmtree(root, ignore_errors=True)
+    for d in ('a', 'b', 'tools'):
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+    src = os.path.join(root, 'a', 'mod.py')
+    cp = os.path.join(root, 'b', 'mod.py')
+    open(src, 'w', encoding='utf-8').write('X = 1\n')
+    open(cp, 'w', encoding='utf-8').write('X = 2\n')
+    tool = os.path.join(HERE, 'dup_modules.py')
+    man = os.path.join(root, 'tools', 'DUP_GENERATED.txt')
+    rc_undeclared, _ = run([tool, '--root', root, '--manifest', man])
+    open(man, 'w', encoding='utf-8').write('b/mod.py | a/mod.py | اختبار\n')
+    rc_diverged, _ = run([tool, '--root', root, '--manifest', man])
+    rc_fix, _ = run([tool, '--root', root, '--manifest', man, '--write'])
+    rc_clean, _ = run([tool, '--root', root, '--manifest', man])
+    same_after = open(src, 'rb').read() == open(cp, 'rb').read()
+    for d in ('a', 'b'):
+        open(os.path.join(root, d, '__init__.py'), 'w', encoding='utf-8').write('')
+    rc_init, _ = run([tool, '--root', root, '--manifest', man])
+    ok = (rc_undeclared == 3 and rc_diverged == 3 and rc_fix == 0
+          and rc_clean == 0 and same_after and rc_init == 0)
+    return {'gate': 'dup_modules', 'rejected': ok,
+            'why': 'بلا إعلان %d · اختلفت %d · --write %d · نضيف %d · مطابقة %s · __init__ %d'
+                   % (rc_undeclared, rc_diverged, rc_fix, rc_clean, same_after, rc_init)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3155,7 +3200,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules]
 
 
 def main():

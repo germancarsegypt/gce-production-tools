@@ -73,10 +73,15 @@ def draw_words(d, x_center, y_top, lines, size, gold_idx=None):
 
 
 def logo(img):
-    lg = Image.open(LOGO).convert("RGBA")
+    """اللوجو لو موجود. ملف لوجو ناقص مش سبب يوقّع الرندر — الكارت بيتطلع من غيره."""
+    try:
+        lg = Image.open(LOGO).convert("RGBA")
+    except (OSError, ValueError):
+        return False
     lw = 150
     lh = int(lg.height * lw / lg.width)
     img.paste(lg.resize((lw, lh)), (70, 940), lg.resize((lw, lh)))
+    return True
 
 
 def base(panel=True, box=(110, 150, 1810, 880)):

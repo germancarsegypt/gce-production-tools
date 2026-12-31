@@ -1,0 +1,5 @@
+# نسخة | أصل | سبب
+# النسخة اللي بتتولّد مسموحة. النسخة اللي بتتعدّل بإيد لوحدها لأ.
+# بعد أي تعديل على الأصل: python3 tools/dup_modules.py --write
+content-toolkit/card-templates/card_styles.py | tools/card_styles.py | content-toolkit عدة بتتنسخ لوحدها فمحتاجة الستايلات معاها — والنسخة بتتولّد من tools/card_styles.py
+content-toolkit/card-templates/card_title.py | tools/card_title.py | نفس السبب: card_title محتاج جوه content-toolkit — والنسخة بتتولّد من tools/card_title.py
