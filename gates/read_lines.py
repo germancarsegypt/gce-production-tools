@@ -23,14 +23,24 @@ ORDER = ("lines_vo.txt", "lines.txt", "script.txt")
 
 
 def _plain(path):
-    return [l.strip() for l in open(path, encoding="utf-8").read().split("\n")
-            if l.strip() and not l.strip().startswith("#")]
+    """سطور الملف **بمواضعها**. السطر الفاضي مش بيتشال — شيله بيعيد ترقيم اللي بعده،
+    وكل بوابة بتسأل «سطر ١٨» هتقرا سطر تاني. الفاضي بيتقال، مش بيتعدّى."""
+    raw = open(path, encoding="utf-8").read().split("\n")
+    while raw and not raw[-1].strip():
+        raw.pop()
+    out = []
+    for i, l in enumerate(raw, 1):
+        t = l.strip()
+        if t.startswith("#"):
+            continue
+        out.append((i, t))
+    return out
 
 
-def _script(path):
+def _script(path, empties):
     """الصيغ التلاتة. المرقّم له الأولوية؛ ولو مفيش ولا سطر مرقّم كل سطر = سطر."""
     out = {}
-    raw = _plain(path)
+    raw = [t for _i, t in _plain(path) if t]
     for ln in raw:
         parts = ln.split("|")
         if len(parts) >= 3 and parts[0].strip().isdigit():
@@ -57,13 +67,25 @@ def _beats(path):
 
 
 def read_texts(ep):
-    """(dict {رقم: نص}, source, err) — للبوابات اللي بتسأل عن سطر برقمه."""
+    """(dict {رقم: نص}, source, err) — للبوابات اللي بتسأل عن سطر برقمه.
+
+    سطر فاضي جوّه الملف = عطل: بيعيد ترقيم اللي بعده، فكل بوابة بتسأل عن «سطر ١٨»
+    بتقرا سطر تاني. بنقوله بدل ما نتخطاه.
+    """
     ep = (ep or "").rstrip("/")
     for fn in ORDER:
         p = os.path.join(ep, fn)
         if not os.path.exists(p):
             continue
-        d = _script(p) if fn == "script.txt" else {i: t for i, t in enumerate(_plain(p), 1)}
+        pairs = _plain(p)
+        empt = [i for i, t in pairs if not t]
+        if empt:
+            return {}, fn, ("%s فيه %d سطر فاضي (أولهم سطر %d) — الترقيم مابيتوثقش"
+                            % (fn, len(empt), empt[0]))
+        if fn == "script.txt":
+            d = _script(p, empt)
+        else:
+            d = {i: t for i, t in enumerate([t for _i, t in pairs], 1)}
         if d:
             return d, fn, None
     p = os.path.join(ep, "beats.csv")

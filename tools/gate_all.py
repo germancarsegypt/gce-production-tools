@@ -216,8 +216,8 @@ def main(ep, video):
         _name = os.path.basename(video or ep)
         if _fe_st == "MISSING":
             print("\n%s: 0 PASS · 0 FAIL · 1 MISSING_INPUT · 0 NOT-MEASURABLE" % _name)
-            print("الطقم وقف عند بوابة الملفات — مفيش مدخل يتفحص")
-            return 2
+            print("الطقم وقف عند بوابة الملفات — مفيش مدخل يتفحص (ده فشل، مش إعفاء)")
+            return 1
         print("\n%s: 0 PASS · 1 FAIL · 0 MISSING_INPUT · 0 NOT-MEASURABLE" % _name)
         return 1
     print("%-24s %-8s %s" % ("files_exist.py", "PASS" if not _skip_fe else "SKIP", _fe_msg), flush=True)
@@ -277,7 +277,7 @@ def main(ep, video):
               % len(_wavs))
         print("\n%s: 0 PASS · 0 FAIL · 1 COULD-NOT-RUN · 0 NOT-MEASURABLE" % _name)
         print("COULD-NOT-RUN: check_vo_transcript.py, check_transcript_fresh.py")
-        return 4
+        return 1
     results, failed, notmeas, missing = [("files_exist.py", "PASS" if not _skip_fe else "SKIP", _fe_msg)], [], [], []
     # بوابة توجيه (مش حاجز): الفورمة للفيديوهات المناسبة بس. الحكم بيتطبع،
     # والفيديو غير المناسب بيتبني بالفورمة القديمة — مش بيترمي.
@@ -364,7 +364,10 @@ def main(ep, video):
     if failed:
         print("FAILED:", ", ".join(failed))
     # العيب في الفيديو = ١ · مدخل ناقص أو قياس وقع = ٢ (الخط يقف، بس السبب مكتوب)
-    return 1 if failed else (2 if missing else 0)
+    # **مدخل ناقص = فشل.** كان بيرجع ٢ («مدخل ناقص») والباب اللي بعده بيكمّل —
+    # يعني غياب الدليل بيتعامل زي وجوده. البوابة اللي مش شايفة مدخلها ماشهدتش
+    # بحاجة، والشهادة الغايبة مش شهادة.
+    return 1 if (failed or missing or notmeas) else 0
 
 
 if __name__ == "__main__":
