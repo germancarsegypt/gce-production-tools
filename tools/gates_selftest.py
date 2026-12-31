@@ -36,6 +36,7 @@ PH = os.path.join(REPO, 'gates', 'check_photos.py')
 WER = os.path.join(REPO, 'gates', 'wer_receipt_gate.py')
 PREP = os.path.join(REPO, 'gates', 'prepublish_gate.py')
 MO = os.path.join(REPO, 'gates', 'check_motion.py')
+DIMS = os.path.join(REPO, 'gates', 'check_dims.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -58,7 +59,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO, DIMS)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -188,6 +189,22 @@ def main():
         open(sh_full, 'w', encoding='utf-8').write('t0,t1,img\n0,4,a.png\n')
         sh_short = os.path.join(mo, 'short.csv')
         open(sh_short, 'w', encoding='utf-8').write('t0,t1,img\n0,1,a.png\n')
+        # ---- check_dims: الفيديو الأفقي مش شورت بايظ ----
+        # البوابة بتخص الشورتس. رفض الحلقة الطويلة بـ«FAIL» بيقول للخط إن حلقة
+        # سليمة عيب — نفس عيلة check_card_img اللي كانت بتقصّ بمقاس الشورت.
+        dims_dir = tempfile.mkdtemp(prefix='dims_')
+        made.append(dims_dir)
+        for nm, sz in (('portrait', '1080x1920'), ('landscape', '1920x1080'), ('small', '720x1280')):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                            'color=c=black:s=%s:r=10:d=1' % sz, '-pix_fmt', 'yuv420p',
+                            os.path.join(dims_dir, nm + '.mp4')],
+                           capture_output=True, text=True)
+        expect('dims: عمودي ١٠٨٠×١٩٢٠ يعدّي',
+               [DIMS, os.path.join(dims_dir, 'portrait.mp4')], 0, 'PASS')
+        expect('dims: أفقي = مسار غلط مش فشل',
+               [DIMS, os.path.join(dims_dir, 'landscape.mp4')], 2, 'WRONG_PIPELINE')
+        expect('dims: عمودي بمقاس غلط يرفض',
+               [DIMS, os.path.join(dims_dir, 'small.mp4')], 3, 'المطلوب')
         expect('motion: لقطة ساكنة ترفض', [MO, mv_static, sh_full], 1, 'ساكنة')
         expect('motion: لقطة متحركة تعدّي', [MO, mv_move, sh_full], 0, 'PASS')
         expect('motion: لقطة أقصر من الحد = مدخل ناقص', [MO, mv_move, sh_short], 2, 'MISSING_INPUT')

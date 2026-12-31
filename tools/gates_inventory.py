@@ -38,6 +38,8 @@ def main():
     ap.add_argument('--manifest', default='gates/INVENTORY_BOX.csv')
     ap.add_argument('--gates', default='gates')
     ap.add_argument('--debt', default='gates/INVENTORY_DEBT.txt')
+    ap.add_argument('--harness', default='tools/gates_selftest.py',
+                    help='ملف الاختبار السلبي — البوابة اللي مش متجرّبة إنها بترفض مش بوابة')
     a = ap.parse_args()
     for p in (a.manifest, a.debt):
         if not os.path.isfile(p):
@@ -53,7 +55,8 @@ def main():
         print('MISSING_INPUT: الجرد فاضي — مفيش حاجة أقارنها', file=sys.stderr)
         return 2
     box = {r['name']: r.get('sha256', '') for r in rows}
-    have = set(f for f in os.listdir(a.gates) if f.endswith('.py'))
+    have = set(f for f in os.listdir(a.gates)
+               if f.endswith('.py') and not f.startswith('test_'))
     missing = [n for n in box if n not in have]
     debt = read_debt(a.debt)
 
@@ -64,17 +67,31 @@ def main():
           % (len(box), len(present), len(missing), len(debt)))
     if present:
         print('  موجودة: %s' % '، '.join(present[:8]) + (' …' if len(present) > 8 else ''))
+    # الشرط التالت: بوابة في الريبو واختبارها السلبي مش موجود. البوابة اللي مش
+    # متجرّبة إنها بترفض مش بوابة — دي ملف بيطبع PASS. (٣١ ديسمبر: الحاجة دي هي
+    # اللي خلت check_claims تنفع تتقال عليها بوابة بعد ما جرّبناها على الملف المزحلق.)
+    untested = []
+    if os.path.isfile(a.harness):
+        # «مذكور في تعليق» مش «متجرّب». بنشيل سطور التعليق وبنسأل: اسم البوابة
+        # ظاهر في كود الـharness فعلًا؟ (نداء · استيراد · ثابت) — مش في شرح.
+        code = [l for l in open(a.harness, encoding='utf-8') if not l.lstrip().startswith('#')]
+        htxt = ''.join(code)
+        untested = sorted(f for f in have if f not in htxt)
     problems = []
     if new:
         problems.append('ناقصة ومش في الدين (%d): %s' % (len(new), '، '.join(new[:8])))
     if cleared:
         problems.append('في الدين واتنقلت للريبو (%d): %s — شيلها من %s'
                         % (len(cleared), '، '.join(cleared[:8]), a.debt))
+    if untested:
+        problems.append('في الريبو واختبارها السلبي مش موجود (%d): %s — أضف الحالة في %s'
+                        % (len(untested), '، '.join(untested[:8]), a.harness))
     if problems:
         for p in problems:
             print('FAIL: ' + p)
         return 3
-    print('OK: الجرد مطابق للدين — مفيش بوابة اختفت من غير ما تتكتب، والدين مابيطولش')
+    print('OK: الجرد مطابق للدين — مفيش بوابة اختفت من غير ما تتكتب، والدين مابيطولش، '
+          'وكل بوابة في الريبو ليها اختبار سلبي')
     return 0
 
 

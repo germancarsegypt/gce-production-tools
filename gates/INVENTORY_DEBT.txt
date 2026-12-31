@@ -13,7 +13,6 @@ check_card_wording.py
 check_chain.py
 check_claims.py
 check_density.py
-check_dims.py
 check_hook.py
 check_hook_visual.py
 check_label_bounds.py

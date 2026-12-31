@@ -807,23 +807,50 @@ def check_gates_inventory(work):
     debt = os.path.join(d, 'debt.txt')
     tool = os.path.join(HERE, 'gates_inventory.py')
 
+    # كل الحالات بتاخد harness صريح — وإلا الأداة بتقرا harness الريبو الحقيقي،
+    # اللي مش بيعرف 'a.py'، والنتيجة تفشل بسبب تاني غير اللي بنقيسه.
+    base_harness = os.path.join(d, 'base_harness.py')
+    with open(base_harness, 'w', encoding='utf-8') as f:
+        f.write('X = "a.py"\n')
+
     def run_with(debt_text):
-        open(debt, 'w', encoding='utf-8').write(debt_text)
-        return run([tool, '--manifest', man, '--gates', gd, '--debt', debt])
+        with open(debt, 'w', encoding='utf-8') as f:
+            f.write(debt_text)
+        return run([tool, '--manifest', man, '--gates', gd, '--debt', debt,
+                    '--harness', base_harness])
 
     rc_ok, out_ok = run_with('b.py\n')
     rc_new, out_new = run_with('')
     rc_cleared, out_cleared = run_with('b.py\nc.py\n')
     rc_missing, out_missing = run([tool, '--manifest', os.path.join(d, 'nope.csv'),
-                                   '--gates', gd, '--debt', debt])
+                                   '--gates', gd, '--debt', debt,
+                                   '--harness', base_harness])
+    # بوابة في الريبو ومذكورة في تعليق بس = مش متجرّبة → ٣
+    # والدين لازم يرجّع لـ'b.py' الأول: الحالة اللي قبله سابت 'c.py' في الملف،
+    # وده كان بيرجّع ٣ لسبب تاني — الاختبار كان بيقيس الشرط الغلط.
+    with open(debt, 'w', encoding='utf-8') as f:
+        f.write('b.py\n')
+    harness = os.path.join(d, 'harness.py')
+    def _w(txt):
+        with open(harness, 'w', encoding='utf-8') as f:
+            f.write(txt)
+    _w('# a.py متجرّبة هنا\nprint(1)\n')
+    rc_untested, out_untested = run([tool, '--manifest', man, '--gates', gd,
+                                     '--debt', debt, '--harness', harness])
+    _w('X = "a.py"\n')
+    rc_tested, out_tested = run([tool, '--manifest', man, '--gates', gd,
+                                 '--debt', debt, '--harness', harness])
     ok = (rc_ok == 0 and 'مطابق للدين' in out_ok
           and rc_new == 3 and 'مش في الدين' in out_new
           and rc_cleared == 3 and 'اتنقلت للريبو' in out_cleared
-          and rc_missing == 2 and 'MISSING_INPUT' in out_missing)
+          and rc_missing == 2 and 'MISSING_INPUT' in out_missing
+          and rc_untested == 3 and 'اختبارها السلبي' in out_untested and rc_tested == 0)
     return {'gate': 'gates_inventory', 'rejected': ok,
             'matched': rc_ok, 'new_missing': rc_new, 'cleared': rc_cleared, 'no_manifest': rc_missing,
-            'why': 'مطابق ٠ · ناقص جديد ٣ · دين اتنقل ٣ · بلا جرد ٢' if ok
-                   else (out_ok or out_new or out_cleared or out_missing)[-200:]}
+            'why': 'مطابق ٠ · ناقص جديد ٣ · دين اتنقل ٣ · بلا جرد ٢ · غير متجرّبة ٣' if ok
+                   else ('rc=%d/%d/%d/%d/%d/%d · %s'
+                         % (rc_ok, rc_new, rc_cleared, rc_missing, rc_untested, rc_tested,
+                            (out_untested or out_tested or out_new or out_ok)[-160:]))}
 
 
 def check_timeline(work):
