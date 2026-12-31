@@ -2918,6 +2918,46 @@ def check_lexicon_build(work):
                    % (r_ok.returncode, r_chk.returncode, r_bad.returncode, r_miss.returncode)}
 
 
+def check_vo_audio(work):
+    """صوت الـVO: ضجيج أبيض لازم يترفض، وكلام حقيقي لازم يعدّي.
+
+    الحادثة: الراوتر رجّع ٤٧ ملف ضجيج من ٦١ بكود ٢٠٠. الفحص القديم (مدة>٠ ·
+    ٢٤ كيلو · مونو · RMS≠٠) عدّاهم كلهم — الضجيج RMS بتاعه أعلى من الكلام.
+    الاختبار بيقيس الاتنين: ضجيج يفشل، وكلام حقيقي من صوت القناة يعدّي.
+    """
+    gate = os.path.join(HERE, '..', 'gates', 'check_vo_audio.py')
+    text = 'خفّوا الوزن بالألومنيوم.'
+    good = _mk_ep(work, 'va_ok', {'lines.txt': text + '\n'})
+    os.makedirs(os.path.join(good, 'vo'), exist_ok=True)
+    import shutil as _sh
+    _sh.copy(os.path.join(HERE, '..', 'gates', 'fixtures', 'vo_speech.wav'),
+             os.path.join(good, 'vo', 'line_001.wav'))
+    noise = _mk_ep(work, 'va_noise', {'lines.txt': text + '\n'})
+    os.makedirs(os.path.join(noise, 'vo'), exist_ok=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                    '-i', 'anoisesrc=color=white:duration=1.8:sample_rate=24000',
+                    '-ac', '1', '-c:a', 'pcm_s16le',
+                    os.path.join(noise, 'vo', 'line_001.wav')], check=True)
+    tone = _mk_ep(work, 'va_tone', {'lines.txt': text + '\n'})
+    os.makedirs(os.path.join(tone, 'vo'), exist_ok=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                    '-i', 'sine=frequency=220:duration=1.8:sample_rate=24000',
+                    '-ac', '1', '-c:a', 'pcm_s16le',
+                    os.path.join(tone, 'vo', 'line_001.wav')], check=True)
+    notext = _mk_ep(work, 'va_notext', {'README': 'مفيش نص'})
+    os.makedirs(os.path.join(notext, 'vo'), exist_ok=True)
+    _sh.copy(os.path.join(HERE, '..', 'gates', 'fixtures', 'vo_speech.wav'),
+             os.path.join(notext, 'vo', 'line_001.wav'))
+    r = {}
+    for k, ep in (('ok', good), ('noise', noise), ('tone', tone), ('notext', notext)):
+        r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
+                              timeout=300).returncode
+    ok = r['ok'] == 0 and r['noise'] == 3 and r['tone'] == 3 and r['notext'] == 2
+    return {'gate': 'vo_audio', 'rejected': ok,
+            'why': 'كلام %d · ضجيج %d · نغمة %d · بلا نص %d'
+                   % (r['ok'], r['noise'], r['tone'], r['notext'])}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -2936,7 +2976,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio]
 
 
 def main():
