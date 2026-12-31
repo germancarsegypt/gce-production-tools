@@ -3,13 +3,10 @@
 check_attribution.py
 check_audio.py
 check_av_sync.py
-check_bitrate.py
 check_card_bg.py
 check_card_frames.py
 check_card_img.py
-check_card_line.py
 check_card_map.py
-check_card_wording.py
 check_chain.py
 check_claims.py
 check_density.py
@@ -38,4 +35,3 @@ lines_io.py
 scan_motion.py
 source_gate.py
 sources_fetch.py
-srclines.py

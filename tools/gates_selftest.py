@@ -37,6 +37,11 @@ WER = os.path.join(REPO, 'gates', 'wer_receipt_gate.py')
 PREP = os.path.join(REPO, 'gates', 'prepublish_gate.py')
 MO = os.path.join(REPO, 'gates', 'check_motion.py')
 DIMS = os.path.join(REPO, 'gates', 'check_dims.py')
+BR = os.path.join(REPO, 'gates', 'check_bitrate.py')
+CW = os.path.join(REPO, 'gates', 'check_card_wording.py')
+# مساعدين بيستخدمهم check_card_wording: check_card_line (تطبيع الكلمات) و
+# srclines (سطور المصادر — التعليق مش سند). اختبارهم من خلال صياغة الكروت.
+HELPERS = ('check_card_line.py', 'srclines.py')
 STATE = '/downloads/gce_state'
 LOG = os.path.join(STATE, 'ai_label.tsv')
 
@@ -59,7 +64,7 @@ def expect(name, cmd, want_rc, want_text, env=None):
 
 
 def main():
-    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO, DIMS)):
+    if not all(os.path.isfile(p) for p in (LABEL, SCHED, PRICE, SLOTS, TG, UP, PA, DC, SC, G1, PH, WER, PREP, MO, DIMS, BR, CW)):
         print('مفيش البوابات في gates/ — الاختبار مش قياس', file=sys.stderr)
         return 3
     os.makedirs(STATE, exist_ok=True)
@@ -205,6 +210,45 @@ def main():
                [DIMS, os.path.join(dims_dir, 'landscape.mp4')], 2, 'WRONG_PIPELINE')
         expect('dims: عمودي بمقاس غلط يرفض',
                [DIMS, os.path.join(dims_dir, 'small.mp4')], 3, 'المطلوب')
+        # ---- check_bitrate: الأرضية من المقاس مش رقم واحد ----
+        # قبل الإصلاح: ٤K بـ٤٤٠ كيلو/ث كان يعدّي (فوق ٢٥٠)، وفيديو صغير مضغوط
+        # كويس كان يترفض. الحد اللي مش بيعرف المقاس بيقول حاجة واحدة عن كل حاجة.
+        brd = tempfile.mkdtemp(prefix='bitrate_')
+        made.append(brd)
+        for nm, sz, br in (('good1080', '1920x1080', '3000k'),
+                           ('low1080', '1920x1080', '120k'),
+                           ('low4k', '3840x2160', '400k')):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                            'testsrc2=s=%s:r=25:d=2' % sz, '-c:v', 'libx264',
+                            '-b:v', br, '-pix_fmt', 'yuv420p',
+                            os.path.join(brd, nm + '.mp4')], capture_output=True, text=True)
+        expect('bitrate: 1080p سليم يعدّي',
+               [BR, os.path.join(brd, 'good1080.mp4')], 0, 'PASS')
+        expect('bitrate: 1080p مشبع يرفض',
+               [BR, os.path.join(brd, 'low1080.mp4')], 1, 'الحد 250')
+        expect('bitrate: 4K مشبع يرفض بأرضية 1000',
+               [BR, os.path.join(brd, 'low4k.mp4')], 1, 'الحد 1000')
+
+        # ---- check_card_wording: كل كلمة محتوى في الكارت في نص الحلقة ----
+        cwd = tempfile.mkdtemp(prefix='wording_')
+        made.append(cwd)
+        epw = os.path.join(cwd, 'ep1')
+        os.makedirs(epw)
+        os.makedirs(os.path.join(cwd, 'gce', 'fline', 'ep1'))
+        with open(os.path.join(cwd, 'gce', 'fline', 'ep1', 'script.txt'), 'w', encoding='utf-8') as f:
+            f.write('الفرامل بتسخن والسائل بيغلي في الزحمة.\nغير الزيت كل عشر آلاف كيلو.\n')
+        with open(os.path.join(epw, 'card_texts.csv'), 'w', encoding='utf-8') as f:
+            f.write('gid,text,closing,line\nc01,الفرامل بتسخن والسائل بيغلي,,1\n'
+                    'c02,غير الزيت كل عشر آلاف كيلو,,2\n')
+        wenv = dict(os.environ, GCE_ROOT=os.path.join(cwd, 'gce'))
+        expect('wording: كروت من نص الحلقة تعدّي', [CW, epw], 0, 'PASS', env=wenv)
+        with open(os.path.join(epw, 'card_texts.csv'), 'w', encoding='utf-8') as f:
+            f.write('gid,text,closing,line\nc01,الفرامل بتسخن والسائل بيغلي,,1\n'
+                    'c02,التربو بيصفّر والصمام بيسيل والطلمبة ضعيفة,,2\n')
+        expect('wording: ٣ كلمات مش في النص ترفض', [CW, epw], 3, 'كلمات مش في نص الحلقة', env=wenv)
+        os.remove(os.path.join(epw, 'card_texts.csv'))
+        expect('wording: مفيش كروت = مش قادر يشتغل', [CW, epw], 3, 'مفيش card_texts.csv', env=wenv)
+
         expect('motion: لقطة ساكنة ترفض', [MO, mv_static, sh_full], 1, 'ساكنة')
         expect('motion: لقطة متحركة تعدّي', [MO, mv_move, sh_full], 0, 'PASS')
         expect('motion: لقطة أقصر من الحد = مدخل ناقص', [MO, mv_move, sh_short], 2, 'MISSING_INPUT')
