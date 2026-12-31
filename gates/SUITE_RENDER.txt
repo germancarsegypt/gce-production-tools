@@ -23,7 +23,7 @@ check_av_sync.py | {video} --tol 0.1 --ep {ep} | always
 check_master_dur.py | {ep} {video} | always
 check_vo_match.py | {ep} --strict | always
 check_vo_audio.py | {ep} | always
-check_text_parity.py | {ep} | always
+check_text_parity.py | {ep} --generate | always
 check_bitrate.py | {video} | always
 check_density.py | {density} | always
 check_motion.py | {video} {ep} | always

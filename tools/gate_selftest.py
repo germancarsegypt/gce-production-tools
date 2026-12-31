@@ -3056,10 +3056,23 @@ def check_text_parity(work):
     for k, ep in (('ok', ok_ep), ('bad', bad_ep), ('blank', blank_ep), ('empty', empty_ep)):
         r[k] = subprocess.run([PY_, gate, ep], capture_output=True, text=True,
                               timeout=120).returncode
-    ok = r['ok'] == 0 and r['bad'] == 3 and r['blank'] == 3 and r['empty'] == 2
+    # والتوليد: beats.csv لوحده → lines_vo.txt ميكانيكيًا، وبعدها التطابق بيتقاس.
+    # الملف المتولّد لازم يسجّل مصدره وبصمته، وإلا يبقى دليل مصنوع.
+    gen_ep = _mk_ep(work, 'tp_gen', {'beats.csv': 'line,cap\n1,سطر أول\n2,سطر تاني\n'})
+    r_gen = subprocess.run([PY_, gate, gen_ep, '--generate'], capture_output=True, text=True,
+                           timeout=120)
+    made = os.path.isfile(os.path.join(gen_ep, 'lines_vo.txt'))
+    side = os.path.join(gen_ep, 'lines_vo.generated.json')
+    recorded = os.path.isfile(side) and 'source_sha256' in open(side, encoding='utf-8').read()
+    # ومصدر مش صالح للتوليد (مفيش عمود cap) مابيولّدش حاجة
+    bad_src = _mk_ep(work, 'tp_genbad', {'beats.csv': 'line,x\n1,سطر\n'})
+    subprocess.run([PY_, gate, bad_src, '--generate'], capture_output=True, text=True, timeout=120)
+    refused = not os.path.isfile(os.path.join(bad_src, 'lines_vo.txt'))
+    ok = (r['ok'] == 0 and r['bad'] == 3 and r['blank'] == 3 and r['empty'] == 2
+          and r_gen.returncode == 0 and made and recorded and refused)
     return {'gate': 'text_parity', 'rejected': ok,
-            'why': 'مطابق %d · مختلف %d · سطر فاضي %d · بلا نص %d'
-                   % (r['ok'], r['bad'], r['blank'], r['empty'])}
+            'why': 'مطابق %d · مختلف %d · سطر فاضي %d · بلا نص %d · ولّد %s · سجّل %s · رفض المصدر البايظ %s'
+                   % (r['ok'], r['bad'], r['blank'], r['empty'], made, recorded, refused)}
 
 
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
