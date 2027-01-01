@@ -3331,6 +3331,40 @@ def check_captions(work):
             'why': 'نضيف %d · شكل مانع %d · بلا كابشنات %d' % (rc_ok, rc_bad, rc_none)}
 
 
+def check_empty_input(work):
+    """بوابة بتعدّي على مجلد فاضي: المسموح ثابت، والزيادة بتفشل.
+
+    السبب: ٤ بوابات في شجرة الإنتاج بترجع ٠ على مجلد فاضي — «N/A» و«PASS: مفيش
+    bed.csv». المدخل الناقص فشل مش إعفاء، والبوابة اللي بتعدّي على فاضي بتحمي
+    صفر وتقول تمام.
+    """
+    tool = os.path.join(HERE, 'check_empty_input.py')
+    root = os.path.join(work, 'emptyin')
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(os.path.join(root, 'gates'))
+    io2 = __import__('io')
+    io2.open(os.path.join(root, 'gates', 'passes.py'), 'w', encoding='utf-8').write(
+        'import sys\nsys.exit(0)\n')
+    io2.open(os.path.join(root, 'gates', 'fails.py'), 'w', encoding='utf-8').write(
+        'import sys\nsys.exit(3)\n')
+    allow = os.path.join(root, 'ALLOW.txt')
+    base = os.path.join(root, 'BASE.txt')
+    io2.open(allow, 'w', encoding='utf-8').write('')
+    rc_none, _ = run([tool, '--tree', root, '--allow', allow, '--baseline', base])
+    rc_w, _ = run([tool, '--tree', root, '--allow', allow, '--baseline', base,
+                   '--write-baseline', '--why', 'واحد بيعدي على فاضي في الاختبار'])
+    rc_ok, _ = run([tool, '--tree', root, '--allow', allow, '--baseline', base])
+    io2.open(os.path.join(root, 'gates', 'passes2.py'), 'w', encoding='utf-8').write(
+        'import sys\nsys.exit(0)\n')
+    rc_grow, _ = run([tool, '--tree', root, '--allow', allow, '--baseline', base])
+    io2.open(allow, 'w', encoding='utf-8').write('passes2.py | اداة مش بوابة\n')
+    rc_allow, _ = run([tool, '--tree', root, '--allow', allow, '--baseline', base])
+    ok = (rc_none == 3 and rc_w == 0 and rc_ok == 0 and rc_grow == 3 and rc_allow == 0)
+    return {'gate': 'empty_input', 'rejected': ok,
+            'why': 'بلا مسموح %d · تسجيل %d · مطابق %d · زيادة %d · باستثناء %d'
+                   % (rc_none, rc_w, rc_ok, rc_grow, rc_allow)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3349,7 +3383,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants, check_gate_wiring, check_captions]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants, check_gate_wiring, check_captions, check_empty_input]
 
 
 def main():
