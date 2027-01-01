@@ -64,30 +64,43 @@ def read_baseline(path, tree):
     return None
 
 
+# تجربتين: مجلد فاضي تمامًا، ومجلد فيه lines.txt بس. التانية بتمسك بوابة بتقرا
+# نص الحلقة وتسمّيه «كابشن» أو «تطابق» — قياس على حاجة تانية.
+FIXTURES = {"empty": {}, "lines": {"lines.txt": "سطر واحد للتجربة.\n"}}
+
+
 def scan(tree, allow, timeout=60):
     gdir = os.path.join(tree, "gates")
     if not os.path.isdir(gdir):
         raise SystemExit("مفيش gates/ في %s" % tree)
-    empty = tempfile.mkdtemp(prefix="emptyep_")
     passed, skipped, ran = [], [], 0
-    try:
-        for f in sorted(os.listdir(gdir)):
-            if not f.endswith(".py") or f.startswith(("selftest_", "test_")):
-                continue
-            if f in allow:
-                skipped.append(f)
-                continue
-            try:
-                r = subprocess.run([sys.executable, os.path.join(gdir, f), empty],
-                                   capture_output=True, text=True, timeout=timeout)
-                rc = r.returncode
-            except subprocess.TimeoutExpired:
-                rc = "timeout"
-            ran += 1
-            if rc == 0:
-                passed.append(f)
-    finally:
-        shutil.rmtree(empty, ignore_errors=True)
+    for fx, files in FIXTURES.items():
+        d = tempfile.mkdtemp(prefix="emptyep_")
+        try:
+            for name, body in files.items():
+                with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                    fh.write(body)
+            for f in sorted(os.listdir(gdir)):
+                if not f.endswith(".py") or f.startswith(("selftest_", "test_")):
+                    continue
+                if f in allow or ("%s@%s" % (f, fx)) in allow:
+                    if f not in skipped:
+                        skipped.append(f)
+                    continue
+                try:
+                    r = subprocess.run([sys.executable, os.path.join(gdir, f), d],
+                                       capture_output=True, text=True, timeout=timeout)
+                    rc = r.returncode
+                except subprocess.TimeoutExpired:
+                    rc = "timeout"
+                if fx == "empty":
+                    ran += 1
+                if rc == 0:
+                    tag = f if fx == "empty" else "%s (%s)" % (f, fx)
+                    if tag not in passed:
+                        passed.append(tag)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
     return {"ran": ran, "passed_empty": passed, "allowed": skipped}
 
 

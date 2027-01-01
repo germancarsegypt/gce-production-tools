@@ -4,3 +4,4 @@ srclines.py | قارئ سطور المصادر — بيشتغل على ملف و
 lines_io.py | وحدة قراءة lines.txt — مكتبة، مش بوابة
 read_lines.py | القارئ الوحيد لنص الحلقة — مكتبة بتشتغل من سطر الأوامر كمان
 gate_constants_scan.py | سكانر ثوابت — بيقرا الشجرة، مش حلقة
+check_price_import.py@lines | مدخلها الحقيقي نص الحلقة (lines.txt) — مش محتاجة كروت

@@ -139,8 +139,8 @@ def main():
         print("FAIL: %d مشكلة — الملفين مش نفس النص" % len(bad))
         return 3
     if len(names) == 1:
-        print("PASS (تطابق غير متقاس): ملف نص واحد بس موجود (%s)" % names[0])
-        return 0
+        print("NOT-RUN (تطابق غير متقاس): ملف نص واحد بس موجود (%s)" % names[0])
+        return 4
     print("PASS: نفس النص سطر بسطر في %d ملف (%d سطر)" % (len(names), len(src[names[0]])))
     return 0
 

@@ -41,13 +41,6 @@ def captions(ep):
                     v = (r.get(c) or "").strip()
                     if v:
                         out.append(v)
-    if not out:
-        lt = os.path.join(ep, "lines.txt")
-        if os.path.exists(lt):
-            for ln in open(lt, encoding="utf-8"):
-                ln = ln.strip()
-                if ln and not ln.startswith("#"):
-                    out.append(ln)
     return out
 
 
@@ -61,6 +54,12 @@ def main(argv):
         return 4
     if not os.path.exists(GATE):
         print("COULD NOT RUN: مفيش gates/caption_spellcheck.py")
+        return 4
+    # الكابشن = اللي بيتحرق على الشاشة، ومصدره `cards.csv`. `lines.txt` هو نص
+    # الحلقة مش الكابشن — فحصه وسمّيه «كابشن» قياس على حاجة تانية. مفيش cards.csv
+    # = مش مقاسة (٤)، مش PASS. (اتكشف بمجلد فيه lines.txt بس.)
+    if not os.path.exists(os.path.join(ep, "cards.csv")):
+        print("COULD NOT RUN: مفيش cards.csv في %s — مفيش كابشنات تتفحص (lines.txt نص الحلقة مش الكابشن)" % ep)
         return 4
     caps = captions(ep)
     if not caps:
