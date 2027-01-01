@@ -54,3 +54,4 @@ check_hook_visual.py | {video} | always
 check_card_line.py | {ep} {script} --strict | if_script
 check_claims.py | {ep} --strict | always
 check_card_frames.py | {card_frames} | if_card_frames
+check_captions.py | {ep} | always

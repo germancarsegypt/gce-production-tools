@@ -3305,6 +3305,32 @@ def check_gate_wiring(work):
                    % (rc_none, rc_w, rc_ok, rc_grow, rc_nowhy)}
 
 
+def check_captions(work):
+    """بوابة الكابشن: نضيف → ٠ · شكل مانع → ٣ · بلا كابشنات → ٤ (مش ٠).
+
+    المتقاس قبل ما تتوصل: على ٢١ كابشن حقيقي صفر مانع، وبشكل مانع محقون بتمسك.
+    و`--strict` ممنوع — بيصرخ على الكلام السليم (rc=1 على النضيف).
+    """
+    tool = os.path.join(HERE, '..', 'gates', 'check_captions.py')
+    ep = os.path.join(work, 'caps_ep')
+    shutil.rmtree(ep, ignore_errors=True)
+    os.makedirs(ep)
+    io2 = __import__('io')
+    io2.open(os.path.join(ep, 'cards.csv'), 'w', encoding='utf-8').write(
+        'n,title,sub\n1,عربية عائلية بتحرق الطريق.,\n2,والجيل ده قلّل السلندر.,\n')
+    rc_ok, _ = run([tool, ep])
+    io2.open(os.path.join(ep, 'cards.csv'), 'w', encoding='utf-8').write(
+        'n,title,sub\n1,عربية عائلية بتحرق الطريق.,\n2,والجيل ده قلّل الطرمبة.,\n')
+    rc_bad, _ = run([tool, ep])
+    empty = os.path.join(work, 'caps_empty')
+    shutil.rmtree(empty, ignore_errors=True)
+    os.makedirs(empty)
+    rc_none, _ = run([tool, empty])
+    ok = rc_ok == 0 and rc_bad == 3 and rc_none == 4
+    return {'gate': 'captions', 'rejected': ok,
+            'why': 'نضيف %d · شكل مانع %d · بلا كابشنات %d' % (rc_ok, rc_bad, rc_none)}
+
+
 CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps, check_smart_crop_keeps_text,
           check_lexicon_paths, check_wer_gate, check_vo_manifest, check_vo_rebless, check_vo_lines_source, check_vo_dupes,
           check_vo_zip, check_secret_scan, check_gitignore_case, check_push_step,
@@ -3323,7 +3349,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
-          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants, check_gate_wiring]
+          check_lexicon_consistency, check_lexicon_build, check_vo_audio, check_numbers_words, check_numbers_source, check_text_parity, check_vo_manifest_chain, check_dup_modules, check_beats_unify, check_timing_constants, check_gate_wiring, check_captions]
 
 
 def main():
