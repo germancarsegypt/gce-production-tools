@@ -1,0 +1,1431 @@
+{
+ "_note": "الخطة الفعلية من القناة (days.tsv من وكيل اليوتيوب) — أوقات حقيقية مش مقرّبة. مصدرها القناة، مش الريبو.",
+ "_source": "days-32f3ca36.tsv · 186 صف · 61 يوم · 59 منشور · 127 مجدول",
+ "timezone": "Africa/Cairo",
+ "days": {
+  "2026-12-11": [
+   {
+    "time": "00:05",
+    "video_id": "PeojKVLb7tg",
+    "state": "published",
+    "privacy": "public",
+    "title": "زيت الموتور: كل عربية ليها مواصفة ولزوجة في الكتيب"
+   },
+   {
+    "time": "00:07",
+    "video_id": "fnM04EI6xN8",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل: ممكن تكون الفحمات"
+   },
+   {
+    "time": "00:14",
+    "video_id": "JMbtuuGoR3o",
+    "state": "published",
+    "privacy": "public",
+    "title": "صيانة مرسيدس الدورية: الزيت وفلتر الزيت"
+   },
+   {
+    "time": "00:15",
+    "video_id": "3AnldyTvOe0",
+    "state": "published",
+    "privacy": "public",
+    "title": "البطارية: تشغيل بطيء وأنوار خافتة ولمبة البطارية ممكن تنور"
+   },
+   {
+    "time": "00:16",
+    "video_id": "uxjZXhqMfFw",
+    "state": "published",
+    "privacy": "public",
+    "title": "تسريب الزيت: بقعة زيت تحت العربية"
+   },
+   {
+    "time": "00:18",
+    "video_id": "8G55p6QJxhI",
+    "state": "published",
+    "privacy": "public",
+    "title": "صيانة مرسيدس الدورية: فلتر التكييف والفحص"
+   },
+   {
+    "time": "00:19",
+    "video_id": "-RKYvG_i5JU",
+    "state": "published",
+    "privacy": "public",
+    "title": "السيور: سير الكاتينة وسير المولد"
+   },
+   {
+    "time": "00:20",
+    "video_id": "KNn-njhNVhM",
+    "state": "published",
+    "privacy": "public",
+    "title": "الأصلي والتقليد: إزاي تفرق"
+   },
+   {
+    "time": "00:21",
+    "video_id": "Vu_YNLVr9AM",
+    "state": "published",
+    "privacy": "public",
+    "title": "صيانة مرسيدس الدورية: فلتر الهوا والعفشة"
+   }
+  ],
+  "2026-12-16": [
+   {
+    "time": "16:28",
+    "video_id": "y3UfwsfxXGY",
+    "state": "published",
+    "privacy": "public",
+    "title": "زيت بينقص ومفيش تنقيط تحت العربية: ابدأ من هنا | ألماني في مصر"
+   },
+   {
+    "time": "16:52",
+    "video_id": "rkY9OOkj1LA",
+    "state": "published",
+    "privacy": "public",
+    "title": "بنزين بيخلص بسرعة: أرخص حاجة تتأكد منها الأول | ألماني في مصر"
+   },
+   {
+    "time": "17:05",
+    "video_id": "tXX62NMfeBI",
+    "state": "published",
+    "privacy": "public",
+    "title": "السنتر لوك بيفصل: اختبار بسيط قبل ما تغيّر الأكتور | مرسيدس في مصر"
+   },
+   {
+    "time": "17:20",
+    "video_id": "EYE7i5Vycwc",
+    "state": "published",
+    "privacy": "public",
+    "title": "زجاج الكهربا وقف: قبل ما تدفع في موتور جديد | مرسيدس في مصر"
+   },
+   {
+    "time": "19:53",
+    "video_id": "NjNfSCyA6as",
+    "state": "published",
+    "privacy": "public",
+    "title": "المروحة ولا الردياتير؟ سخونة الزحمة في الألماني | ألماني في مصر"
+   }
+  ],
+  "2026-12-17": [
+   {
+    "time": "21:16",
+    "video_id": "cpoC4kUM5wg",
+    "state": "published",
+    "privacy": "public",
+    "title": "ونة مع السرعة: إزاي تفرّق البلي من الكاوتش | ألماني في مصر"
+   }
+  ],
+  "2026-12-19": [
+   {
+    "time": "21:18",
+    "video_id": "C1OzCZHCQHs",
+    "state": "published",
+    "privacy": "public",
+    "title": "المساحة بتبوظ إمتى؟ العلامة اللي في نص الزجاج"
+   }
+  ],
+  "2026-12-21": [
+   {
+    "time": "09:00",
+    "video_id": "WgDDHfjysX8",
+    "state": "published",
+    "privacy": "public",
+    "title": "أغيّر البطارية ولا أعمل فحص الأول؟ بطارية W205 | مرسيدس في مصر"
+   },
+   {
+    "time": "14:00",
+    "video_id": "kZ6NSkKeWoE",
+    "state": "published",
+    "privacy": "public",
+    "title": "صفارة الفرامل في الزحمة… مش معناها إن التيل خلص | مرسيدس في مصر"
+   },
+   {
+    "time": "18:00",
+    "video_id": "L5YZFUEs0eo",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل بتنزل لآخرها؟ متسوقش العربية"
+   },
+   {
+    "time": "21:00",
+    "video_id": "DuV6tBgnBFg",
+    "state": "published",
+    "privacy": "public",
+    "title": "أظبط زوايا ولا أغيّر حاجة؟ حدفة العربية في مرسيدس | مرسيدس في مصر"
+   }
+  ],
+  "2026-12-22": [
+   {
+    "time": "09:00",
+    "video_id": "rCwV8_0otrM",
+    "state": "published",
+    "privacy": "public",
+    "title": "الزجاج الخلفي أصلي ولا بديل؟ إزاي تقرر في W213 | مرسيدس في مصر"
+   },
+   {
+    "time": "14:00",
+    "video_id": "123vV5nAE0Q",
+    "state": "published",
+    "privacy": "public",
+    "title": "إزاي بدأت السي كلاس؟ حكاية W202 من ١٩٩٣ | مرسيدس في مصر"
+   },
+   {
+    "time": "14:00",
+    "video_id": "YMsjMBL65oo",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل بتضعف وهي سليمة؟ الاسم العلمي لده «فيد» | مرسيدس في مصر"
+   },
+   {
+    "time": "18:00",
+    "video_id": "uYljM1rckm4",
+    "state": "published",
+    "privacy": "public",
+    "title": "العربية بتحدف ناحية؟ ابدأ بالضغط مش الزوايا"
+   },
+   {
+    "time": "21:00",
+    "video_id": "zJC1jlzytlI",
+    "state": "published",
+    "privacy": "public",
+    "title": "الترموستات مش مبرّد الموتور | ليه العربية الباردة بتشرب بنزين أكتر (W2"
+   }
+  ],
+  "2026-12-23": [
+   {
+    "time": "09:00",
+    "video_id": "YsyoFLJwBsQ",
+    "state": "published",
+    "privacy": "public",
+    "title": "مين بيعمل حزام الأمان الأصلي؟ حزام C-Class Coupé | مرسيدس في مصر"
+   },
+   {
+    "time": "14:00",
+    "video_id": "PW7Vn2sf0XY",
+    "state": "published",
+    "privacy": "public",
+    "title": "صوت من ناحية الفرامل؟ مش لازم يكون من الفرامل | مرسيدس في مصر"
+   },
+   {
+    "time": "18:00",
+    "video_id": "58Kr4-eJ3zo",
+    "state": "published",
+    "privacy": "public",
+    "title": "الموتور بيرجّ وانت واقف؟ كراسي الموتور"
+   },
+   {
+    "time": "21:00",
+    "video_id": "KQ_Tb7oHjgw",
+    "state": "published",
+    "privacy": "public",
+    "title": "أغيّر الطنبور ولا التيل بس؟ رعشة الفرامل في W205 | مرسيدس في مصر"
+   },
+   {
+    "time": "21:00",
+    "video_id": "QFaMPXk44Zg",
+    "state": "published",
+    "privacy": "public",
+    "title": "صرير في الفرامل"
+   }
+  ],
+  "2026-12-24": [
+   {
+    "time": "11:56",
+    "video_id": "8ePcF2wzdTo",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل بتضعف في المنحدر من غير ما تبوظ"
+   }
+  ],
+  "2026-12-25": [
+   {
+    "time": "11:00",
+    "video_id": "gxkMPBDcbPU",
+    "state": "published",
+    "privacy": "public",
+    "title": "الزيت بيحمل ويبرّد، مش بس بيلزق"
+   },
+   {
+    "time": "19:00",
+    "video_id": "sYqKG7jBENA",
+    "state": "published",
+    "privacy": "public",
+    "title": "إيه اللي بيفرّق الدبليو ١٢٣ عن اللي قبله؟ | مرسيدس في مصر"
+   }
+  ],
+  "2026-12-26": [
+   {
+    "time": "12:00",
+    "video_id": "2pjOR-gaXwg",
+    "state": "published",
+    "privacy": "public",
+    "title": "عربيتك بتنتش؟ أول حاجة تشك فيها البوجيه"
+   },
+   {
+    "time": "12:00",
+    "video_id": "iaVJVgviL-A",
+    "state": "published",
+    "privacy": "public",
+    "title": "الناس شافتها أحسن مرسيدس — وسمعتها سبقها الصدأ"
+   },
+   {
+    "time": "18:00",
+    "video_id": "txbjaZYttFY",
+    "state": "published",
+    "privacy": "public",
+    "title": "زيت زيادة بيبوّظ الكتالست؟ العلامة العليا حد أقصى"
+   },
+   {
+    "time": "19:00",
+    "video_id": "Z1kaRW2RJkU",
+    "state": "published",
+    "privacy": "public",
+    "title": "دفعت تمن مرسيدس وفي الآخر القاعدة نيسان"
+   },
+   {
+    "time": "21:00",
+    "video_id": "ZAzqN21D9fM",
+    "state": "published",
+    "privacy": "public",
+    "title": "الحادفة اللي محتاجة مجهود من إيدك هي العطل"
+   }
+  ],
+  "2026-12-27": [
+   {
+    "time": "11:00",
+    "video_id": "jsZvDUq3r0M",
+    "state": "published",
+    "privacy": "public",
+    "title": "صرير أول ما تدوس بنزين الصبح؟ السير بيزحلق"
+   },
+   {
+    "time": "12:00",
+    "video_id": "JT5fmrhpn-g",
+    "state": "published",
+    "privacy": "public",
+    "title": "الرخيصة والمخيفة وإزاي تشتري مرسيدس قديمة"
+   },
+   {
+    "time": "14:00",
+    "video_id": "IetdOMFGoco",
+    "state": "published",
+    "privacy": "public",
+    "title": "الردياتير ناقص مية مش تفصيلة"
+   },
+   {
+    "time": "16:00",
+    "video_id": "smn5P_eClvs",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل بترعش معاك؟ الطنبور بيستهلك زي التيل ومحدش بيقيسه"
+   },
+   {
+    "time": "19:00",
+    "video_id": "HUk0ubo8IHk",
+    "state": "published",
+    "privacy": "public",
+    "title": "مرسيدس ١٩٠ إي ٢٫٣-١٦ — أصغر مرسيدس على أقسى اختبار"
+   },
+   {
+    "time": "19:00",
+    "video_id": "xCgKkQEkPaU",
+    "state": "published",
+    "privacy": "public",
+    "title": "بتدفع تمن فرامل ومش ضامن إنها مش مضروبة"
+   },
+   {
+    "time": "21:00",
+    "video_id": "OfZLPCumazw",
+    "state": "published",
+    "privacy": "public",
+    "title": "زيت زيادة وغسيل بضغط بيكسّروا الفتيس"
+   },
+   {
+    "time": "21:00",
+    "video_id": "WcUMQVdQIwk",
+    "state": "published",
+    "privacy": "public",
+    "title": "الفرامل شغالة؟ ده مش معناه إن زيت الفرامل تمام"
+   }
+  ],
+  "2026-12-28": [
+   {
+    "time": "07:00",
+    "video_id": "WiemWl0iv2Q",
+    "state": "published",
+    "privacy": "public",
+    "title": "ركبت عربية أمريكية لقيت الموتور ألماني"
+   },
+   {
+    "time": "12:00",
+    "video_id": "MEwTsda_qe8",
+    "state": "published",
+    "privacy": "public",
+    "title": "الخنزيرة الحمرا نزلت حلبة ١٤٫٨ كيلومتر"
+   },
+   {
+    "time": "15:09",
+    "video_id": "dws9lpp6vEA",
+    "state": "published",
+    "privacy": "public",
+    "title": "زيت الفرامل بيستسلم في أول فرملة قوية"
+   },
+   {
+    "time": "16:00",
+    "video_id": "XkwVSJjx0xM",
+    "state": "published",
+    "privacy": "public",
+    "title": "المارش بيكلّك ومش بيلف؟ مش ضعف بطارية"
+   },
+   {
+    "time": "19:00",
+    "video_id": "0tdgcU8Y570",
+    "state": "published",
+    "privacy": "public",
+    "title": "تركب عربية كان بيركبها رؤساء الدول"
+   }
+  ],
+  "2026-12-29": [
+   {
+    "time": "09:00",
+    "video_id": "d8UHqj1XmKM",
+    "state": "published",
+    "privacy": "public",
+    "title": "مليون و٦٢٦ ألف عربية سيدان"
+   },
+   {
+    "time": "13:00",
+    "video_id": "n9-ipQtJttQ",
+    "state": "published",
+    "privacy": "public",
+    "title": "الكلمة اللي على شنطة مرسيدس ومحدش عارف معناها"
+   },
+   {
+    "time": "14:00",
+    "video_id": "VW00W8IC7Ns",
+    "state": "published",
+    "privacy": "public",
+    "title": "إضافات الزيت بتضر الموتور"
+   }
+  ],
+  "2026-12-30": [
+   {
+    "time": "09:00",
+    "video_id": "4lyxb84nsz4",
+    "state": "published",
+    "privacy": "public",
+    "title": "غطا الردياتير بيحفظ الضغط، مش سدادة بس"
+   },
+   {
+    "time": "13:00",
+    "video_id": "UPZMdnHdY2E",
+    "state": "published",
+    "privacy": "public",
+    "title": "دهان ٩٣ مش هو اللي صدّى المرسيدس"
+   },
+   {
+    "time": "19:00",
+    "video_id": "VNF7kjoPXdg",
+    "state": "published",
+    "privacy": "public",
+    "title": "المرسيدس ٣٠٠ إس إي إل ٦٫٣ سيدان بمتور الستمية"
+   }
+  ],
+  "2026-12-31": [
+   {
+    "time": "16:00",
+    "video_id": "W6cBTckViaI",
+    "state": "published",
+    "privacy": "public",
+    "title": "اتنين مهندسين في ورشة صغيرة بقوا مرسيدس"
+   }
+  ],
+  "2027-01-01": [
+   {
+    "time": "09:00",
+    "video_id": "UgRgo4UpaTY",
+    "state": "published",
+    "privacy": "public",
+    "title": "بي إم دبليو إي ٣٠ الجيل التاني وموتور الإم"
+   },
+   {
+    "time": "12:00",
+    "video_id": "MI9-ofnkQow",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تيل فرامل شكله أصلي؟ العلامة اللي على القطعة نفسها هي الحكم"
+   },
+   {
+    "time": "18:00",
+    "video_id": "RvLze1zsvZI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "كود الحرفين اللي على علبة التيل بيقولك القطعة دي من مين"
+   },
+   {
+    "time": "19:00",
+    "video_id": "wWG-1jwaFVc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مرسيدس GLK — الكود X204: SUV صغير فخم."
+   }
+  ],
+  "2027-01-02": [
+   {
+    "time": "09:00",
+    "video_id": "hvVGIA16CTc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "أودي RS 6 أفانت: عشرين سنة وأربع أجيال"
+   }
+  ],
+  "2027-01-03": [
+   {
+    "time": "19:00",
+    "video_id": "OINynGPLj8c",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الإس كلاس اللي نزلت في ألفين وخمسة غيّرت شكل الإس كلاس خالص"
+   }
+  ],
+  "2027-01-04": [
+   {
+    "time": "09:00",
+    "video_id": "PJVwov3bJtc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | زيت على الفتيس؟ مش كل نقطة تسريب"
+   },
+   {
+    "time": "19:00",
+    "video_id": "uCCmmQ0uFsI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "أغيّر السير ولا الشداد؟ صفير الكاتينة في الألماني | ألماني في مصر"
+   }
+  ],
+  "2027-01-05": [
+   {
+    "time": "09:00",
+    "video_id": "ldZ8Nev9SqA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "١٠٠ ألف عربية في ٣ سنين"
+   },
+   {
+    "time": "19:00",
+    "video_id": "JQJ0hpekSTs",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الموتور اللي بيخرب من جوه — إم ٢٧٢"
+   }
+  ],
+  "2027-01-06": [
+   {
+    "time": "09:00",
+    "video_id": "0VPs9JBSgIA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المساعد اللي شكله واحد — اللحام والدهان"
+   },
+   {
+    "time": "13:00",
+    "video_id": "QYP_0mAt_8A",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المرسيدس اللي الصدأ سبق سمعتها"
+   },
+   {
+    "time": "16:00",
+    "video_id": "AU86obVFC-o",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "لو بتشتري واحدة مستعملة، ابدأ بالبودي"
+   },
+   {
+    "time": "19:00",
+    "video_id": "NdJjwCE99cY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الفتيس بيلخبط؟ البلاك لوحدها مش بتنفع"
+   }
+  ],
+  "2027-01-07": [
+   {
+    "time": "09:00",
+    "video_id": "rSutm_zLhwY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "كتالوج مرسيدس بيقول طفّي العربية قبل التفويلة"
+   },
+   {
+    "time": "13:00",
+    "video_id": "r2aZIcirGeQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الترصيص مش الضبط — وكتير بيدفعوا في الغلط"
+   },
+   {
+    "time": "16:00",
+    "video_id": "3tRsSMCK1Wc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الكوبيه وقف أغسطس ٨٥"
+   },
+   {
+    "time": "19:00",
+    "video_id": "GnKyi4L2wHo",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تغيّر زيت الفتيس ولا لأ؟ الإجابة في مستندين مش ورشة"
+   }
+  ],
+  "2027-01-08": [
+   {
+    "time": "09:00",
+    "video_id": "HosBdmkPmpA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مش تيربو — الحاجة التانية اللي بتزود القوة"
+   },
+   {
+    "time": "13:00",
+    "video_id": "uguIl-45tsI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "دوارة تقيلة والعربية بتأخر؟ الكهربا بتضيع في الطريق"
+   },
+   {
+    "time": "16:00",
+    "video_id": "jbctB2A-qJQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "اختبار الضغط مش حكم لوحده"
+   },
+   {
+    "time": "19:00",
+    "video_id": "olrH6XcJXKI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الدبليو ٢١١ — قايمة الأعطال من النادي الألماني"
+   }
+  ],
+  "2027-01-09": [
+   {
+    "time": "09:00",
+    "video_id": "q2b5HdAg4EI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تلات أقفال، كل واحد بيقفل ١٠٠٪"
+   },
+   {
+    "time": "13:00",
+    "video_id": "w1FuG-VgYko",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مرسيدس الخنزيرة الحمرا في سبا ١٩٧١ فازت بفئتها"
+   },
+   {
+    "time": "16:00",
+    "video_id": "PJLT5QAHU3Q",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "لمبة الموتور نوّرت؟ اقرا الكود قبل ما تمسحه"
+   },
+   {
+    "time": "19:00",
+    "video_id": "5hW-ojzGgG0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الدبليو ٢١٢ — العداد مش بتبيّن عليه الكيلومترات"
+   }
+  ],
+  "2027-01-10": [
+   {
+    "time": "09:00",
+    "video_id": "kncp0Hjxe3E",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "رادار ورا الشبكة — ديستروتك والمفتاح وزرار التشغيل"
+   },
+   {
+    "time": "13:00",
+    "video_id": "afg7lf-gEjk",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الدبليو ٢٠٣ — نقطة الضعف في الكهربا"
+   },
+   {
+    "time": "16:00",
+    "video_id": "JonXkQdfeCU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "هتشتري مرسيدس بموتور رينو ولا تبعد؟"
+   },
+   {
+    "time": "19:00",
+    "video_id": "GbK-bNR6FX4",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | اسأل عن الاستدعاءات قبل ما تدفع"
+   }
+  ],
+  "2027-01-11": [
+   {
+    "time": "09:00",
+    "video_id": "JBz9XHZschg",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تاكسي مرسيدس ٢٤٠ دي مشي ٤٫٦ مليون كم"
+   },
+   {
+    "time": "13:00",
+    "video_id": "hDy4Vhu7i8E",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المنفاخ بيرفع حصان المرسيدس من غير تغيير الموتور"
+   },
+   {
+    "time": "16:00",
+    "video_id": "3WAWtsUPxPI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "صفير من السيور؟ زحلقة مش سير بايظ"
+   },
+   {
+    "time": "19:00",
+    "video_id": "12iDpcJ7gM4",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "لمبة الكاوتش بتنوّر؟ ثابتة يعني ضغط، وبتفلشر يعني حساس"
+   }
+  ],
+  "2027-01-12": [
+   {
+    "time": "09:00",
+    "video_id": "oBngJPRkdLQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الـ١٢٣ مش عربية واحدة — سيدان وكوبيه وواجن"
+   },
+   {
+    "time": "13:00",
+    "video_id": "0gCoGw3BeZU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "حاطط سجادة فوق سجادة؟ الفرملة مش هتكمل"
+   },
+   {
+    "time": "16:00",
+    "video_id": "vqaPetU4Bbc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "لمبة البطارية نوّرت وانت ماشي؟ الشحن وقف"
+   },
+   {
+    "time": "19:00",
+    "video_id": "F5JVd1qsXsY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | ست موديلات وست نقاط — قافلة الخط"
+   }
+  ],
+  "2027-01-13": [
+   {
+    "time": "09:00",
+    "video_id": "UQQzEz9_EGA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الفلتر المسدود بيزوّد البنزين؟ الكلام ده غلط"
+   },
+   {
+    "time": "13:00",
+    "video_id": "AgU-QhVP1cg",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "النور واطي أو الناس بتضربلك نور؟ دي زوايا مش لمبة"
+   },
+   {
+    "time": "16:00",
+    "video_id": "LWpBSVYmrcA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | عواء من تحت العربية — إمتى يبقى رمان كرونة وإمتى يبقى تو"
+   },
+   {
+    "time": "19:00",
+    "video_id": "jV4Xd_6p-YI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "هتدفع فرق البورش ليه؟ الكايين والطوارق عربية واحدة"
+   }
+  ],
+  "2027-01-14": [
+   {
+    "time": "09:00",
+    "video_id": "DET_3POePJI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | إزاي تقرا تقرير الفحص الألماني بنفسك"
+   },
+   {
+    "time": "13:00",
+    "video_id": "czhGhsCGY2w",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "قوة أكتر ووقود أقل في الكوبيه"
+   },
+   {
+    "time": "16:00",
+    "video_id": "BCahJfj8bpw",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية دي بورش اللي عملتها… تدفع فيها زيادة؟"
+   },
+   {
+    "time": "19:00",
+    "video_id": "iBIatMSs2YQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "هيكل ضهر الكرسي C 300 W205 — مين بيعمله؟"
+   }
+  ],
+  "2027-01-15": [
+   {
+    "time": "09:00",
+    "video_id": "eeowzbdSA_k",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "٣٤٠ براءة اختراع في عربية واحدة"
+   },
+   {
+    "time": "13:00",
+    "video_id": "nwNRDFXmnB0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تاكسي مرسيدس كسب رالي لندن-سيدني سنة ١٩٧٧"
+   },
+   {
+    "time": "16:00",
+    "video_id": "v2-k8i1w9rE",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "النور بيهدى لما تشغّل التكييف؟ حمل ولا شحن"
+   },
+   {
+    "time": "19:00",
+    "video_id": "vMhDXMVVJ1A",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مرسيدس ١٩٠ إي إيفو ٢ نزلت عشان الدي تي إم"
+   }
+  ],
+  "2027-01-16": [
+   {
+    "time": "09:00",
+    "video_id": "1op9P8gwLSU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المية بتغلي في الخزان؟ ضغط مش حرارة"
+   },
+   {
+    "time": "13:00",
+    "video_id": "WvHHhmIcIaQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | ٦ حاجات تشوفها على الرفعة قبل ما تدفع"
+   },
+   {
+    "time": "16:00",
+    "video_id": "rsKcnvFFXqY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الـ١٢٤ بقت تاكسي مصر ومنها خرجت أول إي كلاس"
+   },
+   {
+    "time": "19:00",
+    "video_id": "yHBbcHZJutM",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "٤٫٦ مليون كم في تاكسي مرسيدس ٢٤٠"
+   }
+  ],
+  "2027-01-17": [
+   {
+    "time": "09:00",
+    "video_id": "_T-aEXdTq3Q",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "٤٨٤٬٦٩٧ عربية وأكتر نسخة مطلوبة"
+   },
+   {
+    "time": "13:00",
+    "video_id": "DbMtGzCR8_0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الفلتر بيسد والهوا يقل؟ التراب بيدخل الموتور ويسيب رواسب"
+   },
+   {
+    "time": "16:00",
+    "video_id": "ExqkLubMb80",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | رعشة التيربو في محرك ٢٧٦ — الصوت اللي بيطلع مش عيب"
+   },
+   {
+    "time": "19:00",
+    "video_id": "_2dlMb3qpZo",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مرسيدس ٣٠٠ إس إل: الأبواب بتفتح فوق — وأول محرك ركاب إنتاج بحقن بنزين "
+   }
+  ],
+  "2027-01-18": [
+   {
+    "time": "09:00",
+    "video_id": "uDbkmAe_EQQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تسحب الأوتوماتيك على الأرض؟ الكتالوج بيقول لأ"
+   },
+   {
+    "time": "13:00",
+    "video_id": "i1QglcWB41E",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتربط صواميل العجل على الدايرة؟ الجنط بيبوظ"
+   },
+   {
+    "time": "16:00",
+    "video_id": "W-w4OhhCuwM",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "كرسي الطفل جنب السواق. الكلام ده غلط"
+   },
+   {
+    "time": "19:00",
+    "video_id": "31GbX8TL2E8",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "ريحة عفن من التكييف؟ دي مية واقفة مش تراب"
+   }
+  ],
+  "2027-01-19": [
+   {
+    "time": "09:00",
+    "video_id": "z-BO8G2g-P0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "تسريب زيت بعد عمرة الراس"
+   },
+   {
+    "time": "13:00",
+    "video_id": "SkSDzt1v0VU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الثرموستات بيفضل مفتوح ومحدش بيحس"
+   },
+   {
+    "time": "16:00",
+    "video_id": "togWllS-YNw",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "فولكس فاجن بيتل: أكتر عربية من موديل واحد في التاريخ"
+   },
+   {
+    "time": "19:00",
+    "video_id": "1Qlnr5S2evE",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | صوت أول التدوير — إمتى تطمن وإمتى تقلق"
+   }
+  ],
+  "2027-01-20": [
+   {
+    "time": "09:00",
+    "video_id": "ytoYS4_mGz0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المحرك بيتجمع في أفالترباخ مش على خط إنتاج"
+   },
+   {
+    "time": "13:00",
+    "video_id": "VBGw5ayV-DA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الدريكسيون بيرعش عند سرعة معينة؟ مش عفشة"
+   },
+   {
+    "time": "16:00",
+    "video_id": "j_Hh90Yt3Hc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية بتزحلق على أول مطرة؟ عمق النقشة"
+   },
+   {
+    "time": "21:00",
+    "video_id": "4mjB6SwVCoc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية عايمة وبتنط على المطبات؟ مساعدين مش سوستة"
+   }
+  ],
+  "2027-01-21": [
+   {
+    "time": "21:00",
+    "video_id": "UUdmuukCfFc",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الكلاكس ساكت؟ ابدأ بالفيوز مش بالكلاكس"
+   }
+  ],
+  "2027-01-22": [
+   {
+    "time": "21:00",
+    "video_id": "sFunJ81b2OM",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "سائل الفرامل في مرسيدس ليه ورقة مواصفة"
+   }
+  ],
+  "2027-01-23": [
+   {
+    "time": "19:00",
+    "video_id": "wtpylZ_YXtQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الكاوتش بياكل من ناحية واحدة؟ مش عيب كاوتش"
+   }
+  ],
+  "2027-01-24": [
+   {
+    "time": "09:00",
+    "video_id": "I08qgTzkcNY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتنفخ فلتر الهوا بالكمبروسر وترجّعه؟ الشركة بتقول لأ"
+   },
+   {
+    "time": "21:00",
+    "video_id": "72kksB9km5M",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "سخونة الفرامل مش تشخيص لوحدها"
+   }
+  ],
+  "2027-01-25": [
+   {
+    "time": "11:00",
+    "video_id": "fKfnG0fhD8k",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عربية يابانية لقيت ميكانيكا ألماني"
+   },
+   {
+    "time": "21:00",
+    "video_id": "mnyx6Vmo3Vs",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "نظام منع القفل يساعد على التوجيه"
+   }
+  ],
+  "2027-01-26": [
+   {
+    "time": "11:00",
+    "video_id": "aWWP13zq6ks",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عربية صغيرة بقت أسطورة ومحدش كان متوقعها"
+   },
+   {
+    "time": "21:00",
+    "video_id": "TXZTMlq0x7Q",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "لمبة الثبات مش مجرد علامة"
+   }
+  ],
+  "2027-01-27": [
+   {
+    "time": "11:00",
+    "video_id": "TEwAVKgH8hQ",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية اللي شفتها ألف مرة… ومش عارف إنها مرسيدس"
+   },
+   {
+    "time": "21:00",
+    "video_id": "g9qZmEGylcw",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "المساحات بتسيب خطوط على الإزاز؟ السبب مش المساحة"
+   }
+  ],
+  "2027-01-28": [
+   {
+    "time": "11:00",
+    "video_id": "MbqPCCfNSM4",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "إيه اللي خدته الـ١٩٠ من أخوها الكبير؟ | مرسيدس في مصر"
+   }
+  ],
+  "2027-01-29": [
+   {
+    "time": "19:00",
+    "video_id": "3b2EgUZ_jvI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل زجاج الباب الأمامي؟ | W205"
+   }
+  ],
+  "2027-01-30": [
+   {
+    "time": "11:00",
+    "video_id": "sSZJ6qKg-Hk",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "هتشتري مرسيدس بموتور رينو ولا تبعد؟"
+   },
+   {
+    "time": "19:00",
+    "video_id": "EmGCHafe-XA",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل مفصلات الكبوت؟ | W205"
+   }
+  ],
+  "2027-01-31": [
+   {
+    "time": "11:00",
+    "video_id": "WHQ90W-xhEs",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "هتدفع فرق البورش ليه؟ الكايين والطوارق عربية واحدة"
+   },
+   {
+    "time": "19:00",
+    "video_id": "5jq9kOmYvKw",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل خزان الوقود؟ | W205"
+   }
+  ],
+  "2027-02-01": [
+   {
+    "time": "11:00",
+    "video_id": "9THx6nHeL4U",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية دي بورش اللي عملتها… تدفع فيها زيادة؟"
+   },
+   {
+    "time": "19:00",
+    "video_id": "dFElnLHKnYI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل المراية الداخلية؟ | W205"
+   }
+  ],
+  "2027-02-02": [
+   {
+    "time": "11:00",
+    "video_id": "K3X2BhMgaaU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "التاكسي اللي كسب رالي حوالين العالم"
+   },
+   {
+    "time": "19:00",
+    "video_id": "ebyuqq7YQJU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل مسند اليد؟ | W205"
+   }
+  ],
+  "2027-02-03": [
+   {
+    "time": "19:00",
+    "video_id": "VSSwWb5ePe4",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل فلتر الفتيس؟ | W205"
+   }
+  ],
+  "2027-02-04": [
+   {
+    "time": "19:00",
+    "video_id": "A-ZV1Ritcck",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل بلي العجل الخلفي؟ | W205"
+   }
+  ],
+  "2027-02-05": [
+   {
+    "time": "19:00",
+    "video_id": "5rwnOYFs1Do",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل عمود الدركسيون؟ | W205"
+   }
+  ],
+  "2027-02-06": [
+   {
+    "time": "19:00",
+    "video_id": "CTvx2lH2vSk",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل المساعدين الأمامية؟ | W205"
+   }
+  ],
+  "2027-02-07": [
+   {
+    "time": "19:00",
+    "video_id": "PF6SkQS27jM",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل فرش الكبوت العازل للسي كلاس؟ | W205"
+   }
+  ],
+  "2027-02-08": [
+   {
+    "time": "19:00",
+    "video_id": "0F2WOUmQEZY",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل دروع حرارة السي كلاس؟ | W205"
+   }
+  ],
+  "2027-02-09": [
+   {
+    "time": "19:00",
+    "video_id": "LtZooPfSbv8",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل طارة السي كلاس؟ | W205"
+   }
+  ],
+  "2027-02-10": [
+   {
+    "time": "19:00",
+    "video_id": "SV66vJ_OOgE",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل طرمبة البنزين؟ | W205"
+   }
+  ],
+  "2027-02-11": [
+   {
+    "time": "19:00",
+    "video_id": "geTOKsVR1Ws",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل راس الموتور؟ | W205"
+   }
+  ],
+  "2027-02-13": [
+   {
+    "time": "19:00",
+    "video_id": "11eEynC1hXs",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل قواعد الكرسي؟ | W205"
+   }
+  ],
+  "2027-02-14": [
+   {
+    "time": "19:00",
+    "video_id": "tc-c4nPCi-U",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "مين بيعمل صرة العجل الأمامية؟ | W205"
+   }
+  ],
+  "2027-02-28": [
+   {
+    "time": "19:00",
+    "video_id": "6t-2636HuSI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عربية يابانية لقيت ميكانيكا ألماني"
+   }
+  ],
+  "2028-12-02": [
+   {
+    "time": "19:00",
+    "video_id": "9c3xMaGvb4Y",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "اختبار — مش للنشر"
+   },
+   {
+    "time": "19:00",
+    "video_id": "B8bgDi2z2vw",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "اختبار — مش للنشر"
+   },
+   {
+    "time": "19:00",
+    "video_id": "Dc_4-BqEIws",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "ركبت عربية أمريكية لقيت الموتور ألماني"
+   },
+   {
+    "time": "19:00",
+    "video_id": "GiPLSXtcfds",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "فلتر الهوا — الكسرات وحرف الكاوتش"
+   },
+   {
+    "time": "19:00",
+    "video_id": "NRHiMidp_KE",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عربية صغيرة بقت أسطورة ومحدش كان متوقعها"
+   },
+   {
+    "time": "19:00",
+    "video_id": "ZBDCM0bl438",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية اللي شفتها ألف مرة… ومش عارف إنها مرسيدس"
+   },
+   {
+    "time": "19:00",
+    "video_id": "gi4VVxJRy3c",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتشتري مرسيدس قديمة؟ قايمة الرفعة ست حاجات قبل ما تدفع"
+   },
+   {
+    "time": "19:00",
+    "video_id": "l7lL4-Tj0yg",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "ركبت عربية أمريكية لقيت الموتور ألماني"
+   },
+   {
+    "time": "19:00",
+    "video_id": "ns4m86RhBwg",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عائلية بتحرق الطريق… تدفع فيها زيادة؟"
+   },
+   {
+    "time": "19:00",
+    "video_id": "sw3b_qKDGZI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتشتري مستعمل؟ اسأل عن الاستدعاءات مش عن الأعطال"
+   },
+   {
+    "time": "21:00",
+    "video_id": "7v3Y7HukzoU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "اختبار — مش للنشر"
+   },
+   {
+    "time": "21:00",
+    "video_id": "9A9WDZAwns0",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | رعشة التيربو في محرك ٢٧٦ — الصوت اللي بيطلع مش عيب"
+   },
+   {
+    "time": "21:00",
+    "video_id": "FIpBxorQjdI",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | زيت على الفتيس؟ مش كل نقطة تسريب"
+   },
+   {
+    "time": "21:00",
+    "video_id": "NVfrvWIqoig",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتشتري مرسيدس قديمة؟ العيب مش في الموتور"
+   },
+   {
+    "time": "21:00",
+    "video_id": "SJwAG0dLdrM",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | صوت أول التدوير — إمتى تطمن وإمتى تقلق"
+   },
+   {
+    "time": "21:00",
+    "video_id": "STtbQ3A7rTU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | الموتور اللي بيخرب من جوه — إم ٢٧٢"
+   },
+   {
+    "time": "21:00",
+    "video_id": "TrN2RaEldms",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "ركبت عربية أمريكية لقيت الموتور ألماني"
+   },
+   {
+    "time": "21:00",
+    "video_id": "UUfVAMxcMzs",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "اختبار — مش للنشر"
+   },
+   {
+    "time": "21:00",
+    "video_id": "d8FxKpGZ99c",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عدادها مش بيبان؟ الكيلومترات الحقيقية مش معروفة"
+   },
+   {
+    "time": "21:00",
+    "video_id": "ghlGCXO2n34",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "فلتر الهوا — الكسرات وحرف الكاوتش"
+   },
+   {
+    "time": "21:00",
+    "video_id": "jyKWPKObthU",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بعد ١٠٠ ألف | عواء من تحت العربية — إمتى يبقى رمان كرونة وإمتى يبقى تو"
+   },
+   {
+    "time": "21:00",
+    "video_id": "tSofxSTz9ao",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "بتشتري مرسيدس قديمة؟ ست موديلات ونقطة فحص لكل واحدة"
+   },
+   {
+    "time": "21:00",
+    "video_id": "zKdBmrmfzeo",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "الكاوتش بيكبر قبل ما يتاكل؟ العمر بالسنيين مش بالكيلومترات"
+   },
+   {
+    "time": "22:00",
+    "video_id": "7_5BivjGGS8",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "العربية اللي شفتها ألف مرة… ومش عارف إنها مرسيدس"
+   },
+   {
+    "time": "22:00",
+    "video_id": "azeovqijtNE",
+    "state": "scheduled",
+    "privacy": "private",
+    "title": "عربية عائلية غلبت كل عربيات الرالي؟ | أودي كواترو"
+   }
+  ]
+ }
+}
