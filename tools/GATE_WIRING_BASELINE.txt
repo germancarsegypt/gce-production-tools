@@ -1,5 +1,5 @@
 # بوابة غير موصولة = مش بوابة. الرقم لكل شجرة، وممنوع يزيد.
 # <المسموح> <مسار الشجرة>
-7 /workspace/restore-check
 8 /workspace/repo2
-# ٨ بوابات في ريبو الأدوات بتشتغل من مسارات تانية — الرقم ممنوع يزيد
+3 /workspace/restore-check
+# ٣ بوابات في شجرة الإنتاج مش موصولة: check_attribution (مستنية img_sources.csv) · check_density · check_tt_safe (محتاجين فيديو/البوكس) — الباقي اتوصل ١ يناير

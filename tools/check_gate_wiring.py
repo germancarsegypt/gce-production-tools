@@ -76,6 +76,11 @@ def scan(tree):
             continue
         src = io.open(os.path.join(gdir, f), encoding="utf-8", errors="ignore").read()
         stem = f[:-3]
+        # ملفات الاختبار مش بوابات: `selftest_*` و`test_*` بتختبر غيرها.
+        # عدّها «بوابة مش موصولة» بيلوّث الرقم بنفس عيب read_lines.
+        if stem.startswith(("selftest_", "test_")):
+            libs.append(stem)
+            continue
         if "__main__" not in src or stem in imported:
             libs.append(stem)          # وحدة مساعدة، مش بوابة
             continue
