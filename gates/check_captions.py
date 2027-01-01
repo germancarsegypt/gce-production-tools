@@ -78,6 +78,11 @@ def main(argv):
         blocks = [ln for ln in out.splitlines() if ln.startswith("BLOCK")]
         for b in blocks[:6]:
             print(b)
+        if r.returncode == 4:
+            # البوابة نفسها قالت «مش قادر» — بنمرّرها زي ما هي. تحويلها لـ٣
+            # بيخلّي «مش قادر» تبان فشل، و«مش قادر» ≠ فشل ≠ نجاح.
+            print("COULD NOT RUN: البوابة قالت مش قادر (٤)")
+            return 4
         if r.returncode != 0:
             print("FAIL: %d كابشن · %d شكل مانع" % (len(caps), len(blocks)))
             return 3
