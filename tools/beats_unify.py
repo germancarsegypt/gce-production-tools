@@ -40,19 +40,22 @@ def renderer_gap(renderer=None):
     """
     p = renderer or os.path.join(ROOT, "render_short.py")
     if not os.path.exists(p):
-        raise SystemExit("مفيش %s — مش عارف الفاصل اللي بينفّذ، ومش هخمّن" % p)
+        sys.stderr.write("مفيش %s — مش عارف الفاصل اللي بينفّذ، ومش هخمّن\n" % p)
+        raise SystemExit(2)
     s = io.open(p, encoding="utf-8").read()
     m = re.search(r"^LEAD,\s*GAP,\s*TAIL\s*=\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)",
                   s, re.M)
     if not m:
-        raise SystemExit("مش لاقي سطر LEAD/GAP/TAIL في %s — مش هخمّن الفاصل" % p)
+        sys.stderr.write("مش لاقي سطر LEAD/GAP/TAIL في %s — مش هخمّن الفاصل\n" % p)
+        raise SystemExit(2)
     return float(m.group(2)), float(m.group(1)), float(m.group(3))
 
 
 def load(path):
     rows = list(csv.DictReader(io.open(path, encoding="utf-8-sig")))
     if not rows:
-        raise SystemExit("الجدول فاضي: %s" % path)
+        sys.stderr.write("الجدول فاضي: %s\n" % path)
+        raise SystemExit(2)
     return rows, list(rows[0].keys())
 
 
@@ -114,11 +117,13 @@ def main():
         for c in cols:
             if (x.get(c) or "") != (y.get(c) or ""):
                 os.remove(tmp)
-                raise SystemExit("سطر %d عمود %s اتغيّر — وقفت" % (i + 1, c))
+                sys.stderr.write("سطر %d عمود %s اتغيّر — وقفت\n" % (i + 1, c))
+                raise SystemExit(3)
     after = effective(rows2, gap)
     if after != before:
         os.remove(tmp)
-        raise SystemExit("الفاصل المنفّذ اتغيّر بعد الكتابة — وقفت")
+        sys.stderr.write("الفاصل المنفّذ اتغيّر بعد الكتابة — وقفت\n")
+        raise SystemExit(3)
     os.replace(tmp, a.path)
     print("اتكتب: %s · %d سطر · %s = %.2f صريح · الفاصل المنفّذ زي ما هو (%.2f × %d)"
           % (a.path, len(rows2), GAP_COL, gap, gap, len(after)))

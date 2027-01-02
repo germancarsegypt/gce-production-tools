@@ -372,5 +372,6 @@ def main(ep, video):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        raise SystemExit("usage: gate_all.py <ep_dir> <video.mp4>")
+        sys.stderr.write("usage: gate_all.py <ep_dir> <video.mp4>\n")
+        raise SystemExit(2)
     sys.exit(main(sys.argv[1], sys.argv[2]))

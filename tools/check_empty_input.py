@@ -72,7 +72,8 @@ FIXTURES = {"empty": {}, "lines": {"lines.txt": "سطر واحد للتجربة.
 def scan(tree, allow, timeout=60):
     gdir = os.path.join(tree, "gates")
     if not os.path.isdir(gdir):
-        raise SystemExit("مفيش gates/ في %s" % tree)
+        sys.stderr.write("مفيش gates/ في %s\n" % tree)
+        raise SystemExit(2)
     passed, skipped, ran = [], [], 0
     for fx, files in FIXTURES.items():
         d = tempfile.mkdtemp(prefix="emptyep_")

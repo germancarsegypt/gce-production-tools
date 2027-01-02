@@ -103,6 +103,21 @@ def main():
         return 2
     findings = []
     n_files = 0
+    # ٠) الاتفاق نفسه لازم يكون مكتوب — جدول في الرأس بس بيتنسى.
+    # بس لو إحنا في شجرة فيها docs/ — الشجرة المؤقتة في الاختبارات مالهاش docs،
+    # ولو فشلناها هناك الفحص بيبلع الاختبار السلبي بدل ما يمسك البايظ.
+    docs_dir = os.path.join(os.path.dirname(os.path.abspath(a.dir)), 'docs')
+    if os.path.isdir(docs_dir):
+        doc = os.path.join(docs_dir, 'EXIT_CODES.md')
+        try:
+            dtext = io.open(doc, encoding='utf-8').read()
+        except OSError:
+            dtext = ''
+        missing = [c for c in ('٠', '١', '٢', '٣', '٤') if c not in dtext]
+        if missing:
+            findings.append({'file': doc, 'line': 0, 'kind': 'exit_codes_doc',
+                             'msg': 'اتفاق أكواد الخروج مش مكتوب في docs/EXIT_CODES.md — ناقص: %s'
+                                    % ' '.join(missing)})
     for p in _files(a.dir):
         n_files += 1
         findings += audit_file(p)

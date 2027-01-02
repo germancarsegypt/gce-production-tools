@@ -45,7 +45,8 @@ def runner_path(tree):
 def scan(tree):
     rp = runner_path(tree)
     if not rp:
-        raise SystemExit("مفيش gate_all.py في %s — مفيش مشغّل بوابات أعرفه" % tree)
+        sys.stderr.write("مفيش gate_all.py في %s — مفيش مشغّل بوابات أعرفه\n" % tree)
+        raise SystemExit(2)
     runner = io.open(rp, encoding="utf-8", errors="ignore").read()
     named = set(re.findall(r"[\"']([A-Za-z0-9_]+)\.py[\"']", runner))
     for sp in SUITE:
@@ -58,7 +59,8 @@ def scan(tree):
             rp = rp + " + " + sp
     gdir = os.path.join(tree, "gates")
     if not os.path.isdir(gdir):
-        raise SystemExit("مفيش مجلد gates/ في %s" % tree)
+        sys.stderr.write("مفيش مجلد gates/ في %s\n" % tree)
+        raise SystemExit(2)
     # وحدة مساعدة = مالهاش __main__، **أو** بوابة تانية بتستوردها كوحدة.
     # `read_lines` عندها __main__ (بتشتغل من سطر الأوامر) بس بوابتين بيستوردوها —
     # فعدّها «بوابة مش موصولة» بيلوّث الرقم. القاعدة ميكانيكية مش بالاسم.
