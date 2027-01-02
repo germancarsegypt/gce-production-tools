@@ -1,3 +1,5 @@
 # اسم على البوكس → اسمه في الريبو. البوابة واحدة، والاسم القديم مش دين.
 # الشكل: اسم_البوكس | اسم_الريبو
 scan_motion.py | check_motion.py
+source_gate.py | tools/source_gate.py
+lines_io.py | tools/lines_io.py

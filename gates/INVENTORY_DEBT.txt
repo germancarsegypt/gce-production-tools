@@ -24,6 +24,4 @@ check_vo_manifest.py
 check_vo_match.py
 check_zoom.py
 files_exist.py
-lines_io.py
-source_gate.py
 sources_fetch.py

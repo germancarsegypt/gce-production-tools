@@ -91,7 +91,16 @@ def main():
                 renames[old.strip()] = new.strip()
     have = set(f for f in os.listdir(a.gates)
                if f.endswith('.py') and not f.startswith('test_'))
-    moved_as = {n: renames[n] for n in box if n not in have and renames.get(n) in have}
+    # البوابة ممكن تكون انتقلت لبرّه gates/ (زي source_gate.py → tools/source_gate.py).
+    # الاسم الجديد بيتحسب موجود لو ملفه موجود في الريبو، مش في gates/ بس — وإلا
+    # البوابة المنتقلة تفضل محسوبة دين للأبد، والرقم يقول «ناقصة» وهي شغالة.
+    _repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def _in_repo(p):
+        return bool(p) and os.path.isfile(os.path.join(_repo_root, p))
+
+    moved_as = {n: renames[n] for n in box
+                if n not in have and (renames.get(n) in have or _in_repo(renames.get(n)))}
     missing = [n for n in box if n not in have and n not in moved_as]
     debt = read_debt(a.debt)
 
@@ -102,7 +111,7 @@ def main():
           % (len(box), len(present), len(missing), len(debt)))
     # رقم واحد للدين. أي رقم تاني بيتقاس بتعريف تاني، وأي رقمين لنفس الحاجة
     # بيخلّوا الناس تفتكر الشغل خلص وهو لسه. التعريف مطبوع جنب الرقم.
-    print('  الدين = (بوابات البوكس) − (اللي في gates/) = %d − %d = %d'
+    print('  الدين = (بوابات البوكس) − (اللي في الريبو) = %d − %d = %d'
           % (len(box), len(present), len(missing)))
     if dropped:
         print('  مش بوابات (اتشالت من الجرد بسبب): %s' % '، '.join(dropped[:6]))
