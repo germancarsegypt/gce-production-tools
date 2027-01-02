@@ -123,7 +123,10 @@ def check_geometry(work):
              or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
     if not video:
         # مدخل متولّد بالكود — مش معتمد على بقايا /tmp ولا على متغيّر بيئة.
-        video = _mk_video(work, 'geo')
+        # **المقاس لازم يخالف المتوقع (1080x1920 تحت)**، وإلا البوابة مش هتلاقي
+        # عيب وتعدّي — وده اللي حصل على الـCI أول مرة: ولّدت 1080x1920 وطلبت
+        # نفس المقاس، فالبوابة «عدّت البايظ».
+        video = _mk_video(work, 'geo', size='1920x1080')
     out = os.path.join(work, 'qc.json')
     rc, _ = run([os.path.join(HERE, 'video_qc.py'), '--file', video,
                  '--expect-size', '1080x1920', '--out', out, '--workers', '1'])
