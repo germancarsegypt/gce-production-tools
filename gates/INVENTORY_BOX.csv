@@ -1,5 +1,5 @@
 # بوابات خط الإنتاج كما كانت في أرشيف ٣٠ ديسمبر ٢٠٢٦ — الاسم · البصمة · عدد السطور
-name,sha256,lines
+name,sha256,lines,note
 caption_spellcheck.py,47fcce4a52ef1f2082d076f40f7c6dcd23c2ba50f491cca81eaa48fed33ccfdc,432
 check_attribution.py,7952f62d3ddba843310a0a6550ce3d380eefd1e90213d590bfde0d63ab7574b6,262
 check_audio.py,232e060e2b6002f8460b6e4195ec808544f354177d780a8ed23de55305507261,75
@@ -27,7 +27,7 @@ check_numbers_source.py,6471b2fb8f70f69add07958f42f4a4b5ee42a4ae60f4372ada770fc6
 check_photos.py,396f37781b24defb446f5e30998ee82eef25f079d2f01dde2ec96cdeec41343d,653
 check_removed.py,611e2a1fd68b55bfdaa92d08a8264f398f7fb33f7a1919977a2889bba8c600fe,82
 check_safe_margin.py,f5a7494fcbd3943baced840891c2787f2867d4be4590813c499be8276d1b2ecb,89
-check_script_numbers.py,10efba1d7bb0588b245238d16e1cfb3680b9a35bf3734333545a1bf35071cf2d,128
+check_script_numbers.py,bd3bd4f3db423aa6b9da97de169e3c17,217,«الجرد القديم كان شايل بصمة نسخة اتشالت (١٠efba1d… · ١٢٨ سطر). النسخة الحالية ٢١٧ سطر على خط الإنتاج · اتأكدت ٢ يناير ٢٠٢٧ · متركّبة في gate_all:343 وcheck_chain:67 · اشتغلت على ep41 وطلعت rc=0»
 check_suitability.py,4ccb98865928cc47a91f5986893fd12a186f6ce3324b873fb01ca79fbf0e4190,146
 check_text_overlap.py,d877caad9be0b181fb701d0149c2c215279d0ae6a9e67b170558c4b8bbeb3e42,185
 check_transcript_fresh.py,5ac6b581960ee02a308627766810189add9efcb2d47f1eff675bc9fbcf548d96,132
