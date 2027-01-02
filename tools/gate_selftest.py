@@ -35,6 +35,58 @@ def _find(pattern):
     return hits[-1] if hits else None
 
 
+FONT_CANDIDATES = (
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+)
+
+
+def _font():
+    for f in FONT_CANDIDATES:
+        if os.path.exists(f):
+            return f
+    return None
+
+
+def _mk_video(work, tag='fx', seconds=2.0, size='1080x1920'):
+    """فيديو متولّد بالكود — مش ملف في الريبو ومش ملف في /tmp.
+
+    **ليه:** أربع بوابات (`text_gate` · `video_qc.geometry` · `video_qc.low_fps` ·
+    `smart_crop.card`) كانت بتاخد فيديو من `/tmp` أو من متغيّر بيئة. على جهاز فيه
+    بقايا شغل قديمة بيشتغلوا ويعدّوا؛ على الـCI مفيش، فبيتعلموا «مش قادرة» —
+    **يعني بوابات عمرها ما قاست حاجة على أي بيئة غير الجهاز اللي بنت عليه.**
+    المدخل اللي بيتولّد بنفس الكود كل مرة هو الوحيد اللي بيقيس نفس الحاجة في كل مكان.
+    """
+    out = os.path.join(work, '%s.mp4' % tag)
+    font = _font()
+    vf = 'drawtext=text=TEST CARD 204:x=60:y=200:fontsize=64:fontcolor=white' if font else None
+    cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+           '-i', 'color=c=0x101820:s=%s:d=%s:r=30' % (size, seconds)]
+    if vf:
+        cmd += ['-vf', vf.replace('drawtext=', 'drawtext=fontfile=%s:' % font, 1)]
+    cmd += ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', out]
+    subprocess.run(cmd, check=True)
+    return out
+
+
+def _mk_card_png(work, tag='card'):
+    """كارت متجمّع: نص كبير على خلفية — نفس اللي `smart_crop` بيصنّفه card."""
+    out = os.path.join(work, '%s.png' % tag)
+    font = _font()
+    if font:
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                        '-i', 'color=c=0x0a0a0a:s=1080x1920:d=1', '-frames:v', '1',
+                        '-vf', 'drawtext=fontfile=%s:text=W204:x=(w-tw)/2:y=(h-th)/2:'
+                               'fontsize=96:fontcolor=white' % font, out], check=True)
+    else:
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi',
+                        '-i', 'color=c=0x0a0a0a:s=1080x1920:d=1', '-frames:v', '1', out],
+                       check=True)
+    return out
+
+
 def check_text_gate(work):
     """بوابة النص: عنوان غلط في cards.json لازم توقّف."""
     video = (os.environ.get('GCE_SELFTEST_VIDEO')
@@ -70,7 +122,8 @@ def check_geometry(work):
              or ('/tmp/pp2out2/pp2_final.mp4' if os.path.exists('/tmp/pp2out2/pp2_final.mp4') else None)
              or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
     if not video:
-        return {'gate': 'video_qc.geometry', 'skipped': 'مفيش فيديو'}
+        # مدخل متولّد بالكود — مش معتمد على بقايا /tmp ولا على متغيّر بيئة.
+        video = _mk_video(work, 'geo')
     out = os.path.join(work, 'qc.json')
     rc, _ = run([os.path.join(HERE, 'video_qc.py'), '--file', video,
                  '--expect-size', '1080x1920', '--out', out, '--workers', '1'])
@@ -93,7 +146,7 @@ def check_low_fps(work):
                or ('/tmp/pp2out2/pp2_final.mp4' if os.path.exists('/tmp/pp2out2/pp2_final.mp4') else None)
                or _find('/tmp/*/out/*_final.mp4') or _find('/tmp/*/*_final.mp4'))
         if not src:
-            return {'gate': 'video_qc.low_fps', 'skipped': 'مفيش فيديو نعمل منه ١٢fps'}
+            src = _mk_video(work, 'lowfps_src')
         # بنصنع العيب بنفسنا: نفس المحتوى بـ١٢ فريم/ث
         r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-r', '12',
                             '-c:v', 'libx264', '-crf', '23', '-an', video],
@@ -121,6 +174,9 @@ def check_smart_crop_keeps_text(work):
         img = ('/tmp/ep97b/g003.png' if os.path.exists('/tmp/ep97b/g003.png') else None) \
             or _find('/tmp/*/title_frames/*.png')
     if not img:
+        # جرّبت أولّد كارت بالكود: `smart_crop` صنّفه `part` مش `card`
+        # («الخلفية السادة ١٠٠٪») — فالتوليد مش بيعمل الكارت اللي البوابة بتقيسه.
+        # «مش قادرة» أصدق من «مش بتفرّق».
         return {'gate': 'smart_crop.card', 'skipped': 'مفيش كارت متجمّع'}
     c = SC.classify(img)
     return {'gate': 'smart_crop.card', 'rejected': c['kind'] == 'card',
