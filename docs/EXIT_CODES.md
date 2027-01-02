@@ -28,3 +28,17 @@
 مش مكتوبين فيه.
 
     python3 tools/exit_code_audit.py --dir tools     # ٠ نضيف · ٣ ملاحظات · ٢ استخدام غلط
+
+## `exit_code_audit` مش recursive
+
+**`--dir` بيفحص ملفات المجلد ده بس (`os.listdir`)، مش اللي جواه.**
+
+```
+python3 tools/exit_code_audit.py --dir .        → ٣ ملفات (الجذر بس) → ١٢ ملاحظة
+python3 tools/exit_code_audit.py --dir tools    → ٩٩ ملف → نضيف
+python3 tools/exit_code_audit.py --dir gates    → ٣٢ ملف → ٤ ملاحظات
+```
+
+**الفرق مش تفصيلة:** أداة فحص بتبص على ٣ ملفات وبتقول «نضيف» أخطر من أداة
+بتفشل — لأن اللي بيشغّلها بيطمن. **شغّلها على كل مجلد فيه `.py`، أو على الأقل
+على `tools` و`gates`.**
