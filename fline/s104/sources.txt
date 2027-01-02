@@ -1,0 +1,50 @@
+# s104 — فولكس فاجن بيتل (Type 1 · 1945–2003)
+# كل اقتباس منشور بالحرف من مصدر الصانع. الأرقام اللي على الكروت كلها هنا.
+
+## A. Volkswagen Newsroom — «Beetle (Käfer)»
+https://www.volkswagen-newsroom.com/en/beetle-kaefer-3587
+- «With the Type 1, based on a design by Prof. Dr. Ferdinand Porsche, Volkswagen democratized mobility from 1946 onwards.»
+- «Under the unofficial designation of "VW Beetle", the car became more popular than almost any other automobile model throughout the world.» — ده مصدر سطر ٤: الاسم **غير رسمي**، فالسطر اتغيّر من «فولكس فاجن سمّتها بيتل» لـ«الناس اللي سمّوه».
+- ملاحظة: الرقم القياسي في المصدر هو «overall sales record ... from the Ford Model T» — يعني **موديل واحد**، مش أكتر عربية مبيعًا في التاريخ عبر الأجيال. السطر ١ اتعدّل على الأساس ده.
+- «In 1972, the Beetle (Käfer) produced as a sedan and a cabriolet, took the overall sales record from the Ford Model T, a title which it retained until 2002. That year, the Beetle (Käfer) was overtaken as the most successful car model ever by its successor, the Golf.»
+- «German production of the Beetle (Käfer) renowned for its indestructibility, came to an end in 1978; the last Cabriolet was produced by Karmann in Osnabrück in 1980.»
+- «the last of 21,528,480 units only rolled off the production lines at the Mexican plant in Puebla on July 30, 2003.»
+
+## B. Volkswagen Newsroom — «75 years ago in Wolfsburg: Start of series production of the Volkswagen Beetle» (22 ديسمبر 2020)
+https://www.volkswagen-newsroom.com/en/press-releases/75-years-ago-in-wolfsburg-start-of-series-production-of-the-volkswagen-beetle-6732
+- «The British Military Government had already issued an order for 20,000 vehicles in August 1945.»
+- «On December 27, 1945 the serial production of the Volkswagen Limousine (Type 1) got started.»
+- «By the end of 1945, 55 vehicles had been produced.»
+- «From 1946 up to the currency reform, about 1,000 vehicles were produced per month.»
+- «It was this British pragmatism that finally protected the plant against impending demolition. Senior Resident Officer Major Ivan Hirst played a key role in this development.»
+- «Volkswagen only discontinued production of the VW Beetle in Mexico in 2003, after 21,529,464 vehicles had been manufactured, including about 15.8 million in Germany.»
+
+## C. Volkswagen Newsroom — «VW Beetle, the real miracle» (21 يوليو 2003)
+https://www.volkswagen-newsroom.com/en/the-volkswagen-beetle-a-success-story-2341/vw-beetle-the-real-miracle-2356
+- «The year 1972 brought a very special event: On February 17, the 15,007,034th Beetle rolled off the line. This broke the previous production record, held by the Model T Ford, and the Beetle became the new "world champion".»
+- «Beetle manufacture ended in the Wolfsburg plant in 1974 and in Emden in 1978. The last car was produced in Emden on January 19 and brought to the automobile museum in Wolfsburg.»
+- «In 1981, a further important milestone in the history of the company was reached in Mexico: on May 15, the 20 millionth Beetle rolled off the line in Puebla.»
+- «In June 1992, the VW Beetle celebrated a unique production record. The 21 millionth rolled off the line.»
+- «In 2003, production is drawing to a close. The "Última Edición", presented in Puebla in July, represents the end of a complete development cycle»
+- «it was also produced in a total of 20 countries.»
+- «Millions of people got to know their first car with the Wolfsburg emblem on the steering wheel while still in driving school.»
+
+## D. Volkswagen Newsroom — «Beetle (Käfer) 1600/1600i (1970–2003)»
+https://www.volkswagen-newsroom.com/en/beetle-kaefer-16001600i-19702003-19603
+- «The VW Beetle is built at the Volkswagen plant in Puebla, Mexico, from 1967 onwards.»
+- «When the last Volkswagen Beetle rolls off the production line in Puebla on 30 July 2003, an era comes to an end with a total of 21,529,464 vehicles.»
+
+## E. Volkswagen Newsroom — «Vehicle data Beetle (Käfer) 1100 profile»
+https://www.volkswagen-newsroom.com/en/vehicle-data-beetle-kaefer-1100-profile-19569
+- «Engine: Four-cylinder boxer, air-cooled»
+- «Engine position: Rear, longitudinal»
+
+## أرقام اتشالت من الشاشة بسبب تعارض المصادر
+- **الإجمالي النهائي:** الصفحة A بتقول 21,528,480 والصفحتان B وD بتقولوا 21,529,464 → الرقم مش على أي كارت ومش في الصوت.
+- **آخر كابريوليه:** A بتقول 1980 وC بتقول «January 10 1979» → التاريخ مش على أي كارت.
+
+## الصور (Pexels — ترخيص الاستخدام التجاري المجاني)
+- a_beige_side.jpg — https://www.pexels.com/photos/14499106/ — بيتل بيج من الجنب، قدام مبنى. صفر ناس، مفيش لوحة ظاهرة.
+- c_blue_cloudy.jpg — https://www.pexels.com/photos/29886505/ — بيتل أزرق ٣/٤ قدامي. صفر ناس، اللوحة فاضية بيضاء.
+- g_engine_bay.jpg — https://www.pexels.com/photos/29810545/ — بيتل أبيض والموتور مكشوف من ورا. صفر ناس، مفيش لوحة.
+- j_trunk.jpg — https://www.pexels.com/photos/15240689/ — الشنطة القدامية بالاستبن. صفر ناس، مفيش لوحة.

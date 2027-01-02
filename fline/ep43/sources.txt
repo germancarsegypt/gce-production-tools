@@ -1,0 +1,20 @@
+# ep43 — «عمره ما بيتغير» — مرسيدس + ZF
+# مصدرين صانعين، كل اقتباس متحقق منه على الصفحة المسحوبة حيًّا (source_gate --verify-quote)
+
+https://www.mbusa.com/vcm/MB/DigitalAssets/pdfmb/maintenancebooklets/MY10-Maintenance-Booklet.pdf  [سطور: 1, 3, 12, 13, 14, 18, 20, 21]
+- "Automatic transmission - oil and filter change"
+
+https://www.mbusa.com/vcm/MB/DigitalAssets/pdfmb/maintenancebooklets/MY10-Maintenance-Booklet.pdf  [سطور: 2, 4]
+- "Service at 40,000 miles or 4 years"
+
+https://aftermarket.zf.com/lubricants-datasheets/lifeguardfluid-8/pds_zf_lifeguardfluid_8_en_20170920.pdf  [سطور: 5, 6, 15]
+- "ZF automatic transmissions are generally filled with lifetime oil."
+
+https://aftermarket.zf.com/lubricants-datasheets/lifeguardfluid-8/pds_zf_lifeguardfluid_8_en_20170920.pdf  [سطور: 7, 10, 11, 16]
+- "In principle, an oil change is only necessary when repairs are carried out."
+
+https://aftermarket.zf.com/lubricants-datasheets/lifeguardfluid-8/pds_zf_lifeguardfluid_8_en_20170920.pdf  [سطور: 8, 17, 19]
+- "However, due to the many factors influencing the service life of transmissions in individual operation, ZF recommends an oil change after 150,000 km for its transmissions."
+
+https://aftermarket.zf.com/lubricants-datasheets/lifeguardfluid-8/pds_zf_lifeguardfluid_8_en_20170920.pdf  [سطور: 9]
+- "In operating conditions with high temperatures and loads, or with unknown vehicle use in the past, it can make sense to change the transmission oil at shorter intervals."

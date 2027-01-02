@@ -1,0 +1,14 @@
+line,card,value,number,unit,source
+8,c08,40,٤٠,حصان,additional power of 40 hp — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+9,c09,1973,١٩٧٣,سنة,launched at the IAA Frankfurt Motor Show in September 1973 — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+11,c11,170,١٧٠,حصان,Performance 170 bhp at 5800 rpm — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+11,c11,211,٢١١,كم/س,Top Speed 211 km/h (131 mph) — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+15,c15,1990,١٩٩٠,سي سي,Displacement 1990 cc — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+20,c20,1973,١٩٧٣,سنة,10/1973 - 06/1975 — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+20,c20,1975,١٩٧٥,سنة,10/1973 - 06/1975 — https://www.bmwgroup-classic.com/en/models/bmw-classics/product-description-page.ad-45-1.bmw-2002-turbo.html
+21,c21,500,٥٠٠,حصان,produced more than 500 hp — https://www.bmwgroup.com/en/news/general/2026/60-years-bmw-02.html
+22,c22,1983,١٩٨٣,سنة,Nelson Piquet won the 1983 world championship — https://www.bmwgroup.com/en/news/general/2026/60-years-bmw-02.html
+20,,500,,حصان,"«produced more than 500 hp» — BMW Group Classic, 2002 Turbo (fline/s106/sources.txt سطر ١٧)"
+7,,40,,حصان,"«- ""gave the already muscular injection engine of the 2002 tii additional power of 40 hp""» — fline/s106/sources.txt"
+10,,170,,حصان,"«- ""Performance 170 bhp at 5800 rpm""» — fline/s106/sources.txt"
+10,,211,,كم/س,"«- ""top speed of more than 210 km/h"" / spec: ""Top Speed 211 km/h (131 mph)""» — fline/s106/sources.txt"

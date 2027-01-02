@@ -1,0 +1,44 @@
+# ep40 — مرسيدس الإس كلاس W221 (٢٠٠٥–٢٠٠٩)
+# المصدر الوحيد: أرشيف مرسيدس نفسه (Mercedes-Benz Public Archive)
+https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/221-series-S-Class-Saloons-2005---2009.xhtml?oid=453322
+- "221 series S-Class Saloons, 2005 - 2009"
+- "At the International Motor Show (IAA) in Frankfurt/Main in 2005, Mercedes-Benz presented its new top-of-the-range model"
+- "The vehicles went on sale at own-retail outlets and dealerships from autumn 2005"
+- "The 220 series was replaced with this new launch, having become the world's best-selling luxury saloon to date with just under 500,000 units sold" — يعني الدبليو ميتين وعشرين اتباعت منها أقل من نص مليون.
+- "there was a choice of two body variants with a length of 5076 or 5206 mm"
+- "The wheelbase was extended by 70 and 80 mm to 3035 and 3165 mm" — يعني قاعدة العجلات زادت سبعين وتمانين مللي.
+- "the body was 16 mm wider and 29 mm higher than before"
+- "by around 12% compared to the previous model series"
+- "Around half of all the bodyshell components were made of high-strength or higher-strength high-tech steel alloys"
+- "The bonnet, front wings, doors, boot lid and other components were made of aluminium"
+- "there was an increase of around 73% in their use"
+- "being the first in the world to be awarded an environmental certificate by TÜV" — يعني أول عربية في العالم تاخد شهادة بيئية من تي يو في.
+- "Around a dozen technical innovations went into series production for the first time"
+- "BAS PLUS Brake Assist with radar sensors"
+- "the dynamic multicontour seat with extended massage function"
+- "Night View Assist with infrared technology"
+- "the improved COMAND system"
+- "preventive PRE-SAFE occupant protection with additional functions"
+- "the Active Body Control (ABC) active suspension"
+- "the improved AIRMATIC air suspension system, which came as standard"
+- "Within just 50 milliseconds, the system adapted the damping force"
+- "the three available drive programs – "Sport", "Comfort" and "Manual""
+- "raise the body by 30 mm at the touch of a button"
+- "From a speed of 120 km/h and in "Sport" mode, the body was automatically lowered by up to 20 mm"
+- "The Active Body Control suspension (standard in the S 600)"
+- "hydraulic pressure of up to 200 bar"
+- "the 8-inch display in the centre of the instrument cluster"
+- "The newly developed Blind Spot Assist was added to the safety equipment in autumn 2007"
+- "The system used six radar sensors located in the front and rear bumpers"
+- "Twelve-way electrically adjustable front seats with lumbar supports were specified as standard"
+- "the front seats each had eleven air cushions"
+- "The LINGUATRONIC voice control system also became optionally available for the first time" — يعني الأوامر الصوتية بقت اختيارية أول مرة.
+- "the two petrol-engined models S 350 and S 500 were initially available"
+- "ranged from 173 kW/235 hp to 380 kW/517 hp"
+- 3 برامج: "the three available drive programs – "Sport", "Comfort" and "Manual""
+- 6 رادارات: "The system used six radar sensors located in the front and rear bumpers"
+- 11 وسادة هوا: "the front seats each had eleven air cushions"
+- "As soon as Night View Assist was activated, the 8-inch display in the centre of the instrument cluster automatically showed the corresponding image, providing information about the current situation ahead of the vehicle." — يعني الرؤية الليلية بتظهر على شاشة تمانية بوصة (سطر ٣٢).
+- "The previous controls were replaced by circular, illuminated five-way buttons which responded to light thumb pressure." — يعني الدركسيون/الكونسول فيه أزرار دائرية مضيئة بخمس اتجاهات (سطر ٣٧).
+- "Thanks to the constantly available hydraulic pressure of up to 200 bar, the system was able to stabilise the body in fractions of a second." — الضغط ده بتاع العفشة النشطة ABC، مش ضغط زيت الموتور (سطر ٣١).
+- "In the multi-contour version, the front seats each had eleven air cushions which allowed individual adjustment to the occupant's body shape." — حداشر وسادة هوا في الكرسي المتعدد (سطر ٣٦).

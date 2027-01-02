@@ -1,0 +1,36 @@
+# s99 — Mercedes-Benz 190 E 2.5-16 Evolution II (W201)
+
+## Mercedes-Benz Media (2026) — «EVO II: Fascinating cult classic with DTM DNA»
+https://media.mercedes-benz.com/en/article/25dd00e4-5ef9-4c2f-b12c-55169f795d4d
+- "Exactly 502 examples of the EVO II were produced as an exclusive series in 1990. They served to homologate the DTM racing touring car"
+- "two more vehicles were built ... the requirement was at least 500 units"
+- "All EVO IIs were painted in the colour blue-black metallic (colour code DB 199)"
+- "large wheels in flared wheel arches and a huge rear aerofoil"
+- "173 kW (235 hp) at 7,200 rpm, with a top speed of up to 250 km/h"
+- "Klaus Ludwig became DTM champion in 1992"
+
+## Mercedes-Benz Media (2020) — «Evolution – in theory and in practice»
+https://media.mercedes-benz.com/en/article/4e61dcd8-fd75-47ca-830c-056734a165c2
+- "502 of the cars were built with a metallic blue-black finish"
+- "première was the Geneva Motor Show in March 1990"
+- "probably one of the most eye-catching Mercedes-Benz production cars in 1990"
+- "DM 115,259.70 for an EVO II ... The 190 E 1.8 ... was available for less than a third of that price"
+- "one of the brand's most sought-after younger dream cars" (2026 article)
+- "The EVO II in the special "Youngtimer" exhibition was used as a test car for the press in 1990, and then transferred directly to the company's vehicle collection."
+
+## Photos — اللي ظهر فعلاً في الفيديو (المرجع: beats.csv + opening.json + s99_photos.py)
+كل صورة هنا مذكورة في `description.txt` بنفس الاسم ونفس الرقم. اللوحات مطموسة والناس اتشالت بالقص.
+
+- `q5.jpg` — «Black Mercedes-Benz 190 E 2.5-16 Evolution II» (54430660748) — CC BY 2.0 → مقدمة الإيفو ٢ (c02–c04) + ضربة الافتتاحية ٢
+- `q4.jpg` — «Black Mercedes-Benz 190 E 2.5-16 Evolution II» (54430613239) — CC BY 2.0 → مؤخرة الإيفو ٢ (c05–c07)
+- `q2.jpg` — «Mercedes-Benz 190 E 2.5 16v EVOLUTION II» (6841800528) — CC BY 2.0 → الخلف ٣/٤ (c08–c10) + ضربة الافتتاحية ٣
+- `q1.jpg` — «Autoworld Brussels» (52576529515) — CC BY 2.0 → قصّة الجناح (c11–c12) + ضربة الافتتاحية ٤
+- `q3.jpg` — «Mercedes-Benz 190E 16V 2.5 Evo II» (52576076746) — Clemens Vasters — CC BY 2.0 → تفاصيل المقدمة (c13–c16) + مقدمة الافتتاحية ١
+- `q7.jpg` — «Evolution II (W201, 1991)» (55675203743) — CC0 → الخلف ٣/٤ التاني (c17–c19)
+- `w1.jpg` — «1985 Mercedes-Benz 190 E 2.0» — ملك عام (PD) → ١٩٠ عادية من قدام (c20–c22)
+- `ev2_a.jpg` — «Mercedes-Benz 190E 16V 2.5 Evo II» (52576076746) — Clemens Vasters — CC BY 2.0 → الإيفو ٢ في المتحف (c23)
+- `q6.jpg` — «Evolution II (W201, 1991)» (55674096162) — CC0 → جنط الإيفو ٢ (c24)
+- `w5.jpg` — «1987 Mercedes Benz 190 E (W201) 2.6 sedan» (23799249239) — CC BY 2.0 → ١٩٠ عادية من الجنب (c25)
+
+مش مستخدمة في الفيديو: `ev2_b/c/d` (عربيات سباق مليانة ستيickers — مرفوضة).
+# ممنوع: كل صور CC BY-SA اللي ظهرت في البحث (١٣ صورة) — الترخيص مش مسموح.

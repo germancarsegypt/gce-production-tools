@@ -1,0 +1,17 @@
+# ep82 — 170 V (W 136). تحقق بعد النشر — مش مصدر أصلي.
+# اتحقق في ٣٠/١٢ من أرشيف مرسيدس الرسمي بعد النشر. السكريبت الأصلي مش موجود؛ النص من عمود cap في beats.csv.
+https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/Types-170-V-and-170-D-W-136-1946---1953.xhtml?oid=5192
+https://mercedes-benz-publicarchive.com/marsClassic/en/instance/ko/Start-of-postwar-passenger-car-production.xhtml?oid=4910239
+
+سطر 1: Post-war passenger car production at Daimler-Benz AG commences with the final assembly of the first 170 V (W 136) pickup, van and ambulance versions.
+سطر 2: Types 170 V and 170 D (W 136), 1946 - 1953
+سطر 3: Post-war passenger car production at Daimler-Benz AG commences with the final assembly of the first 170 V (W 136) pickup, van and ambulance versions.
+سطر 4: In May 1946 the first platform car was completed
+سطر 5: In May 1946 the first platform car was completed and one month later the first box-type delivery van
+سطر 6: one month later the first box-type delivery van
+سطر 7: during september and october that year an ambulance car, based on this delivery van, and a police patrol car, on the basis of the platform car
+سطر 9: In July 1947, production of the four-door saloon was resumed.
+سطر 10: In 1948/49 the concept of the ambulance car was brought up to date in order to meet the higher requirements of the time
+سطر 11: the car body, now more spacious and modernised, was no longer produced at the Sindelfingen plant but in Bochum
+
+# مالوش سند في الصفحتين دول: سطر 8 (بساطة الجسم) · سطور 12-14 (٤ سلندر · ١٦٩٧ سي سي · قطر ٧٣٫٥ × شوط ١٠٠) · والباقي من 15 لـ41. محتاجة صفحة البيانات الفنية. مسجلة في FLAWS.md.

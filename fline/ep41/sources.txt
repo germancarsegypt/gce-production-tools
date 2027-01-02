@@ -1,0 +1,31 @@
+# Mercedes-Benz GLC SUV (X253, October 2020) Owner's Manual — Checking the engine oil level using the oil dipstick
+# https://www.mercedes-benz.co.uk/passengercars/services/manuals.html/glc-suv-2020-10-x253-mbux/at-the-filling-station/checking-the-engine-oil-level-using-the-oil-dipstick
+# مسحوب حيّ 2026-12-31 00:57 (+02:00) · البصمة ae4dce4fcab59bbf
+Checking the engine oil level using the oil dipstick | GLC SUV October 2020 X253 MBUX | Tips | Owner's Manual
+Checking the engine oil level using the oil dipstick
+- GLC SUV October 2020 X253 MBUX Owner's Manual Tips
+- - The engine has an oil dipstick. If not, the engine oil level can be checked only with the on-board computer.
+Depending on the engine, the oil dipstick may be installed in the engine compartment in different locations.
+The waiting time before checking the oil level when the engine is at normal operating temperature is five minutes.
+- - You could come into contact with hot gases.
+- - You could come into contact with other hot, escaping operating fluids.
+Before opening the bonnet, allow the engine to cool down.
+In the event of a fire in the engine compartment, keep the bonnet closed and call the fire service.
+Warning: Risk of injury due to moving parts
+Components in the engine compartment may continue running or start up suddenly, even if the ignition is switched off.
+Make sure of the following before performing tasks in the engine compartment:
+Switch the ignition off.
+Never reach into the danger zone surrounding moving components, e.g. the rotation area of the fan.
+Remove jewellery and watches.
+Keep items of clothing and hair away from moving parts.
+Warning: Risk of burns from hot component parts in the engine compartment
+Certain component parts in the engine compartment can be very hot, e.g. the engine, the cooler and parts of the exhaust system.
+Allow the engine to cool down and only touch component parts described in the following.
+Park the vehicle on a level surface.
+Pull oil dipstick![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/423969810b52a683354ae36531593424_1_-----.png) out and wipe off.
+Slowly slide oil dipstick![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/423969810b52a683354ae36531593424_1_-----.png) into the guide tube to the stop, and pull it out again after about three seconds.
+- - Oil level is correct: oil level is between![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/445473de0b52aab9354ae36531593424_1_-----.png) and![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/59f79f0e0b52ac8d354ae36531593424_1_-----.png).
+- - Oil level too low: oil level is at![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/59f79f0e0b52ac8d354ae36531593424_1_-----.png) or below.
+- - Oil level too high: oil level is above![](https://www.mercedes-benz.co.uk/passengercars/owners-manuals/en-gb/glc-suv-2020-10-x253-mbux/images/445473de0b52aab9354ae36531593424_1_-----.png).
+If the oil level is too low, top up with 1 litre of engine oil.
+If the oil level is too high, drain off excess engine oil. Consult a qualified specialist workshop.

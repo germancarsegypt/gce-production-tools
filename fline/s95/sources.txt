@@ -1,0 +1,11 @@
+PRIMARY (read myself, 2026-12-24):
+INFINITI Newsroom — "INFINITI Decherd Powertrain Plant begins assembly of 2.0L turbo engines for INFINITI Q50 and Mercedes-Benz C-Class", 26 June 2014
+https://usa.infinitinews.com/en-US/releases/infiniti-decherd-powertrain-plant-begins-assembly-of-2-0l-turbo-engines-for-infiniti-q50-and-mercedes-benz-c-class
+Facts taken: 2.0L turbo petrol 4-cyl "developed by Daimler"; assembled at Decherd, Tennessee; facility a collaboration between Renault-Nissan Alliance and Daimler AG; $319M, 310,000 sq ft, 250,000 engines/year capacity; engines initially for European INFINITI Q50 and Mercedes-Benz C-Class assembled in Tuscaloosa, Alabama.
+
+POWER/TORQUE CHECK (2026-12-24, parent challenge on line 7):
+INFINITI 2016 Q50 press kit — Q50 2.0t: 208 hp @ 5,500 rpm, 258 lb-ft from 1,500 rpm
+https://usa.infinitinews.com/en-US/releases/release-e4b203ecf7f34336b506a7f0d9395786-us-2016-infiniti-q50-press-kit
+Mercedes-Benz USA MY2015 C-Class Sedan brochure (mbusa.com PDF) — C 300: 241 hp, 273 lb-ft
+https://www.mbusa.com/vcm/MB/DigitalAssets/pdfmb/brochures/MY15_C-Class_Sedan_093014.pdf
+=> NUMBERS DIFFER (208/258 vs 241/273). Line 7 changed to "نفس الموتور، بس التظبيط مختلف."
