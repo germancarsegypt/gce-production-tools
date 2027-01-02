@@ -1714,6 +1714,50 @@ def check_exit_code_audit(work):
                    if (caught and clean) else ((out_bad or out_ok or '')[-200:])}
 
 
+def check_attribution_gate(work):
+    """بوابة النسبة: لازم ترفض الوصف اللي مش بيسمّي المصور، وتفرّق الكارت من الصورة.
+
+    المخاطرة اللي البوابة دي بتحمي منها: صورة CC BY معروضة في حلقة، ومصورها مش
+    مكتوب في الوصف. الاختبار السلبي هو اللي بيخلّيها بوابة — من غيره هي سكربت
+    بيقول PASS.
+    """
+    gate = os.path.join(os.path.dirname(HERE), 'gates', 'check_attribution.py')
+    if not os.path.exists(gate):
+        return {'gate': 'check_attribution', 'rejected': False,
+                'why': 'gates/check_attribution.py مش موجود'}
+    pos = os.path.join(work, 'att_pos'); neg = os.path.join(work, 'att_neg')
+    cards = os.path.join(work, 'att_cards')
+    for d in (pos, neg, cards):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(pos, 'beats.csv'), 'w', encoding='utf-8') as f:
+        f.write('line,img,cap\n1,a1.jpg,كلام\n')
+    with open(os.path.join(pos, 'img_sources.csv'), 'w', encoding='utf-8') as f:
+        f.write('img,author,license,page\nA1,Ahmed Ali,CC BY 4.0,https://x/a1\n')
+    with open(os.path.join(pos, 'description.txt'), 'w', encoding='utf-8') as f:
+        f.write('حقوق الصور\n- Ahmed Ali — CC BY 4.0 — https://x/a1\n')
+    shutil.copy(os.path.join(pos, 'beats.csv'), os.path.join(neg, 'beats.csv'))
+    shutil.copy(os.path.join(pos, 'img_sources.csv'), os.path.join(neg, 'img_sources.csv'))
+    with open(os.path.join(neg, 'description.txt'), 'w', encoding='utf-8') as f:
+        f.write('وصف من غير اسم المصور\n')
+    with open(os.path.join(cards, 'beats.csv'), 'w', encoding='utf-8') as f:
+        f.write('line,img,cap\n1,c01.png,كلام\n')
+    with open(os.path.join(cards, 'img_sources.csv'), 'w', encoding='utf-8') as f:
+        f.write('img,author,license,page\n')
+    rc_ok, _ = run([gate, pos])
+    rc_neg, out_neg = run([gate, neg])
+    rc_cards, _ = run([gate, cards])
+    rc_missing, _ = run([gate, os.path.join(work, 'att_no_such_ep')])
+    caught = rc_neg == 3
+    clean = rc_ok == 0
+    no_unique = rc_cards == 4          # صفر صورة فريدة = مش قادر، مش فشل ومش نضيف
+    no_input = rc_missing == 4
+    return {'gate': 'check_attribution', 'rejected': caught and clean and no_unique and no_input,
+            'caught': caught, 'clean_passes': clean, 'zero_unique_rc4': no_unique,
+            'missing_input_rc4': no_input,
+            'why': 'رفض وصف من غير اسم المصور (3) · النضيف عدّى (0) · كروت بس (4) · مدخل ناقص (4)'
+                   if (caught and clean and no_unique and no_input) else (out_neg or '')[-200:]}
+
+
 def check_wer_receipt(work):
     """رقم WER لازم يتسجل في إيصال بيسافر مع الحلقة — مش يتطبع في الطرفية ويضيع.
 
@@ -3455,7 +3499,7 @@ CHECKS = [check_text_gate, check_selftest_honest, check_geometry, check_low_fps,
           check_caption_ocr, check_card_verify, check_vo_durations_levels,
           check_suite_state,
           check_suite_isolation,
-          check_exit_codes, check_exit_code_audit, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
+          check_exit_codes, check_exit_code_audit, check_attribution_gate, check_wer_receipt, check_wer_ref, check_wer_cards_shape, check_wer_concat_dur, check_wer_num_norm, check_wer_compare, check_wer_split_warning, check_wer_brief, check_wer_stale, check_word_times, check_card_measure,
           check_verdict_reason, check_inflight_stale, check_input_audit,
           check_worker_smoke, check_publishing_suite, check_ledger_endpoint, check_state_paths, check_commit_email, check_wer_receipt, check_prepublish, check_ci_swallow, check_slot_record, check_slot_alert, check_rule_refs, check_maestro_skip, check_ci_step_timeout,
           check_speech_rate, check_wrap, check_text_overlap, check_claims, check_names,
