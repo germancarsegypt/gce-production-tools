@@ -24,6 +24,12 @@ def main():
     src = os.path.join(ROOT, "fline", name, "sources.txt")
     if not os.path.exists(src):
         src = os.path.join("fline", name, "sources.txt")
+    # --sources: مصدر الأرقام يتحدد من بره عشان الاختبار يقدر يغذي البوابة بسطر
+    # مصدر حقيقي من غير ما يكتب في شجرة الريبو. الافتراضي زي ما هو.
+    if "--sources" in sys.argv:
+        _i = sys.argv.index("--sources")
+        if _i + 1 < len(sys.argv):
+            src = sys.argv[_i + 1]
     np_ = os.path.join(ep, "numbers.csv")
     if not os.path.exists(np_):
         print("COULD NOT RUN: مفيش numbers.csv — البوابة مش ممكن تشتغل")

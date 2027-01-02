@@ -3097,13 +3097,30 @@ def check_numbers_source(work):
     مش قادر، كود ٣) — لأن ده الشرط اللي بيوقف البوابة قبل أي مقارنة.
     """
     gate = os.path.join(HERE, '..', 'gates', 'check_numbers_source.py')
+    csv_hdr = 'line,value,unit,claim\n1,٢٥٠,حصان,القوة كانت متين وخمسين حصان.\n'
     ep = _mk_ep(work, 'ns_nosrc', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
-                                   'numbers.csv': 'line,value,unit,claim\n1,٢٥٠,حصان,القوة كانت متين وخمسين حصان.\n'})
+                                   'numbers.csv': csv_hdr})
     r = subprocess.run([PY_, gate, ep], capture_output=True, text=True, timeout=120)
     out = (r.stdout or '') + (r.stderr or '')
     ok = r.returncode == 3 and 'sources.txt' in out
-    return {'gate': 'numbers_source', 'rejected': ok,
-            'why': 'rc=%d · %s' % (r.returncode, out.strip().splitlines()[-1][:80] if out.strip() else '')}
+
+    # الحالة اللي البوابة اتعملت عشانها: المصدر موجود والرقم مش فيه.
+    # قبل كده الاختبار كان بيقيس المدخل الناقص بس — يعني «مش قادر» كانت بتتحسب
+    # «رفض»، والبوابة ممكن تكون بتعدّي أي رقم ومحدش يعرف.
+    hit = _mk_ep(work, 'ns_hit', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
+                                  'numbers.csv': csv_hdr, 'sources.txt': 'المحرك ٢٥٠ حصان حسب الورقة.\n'})
+    miss = _mk_ep(work, 'ns_miss', {'lines_vo.txt': 'القوة كانت متين وخمسين حصان.\n',
+                                    'numbers.csv': csv_hdr, 'sources.txt': 'المحرك ٢٨٠٠ لفة في الدقيقة.\n'})
+    rh = subprocess.run([PY_, gate, hit, '--sources', os.path.join(hit, 'sources.txt')],
+                        capture_output=True, text=True, timeout=120)
+    rm = subprocess.run([PY_, gate, miss, '--sources', os.path.join(miss, 'sources.txt')],
+                        capture_output=True, text=True, timeout=120)
+    outm = (rm.stdout or '') + (rm.stderr or '')
+    real = rh.returncode == 0 and rm.returncode == 3 and 'بلا سطر في المصدر' in outm
+    return {'gate': 'numbers_source', 'rejected': ok and real,
+            'why': 'rc=%d · %s · مدعوم %d · بلا مصدر %d'
+                   % (r.returncode, out.strip().splitlines()[-1][:60] if out.strip() else '',
+                      rh.returncode, rm.returncode)}
 
 
 def check_text_parity(work):
